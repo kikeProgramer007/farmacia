@@ -1,47 +1,26 @@
 <?php
-session_start();
-require_once "../conexion.php";
-$id_user = $_SESSION['idUser'];
-$permiso = "ventas";
-$sql = mysqli_query($conexion, "SELECT p.*, d.* FROM permisos p INNER JOIN detalle_permisos d ON p.id = d.id_permiso WHERE d.id_usuario = $id_user AND p.nombre = '$permiso'");
-$existe = mysqli_fetch_all($sql);
-if (empty($existe) && $id_user != 1) {
-    header('Location: permisos.php');
-}
-$query = mysqli_query($conexion, "SELECT v.*, c.idcliente, c.nombre FROM ventas v INNER JOIN cliente c ON v.id_cliente = c.idcliente");
-include_once "includes/header.php";
+require_once __DIR__ . '/includes/ReportService.php';
+$conexion = app_page('ventas');
+$error = ''; $rows = [];
+try {
+    [$from, $to, $end] = ReportService::range($_GET);
+    $rows = app_rows($conexion, 'SELECT v.id,v.id_cliente,v.total,v.fecha,c.nombre,u.nombre AS vendedor FROM ventas v JOIN cliente c ON c.idcliente=v.id_cliente JOIN usuario u ON u.idusuario=v.id_usuario WHERE v.activo=1 AND v.fecha>=? AND v.fecha<? ORDER BY v.fecha DESC,v.id DESC LIMIT 1000', [$from, $end]);
+} catch (AppProblem $problem) { $error = $problem->getMessage(); $from = date('Y-m-01'); $to = date('Y-m-d'); }
+include_once __DIR__ . '/includes/header.php';
 ?>
-<div class="card">
-    <div class="card-header">
-        Historial ventas
-    </div>
-    <div class="card-body">
-        <div class="table-responsive">
-            <table class="table table-light" id="tbl">
-                <thead class="thead-dark">
-                    <tr>
-                        <th>#</th>
-                        <th>Cliente</th>
-                        <th>Total</th>
-                        <th>Fecha</th>
-                        <th></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php while ($row = mysqli_fetch_assoc($query)) { ?>
-                        <tr>
-                            <td><?php echo $row['id']; ?></td>
-                            <td><?php echo $row['nombre']; ?></td>
-                            <td><?php echo $row['total']; ?></td>
-                            <td><?php echo $row['fecha']; ?></td>
-                            <td>
-                                <a href="pdf/generar.php?cl=<?php echo $row['id_cliente'] ?>&v=<?php echo $row['id'] ?>" target="_blank" class="btn btn-danger"><i class="fas fa-file-pdf"></i></a>
-                            </td>
-                        </tr>
-                    <?php } ?>
-                </tbody>
-            </table>
-        </div>
-    </div>
-</div>
-<?php include_once "includes/footer.php"; ?>
+<div class="widget-box no-margin-top"><div class="widget-header widget-header-small"><h5 class="widget-title"><i class="fa fa-history"></i> Historial de ventas</h5></div><div class="widget-main padding-8">
+    <form method="get" class="form-inline report-filters">
+        <label for="history-from">Desde</label> <input id="history-from" class="form-control input-sm date-picker" type="text" data-date-format="yyyy-mm-dd" placeholder="aaaa-mm-dd" autocomplete="off" name="desde" value="<?php echo $from; ?>" required>
+        <label for="history-to">Hasta</label> <input id="history-to" class="form-control input-sm date-picker" type="text" data-date-format="yyyy-mm-dd" placeholder="aaaa-mm-dd" autocomplete="off" name="hasta" value="<?php echo $to; ?>" required>
+        <button type="submit" class="btn btn-sm btn-primary"><i class="fa fa-filter"></i> Filtrar</button>
+        <a class="btn btn-sm btn-default" href="lista_ventas.php?desde=<?php echo date('Y-m-d'); ?>&amp;hasta=<?php echo date('Y-m-d'); ?>">Hoy</a>
+        <a class="btn btn-sm btn-default" href="reportes.php"><i class="fa fa-bar-chart"></i> Reportes</a>
+    </form>
+    <div class="space-4" aria-hidden="true"></div>
+    <?php if ($error): ?><div class="alert alert-warning" role="alert"><?php echo app_escape($error); ?></div><?php endif; ?>
+    <p class="text-muted">Hasta 1.000 ventas recientes del período. Busca por cliente o vendedor; ajusta las fechas para consultar otros registros.</p>
+    <div class="table-responsive"><table class="table table-striped table-condensed" id="tbl"><thead><tr><th>Venta</th><th>Cliente</th><th>Vendedor</th><th>Total</th><th>Fecha</th><th>Comprobante</th></tr></thead><tbody>
+        <?php foreach ($rows as $row): ?><tr><td><?php echo (int) $row['id']; ?></td><td><?php echo app_escape($row['nombre']); ?></td><td><?php echo app_escape($row['vendedor']); ?></td><td><?php echo number_format((float) $row['total'], 2, '.', ','); ?></td><td><?php echo app_escape($row['fecha']); ?></td><td><button type="button" class="btn btn-minier btn-primary js-sale-pdf" data-sale="<?php echo (int) $row['id']; ?>" aria-label="Ver comprobante de venta <?php echo (int) $row['id']; ?>"><i class="fa fa-file-pdf-o"></i> Ver PDF</button></td></tr><?php endforeach; ?>
+    </tbody></table></div>
+</div></div>
+<?php include_once __DIR__ . '/includes/footer.php'; ?>

@@ -1,76 +1,19 @@
 <?php
-require_once '../../conexion.php';
-require_once 'fpdf/fpdf.php';
-$pdf = new FPDF('P', 'mm', array(80, 200));
-$pdf->AddPage();
-$pdf->SetMargins(5, 0, 0);
-$pdf->SetTitle("Ventas");
-$pdf->SetFont('Arial', 'B', 12);
-$id = $_GET['v'];
-$idcliente = $_GET['cl'];
-$config = mysqli_query($conexion, "SELECT * FROM configuracion");
-$datos = mysqli_fetch_assoc($config);
-$clientes = mysqli_query($conexion, "SELECT * FROM cliente WHERE idcliente = $idcliente");
-$datosC = mysqli_fetch_assoc($clientes);
-$ventas = mysqli_query($conexion, "SELECT d.*, p.codproducto, p.descripcion FROM detalle_venta d INNER JOIN producto p ON d.id_producto = p.codproducto WHERE d.id_venta = $id");
-$pdf->Cell(65, 5, utf8_decode($datos['nombre']), 0, 1, 'C');
-$pdf->image("../../assets/img/logo.png", 60, 15, 15, 15, 'PNG');
-$pdf->SetFont('Arial', 'B', 7);
-$pdf->Cell(15, 5, utf8_decode("Teléfono: "), 0, 0, 'L');
-$pdf->SetFont('Arial', '', 7);
-$pdf->Cell(15, 5, $datos['telefono'], 0, 1, 'L');
-$pdf->SetFont('Arial', 'B', 7);
-$pdf->Cell(15, 5, utf8_decode("Dirección: "), 0, 0, 'L');
-$pdf->SetFont('Arial', '', 7);
-$pdf->Cell(15, 5, utf8_decode($datos['direccion']), 0, 1, 'L');
-$pdf->SetFont('Arial', 'B', 7);
-$pdf->Cell(15, 5, "Correo: ", 0, 0, 'L');
-$pdf->SetFont('Arial', '', 7);
-$pdf->Cell(15, 5, utf8_decode($datos['email']), 0, 1, 'L');
-$pdf->Ln();
-$pdf->SetFont('Arial', 'B', 8);
-$pdf->SetFillColor(0, 0, 0);
-$pdf->SetTextColor(255, 255, 255);
-$pdf->Cell(70, 5, "Datos del cliente", 1, 1, 'C', 1);
-$pdf->SetTextColor(0, 0, 0);
-$pdf->Cell(30, 5, utf8_decode('Nombre'), 0, 0, 'L');
-$pdf->Cell(20, 5, utf8_decode('Teléfono'), 0, 0, 'L');
-$pdf->Cell(20, 5, utf8_decode('Dirección'), 0, 1, 'L');
-$pdf->SetFont('Arial', '', 7);
-$pdf->Cell(30, 5, utf8_decode($datosC['nombre']), 0, 0, 'L');
-$pdf->Cell(20, 5, utf8_decode($datosC['telefono']), 0, 0, 'L');
-$pdf->Cell(20, 5, utf8_decode($datosC['direccion']), 0, 1, 'L');
-$pdf->Ln(3);
-$pdf->SetFont('Arial', 'B', 8);
-$pdf->SetTextColor(255, 255, 255);
-$pdf->Cell(70, 5, "Detalle de Producto", 1, 1, 'C', 1);
-$pdf->SetTextColor(0, 0, 0);
-$pdf->Cell(30, 5, utf8_decode('Descripción'), 0, 0, 'L');
-$pdf->Cell(10, 5, 'Cant.', 0, 0, 'L');
-$pdf->Cell(15, 5, 'Precio', 0, 0, 'L');
-$pdf->Cell(15, 5, 'Sub Total.', 0, 1, 'L');
-$pdf->SetFont('Arial', '', 7);
-$total = 0.00;
-$desc = 0.00;
-while ($row = mysqli_fetch_assoc($ventas)) {
-    $pdf->Cell(30, 5, $row['descripcion'], 0, 0, 'L');
-    $pdf->Cell(10, 5, $row['cantidad'], 0, 0, 'L');
-    $pdf->Cell(15, 5, $row['precio'], 0, 0, 'L');
-    $sub_total = $row['total'];
-    $total = $total + $sub_total;
-    $desc = $desc + $row['descuento'];
-    $pdf->Cell(15, 5, number_format($sub_total, 2, '.', ','), 0, 1, 'L');
-}
-$pdf->Ln();
-$pdf->SetFont('Arial', 'B', 10);
-$pdf->Cell(65, 5, 'Descuento Total', 0, 1, 'R');
-$pdf->SetFont('Arial', '', 10);
-$pdf->Cell(65, 5, number_format($desc, 2, '.', ','), 0, 1, 'R');
-$pdf->SetFont('Arial', 'B', 10);
-$pdf->Cell(65, 5, 'Total Pagar', 0, 1, 'R');
-$pdf->SetFont('Arial', '', 10);
-$pdf->Cell(65, 5, number_format($total, 2, '.', ','), 0, 1, 'R');
-
-$pdf->Output("ventas.pdf", "I");
-
-?>
+require_once dirname(__DIR__) . '/includes/app.php';
+app_session();
+if (empty($_SESSION['active']) || empty($_SESSION['idUser'])) { http_response_code(401); exit('La sesión terminó.'); }
+$conexion = app_db();
+try {
+    $id = app_id($_GET['v'] ?? null, 'Venta');
+    $sale = app_one($conexion, 'SELECT v.*,c.nombre AS cliente,c.telefono AS cliente_telefono,c.direccion AS cliente_direccion,u.nombre AS vendedor FROM ventas v JOIN cliente c ON c.idcliente=v.id_cliente JOIN usuario u ON u.idusuario=v.id_usuario WHERE v.activo=1 AND v.id=?', [$id]);
+    if (!$sale) throw new AppProblem('La venta no existe.', 404);
+    if (!app_can($conexion, 'ventas') && !((int) $sale['id_usuario'] === (int) $_SESSION['idUser'] && app_can($conexion, 'nueva_venta'))) throw new AppProblem('No tienes permiso para ver este comprobante.', 403);
+    $company = app_one($conexion, 'SELECT nombre,telefono,email,direccion FROM configuracion WHERE activo=1 ORDER BY id LIMIT 1');
+    if (!$company) throw new AppProblem('Faltan los datos de la empresa.');
+    $items = app_rows($conexion, 'SELECT d.*,p.codigo,p.descripcion FROM detalle_venta d JOIN producto p ON p.codproducto=d.id_producto WHERE d.activo=1 AND d.id_venta=? ORDER BY d.id', [$id]);
+} catch (AppProblem $error) { http_response_code($error->status); exit($error->getMessage()); }
+session_write_close();
+require_once __DIR__ . '/receipt.php';
+$pdf = build_receipt($company, $sale, $items);
+header('Cache-Control: private, no-store');
+$pdf->Output(isset($_GET['download']) ? 'D' : 'I', 'venta-' . $id . '.pdf');
