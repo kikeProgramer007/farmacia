@@ -1,0 +1,187 @@
+// Esquema del Sistema de Farmacia v2 (migrado desde legacy/v_farmacia.sql)
+//
+// Convenciones:
+// - Los montos de dinero se guardan en CENTAVOS como enteros (Int).
+//   Ej: Bs 10.50 -> 1050. Evita errores de redondeo y funciona igual en SQLite y PostgreSQL.
+// - Borrado lógico: "activo" + "eliminadoEn" (igual que el sistema anterior).
+// - Nombres de modelos/campos en camelCase; en la base se guardan en snake_case (@map).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ───────────────────────── Configuración ─────────────────────────
+
+model Configuracion {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  telefono    String
+  email       String
+  direccion   String
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  @@map("configuracion")
+}
+
+// ───────────────────────── Usuarios y permisos ─────────────────────────
+
+model Usuario {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  correo      String
+  usuario     String    @unique
+  claveHash   String    @map("clave_hash")
+  esAdmin     Boolean   @default(false) @map("es_admin")
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+  creadoEn    DateTime  @default(now()) @map("creado_en")
+
+  permisos UsuarioPermiso[]
+  ventas   Venta[]
+
+  @@map("usuario")
+}
+
+model Permiso {
+  id     Int    @id @default(autoincrement())
+  // Identificador fijo usado en el código: configuracion, usuarios, clientes, productos,
+  // ventas, nueva_venta, tipos, presentacion, laboratorios
+  clave  String @unique
+  nombre String
+
+  usuarios UsuarioPermiso[]
+
+  @@map("permiso")
+}
+
+model UsuarioPermiso {
+  usuarioId Int @map("usuario_id")
+  permisoId Int @map("permiso_id")
+
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  permiso Permiso @relation(fields: [permisoId], references: [id], onDelete: Restrict)
+
+  @@id([usuarioId, permisoId])
+  @@map("usuario_permiso")
+}
+
+// ───────────────────────── Catálogos ─────────────────────────
+
+model Cliente {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  telefono    String    @default("")
+  direccion   String    @default("")
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  ventas Venta[]
+
+  @@index([nombre])
+  @@map("cliente")
+}
+
+model Laboratorio {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  direccion   String    @default("")
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  productos Producto[]
+
+  @@map("laboratorio")
+}
+
+model Presentacion {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  nombreCorto String    @map("nombre_corto")
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  productos Producto[]
+
+  @@map("presentacion")
+}
+
+model Tipo {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  productos Producto[]
+
+  @@map("tipo")
+}
+
+model Producto {
+  id             Int       @id @default(autoincrement())
+  codigo         String    @unique // código de barras
+  descripcion    String
+  precioCentavos Int       @map("precio_centavos")
+  existencia     Int       @default(0)
+  // null = el producto no controla vencimiento
+  vencimiento    DateTime?
+  laboratorioId  Int       @map("laboratorio_id")
+  presentacionId Int       @map("presentacion_id")
+  tipoId         Int       @map("tipo_id")
+  activo         Boolean   @default(true)
+  eliminadoEn    DateTime? @map("eliminado_en")
+
+  laboratorio  Laboratorio    @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
+  presentacion Presentacion   @relation(fields: [presentacionId], references: [id], onDelete: Restrict)
+  tipo         Tipo           @relation(fields: [tipoId], references: [id], onDelete: Restrict)
+  detalles     DetalleVenta[]
+
+  @@index([descripcion])
+  @@index([vencimiento])
+  @@map("producto")
+}
+
+// ───────────────────────── Ventas ─────────────────────────
+
+model Venta {
+  id                      Int       @id @default(autoincrement())
+  fecha                   DateTime  @default(now())
+  clienteId               Int       @map("cliente_id")
+  usuarioId               Int       @map("usuario_id")
+  totalCentavos           Int       @map("total_centavos")
+  importeRecibidoCentavos Int?      @map("importe_recibido_centavos")
+  cambioCentavos          Int?      @map("cambio_centavos")
+  activo                  Boolean   @default(true)
+  eliminadoEn             DateTime? @map("eliminado_en")
+
+  cliente  Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  usuario  Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  detalles DetalleVenta[]
+
+  @@index([fecha])
+  @@index([usuarioId, fecha])
+  @@index([clienteId])
+  @@map("venta")
+}
+
+model DetalleVenta {
+  id                Int @id @default(autoincrement())
+  ventaId           Int @map("venta_id")
+  productoId        Int @map("producto_id")
+  cantidad          Int
+  precioCentavos    Int @map("precio_centavos")
+  descuentoCentavos Int @default(0) @map("descuento_centavos")
+  totalCentavos     Int @map("total_centavos")
+
+  venta    Venta    @relation(fields: [ventaId], references: [id], onDelete: Restrict)
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
+
+  @@index([ventaId])
+  @@index([productoId])
+  @@map("detalle_venta")
+}
