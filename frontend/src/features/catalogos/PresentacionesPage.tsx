@@ -1,0 +1,33 @@
+import { z } from 'zod';
+import { presentacionesApi } from './api';
+import { CatalogoPage, type ConfigCatalogo } from './CatalogoPage';
+import { catalogosKeys } from './hooks';
+import type { Presentacion, PresentacionPayload } from './types';
+
+const config: ConfigCatalogo<Presentacion, PresentacionPayload> = {
+  singular: 'presentación',
+  plural: 'Presentaciones',
+  icono: 'list',
+  permiso: 'presentacion',
+  queryKey: catalogosKeys.presentaciones,
+  api: presentacionesApi,
+  schema: z.object({
+    nombre: z.string().trim().min(1, 'Ingresa el nombre').max(100, 'Máximo 100 caracteres'),
+    nombreCorto: z.string().trim().min(1, 'Ingresa el nombre corto').max(10, 'Máximo 10 caracteres'),
+  }),
+  vacio: { nombre: '', nombreCorto: '' },
+  aFormulario: (p) => ({ nombre: p.nombre, nombreCorto: p.nombreCorto }),
+  campos: [
+    { nombre: 'nombre', etiqueta: 'Nombre', placeholder: 'Ej: Caja x 10 tabletas', maxLength: 100 },
+    { nombre: 'nombreCorto', etiqueta: 'Nombre corto', placeholder: 'Ej: CJ10', maxLength: 10 },
+  ],
+  columnas: [
+    { titulo: 'Nombre', celda: (p) => p.nombre },
+    { titulo: 'Nombre corto', celda: (p) => <span className="label label-lg label-light">{p.nombreCorto}</span> },
+  ],
+  textoBuscable: (p) => `${p.nombre} ${p.nombreCorto}`,
+};
+
+export function PresentacionesPage() {
+  return <CatalogoPage config={config} />;
+}

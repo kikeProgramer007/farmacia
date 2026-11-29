@@ -1,0 +1,84 @@
+/* Ajustes propios del frontend React (lo que antes hacía jQuery o DataTables). */
+
+.pantalla-carga { display: flex; align-items: center; justify-content: center; min-height: 100vh; color: #4d96cb; }
+
+/* El formulario queda visible bajo la barra fija al subir para editar. */
+.scroll-ancla { scroll-margin-top: 64px; }
+
+/* Barra superior y pie de las tablas (reemplazo de DataTables). */
+.pharmacy-app .tabla-toolbar { padding: 8px 4px; }
+.pharmacy-app .tabla-toolbar label { font-weight: 400; margin: 0 12px 0 0; display: inline-flex; align-items: center; gap: 6px; }
+.pharmacy-app .tabla-toolbar select { display: inline-block; width: auto; }
+.pharmacy-app .tabla-footer { padding: 8px 4px; }
+.pharmacy-app .dataTables_filter input[type=search] { display: inline-block; width: 190px; margin-left: 6px; }
+.acciones-fila { display: inline-flex; gap: 4px; }
+.margin-left-5 { margin-left: 5px; }
+
+/* Mensajes de error bajo los campos. */
+.pharmacy-app .help-block { font-size: 12px; margin: 4px 0 0; }
+
+/* Indicadores del inicio. */
+.indicador { display: flex; flex-direction: column; gap: 4px; padding: 18px; margin-bottom: 16px; border: 1px solid var(--ph-border); border-radius: 8px; background: #fff; color: var(--ph-ink); text-decoration: none !important; transition: box-shadow .15s; }
+.indicador:hover { box-shadow: 0 6px 18px #20364c14; }
+.indicador > .fa { font-size: 22px; }
+.indicador-valor { font-size: 30px; font-weight: 600; line-height: 1.1; }
+.indicador-titulo { color: var(--ph-muted); font-size: 13px; }
+.indicador-blue > .fa { color: #277bb6; }
+.indicador-orange > .fa { color: #e5a03b; }
+.indicador-red > .fa { color: #d15b47; }
+
+@media (max-width: 600px) {
+  .pharmacy-app .tabla-toolbar > div, .pharmacy-app .tabla-footer > div { width: 100%; float: none; }
+  .dataTables_filter, .dataTables_paginate { text-align: left; margin-top: 8px; }
+}
+
+/* ───────── Componentes Ace adaptados ───────── */
+
+/* Modal controlado por React */
+.modal-raiz .modal { overflow-y: auto; }
+.modal-raiz .modal-backdrop { position: fixed; }
+.modal-raiz .modal-body .header { margin-top: 4px; font-size: 15px; }
+.modal-raiz .modal-footer { background: #f7fafc; }
+.margin-top-5 { margin-top: 6px; }
+
+/* Indicadores (infobox) que también funcionan como filtros */
+.infobox-boton:focus-visible { outline: 3px solid #71bce4; outline-offset: 2px; }
+
+/* Botones de acción por fila */
+.action-buttons { display: inline-flex; gap: 10px; }
+.btn-icono { background: none; border: 0; padding: 0 2px; line-height: 1; }
+.btn-icono.blue { color: #478fca; }
+.btn-icono.red { color: #dd5a43; }
+.btn-icono:hover { opacity: .75; }
+.btn-icono:disabled { opacity: .4; cursor: not-allowed; }
+.col-acciones { width: 90px; text-align: center; white-space: nowrap; }
+.col-id { width: 50px; color: #8aa0b2; }
+
+/* Interruptor (ace-switch) */
+.interruptor { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; cursor: pointer; font-weight: 600; }
+.interruptor input.ace { position: absolute; opacity: 0; }
+.interruptor-texto { color: #435c70; font-size: 12px; }
+
+/* Celdas de producto */
+.producto-nombre { display: block; color: #2f4f69; font-weight: 600; }
+.producto-sub { display: block; color: #8aa0b2; font-size: 11px; }
+.codigo-barras { font-family: Consolas, monospace; color: #56748b; }
+
+/* Barra de herramientas de los widgets */
+.pharmacy-app .widget-header { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 12px; min-height: 40px; }
+.pharmacy-app .widget-header > .widget-title { flex: 1; margin: 0; text-align: left; line-height: 38px; }
+.pharmacy-app .widget-toolbar { display: flex; align-items: center; gap: 6px; line-height: 1; padding: 0; float: none; margin-left: auto; }
+.pharmacy-app .widget-toolbar .btn { margin: 0; }
+.pharmacy-app .widget-toolbar:before { display: none; }
+
+/* Inicio */
+.bienvenida { border-radius: 8px; }
+.accesos-rapidos { display: flex; flex-wrap: wrap; gap: 8px; }
+.accesos-rapidos .btn-app { margin: 0; width: 104px; height: auto; padding: 12px 4px 10px; border-radius: 8px; font-size: 11px; line-height: 1.3; white-space: normal; }
+.accesos-rapidos .btn-app > .ace-icon { display: block; margin: 0 auto 6px; }
+.tabla-atencion { margin: 0; }
+.tabla-atencion td { vertical-align: middle !important; }
+.padding-8 { padding: 8px 12px; }
+
+@media (max-width: 600px) {
+}

@@ -1,0 +1,63 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { http, httpArchivo } from '@/shared/api/http';
+
+// Turno de caja del vendedor: se abre con el fondo de cambio y se cierra contando el efectivo.
+export interface TurnoCaja {
+  id: number;
+  usuario: { id: number; nombre: string };
+  abiertaEn: string;
+  cerradaEn: string | null;
+  abierta: boolean;
+  montoInicial: string;
+  ventas: number;
+  total: string;
+  efectivo: string;
+  qr: string;
+  anuladas: { cantidad: number; total: string };
+  /** Fondo + efectivo cobrado */
+  esperado: string;
+  contado: string | null;
+  diferencia: string | null;
+  observacion: string;
+}
+
+// Sin caja abierta el backend responde vacío.
+const oNulo = (t: TurnoCaja | null | undefined | Record<string, never>) => (t && 'id' in t ? (t as TurnoCaja) : null);
+
+export const turnosApi = {
+  actual: () => http<TurnoCaja | null>('/caja/turno').then(oNulo),
+  abrir: (montoInicial: string) => http<TurnoCaja>('/caja/turno/abrir', { method: 'POST', body: { montoInicial } }),
+  cerrar: (contado: string, observacion: string) => http<TurnoCaja>('/caja/turno/cerrar', { method: 'POST', body: { contado, observacion } }),
+  delDia: (fecha: string) => http<TurnoCaja[]>(`/caja/turnos?fecha=${fecha}`),
+  pdf: (id: number) => httpArchivo(`/caja/turnos/${id}/pdf`),
+};
+
+// Bajo ['ventas', ...]: se actualiza solo cuando se vende o se anula.
+export const turnoKeys = { actual: ['ventas', 'turno', 'actual'] as const, dia: (f: string) => ['ventas', 'turno', 'dia', f] as const };
+
+export function useTurnoActual() {
+  return useQuery({ queryKey: turnoKeys.actual, queryFn: turnosApi.actual });
+}
+
+export function useTurnosDelDia(fecha: string, habilitado: boolean) {
+  return useQuery({ queryKey: turnoKeys.dia(fecha), queryFn: () => turnosApi.delDia(fecha), enabled: habilitado });
+}
+
+export function useAbrirCaja() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: turnosApi.abrir,
+    onSuccess: (t) => qc.setQueryData(turnoKeys.actual, t),
+  });
+}
+
+export function useCerrarCaja() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ contado, observacion }: { contado: string; observacion: string }) => turnosApi.cerrar(contado, observacion),
+    onSuccess: () => {
+      qc.setQueryData(turnoKeys.actual, null);
+      void qc.invalidateQueries({ queryKey: ['ventas'] });
+    },
+  });
+}

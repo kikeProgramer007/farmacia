@@ -1,0 +1,144 @@
+import { Injectable } from '@nestjs/common';
+import { CajaService } from './caja.service.js';
+import { TurnosService } from './turnos.service.js';
+import type { UsuarioSesion } from '../auth/auth.types.js';
+import { ConfiguracionService } from '../configuracion/configuracion.service.js';
+import { DocumentoCarta } from '../common/pdf/documento-carta.js';
+import { aMonto } from '../common/dinero.js';
+import type { ArqueoQuery } from './caja.schemas.js';
+
+/** Arqueo de caja imprimible (tamaño carta), para firmar al cerrar el turno. */
+@Injectable()
+export class CajaPdfService {
+  constructor(
+    private readonly caja: CajaService,
+    private readonly turnos: TurnosService,
+    private readonly configuracion: ConfiguracionService,
+  ) {}
+
+  /** Comprobante de cierre de un turno de caja, para firmar. */
+  async cierre(id: number, usuario: UsuarioSesion): Promise<Buffer> {
+    const [t, farmacia] = await Promise.all([this.turnos.obtener(id, usuario), this.configuracion.obtener()]);
+    const hora = (iso: string) => new Date(iso).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
+    const pdf = new DocumentoCarta({
+      farmacia,
+      titulo: `${t.abierta ? 'Estado' : 'Cierre'} de caja N° ${String(t.id).padStart(5, '0')}`,
+      subtitulo: `${t.usuario.nombre} · Abierta ${hora(t.abiertaEn)}${t.cerradaEn ? ` · Cerrada ${hora(t.cerradaEn)}` : ' · Todavía abierta'}`,
+      generadoPor: usuario.nombre,
+    });
+    pdf.resumen([
+      { etiqueta: 'Ventas', valor: String(t.ventas) },
+      { etiqueta: 'Total vendido', valor: `Bs ${miles(t.total)}` },
+      { etiqueta: 'Cobrado por QR', valor: `Bs ${miles(t.qr)}` },
+      { etiqueta: 'Anuladas', valor: t.anuladas.cantidad ? `${t.anuladas.cantidad} (Bs ${miles(t.anuladas.total)})` : '0' },
+    ]);
+    pdf.seccion('Efectivo');
+    const columnas = [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' as const }];
+    const filas = [
+      ['Fondo inicial', miles(t.montoInicial)],
+      ['Ventas en efectivo', miles(t.efectivo)],
+      ['Efectivo esperado', miles(t.esperado)],
+      ...(t.contado !== null ? [['Efectivo contado', miles(t.contado)]] : []),
+    ];
+    const dif = t.diferencia === null ? null : Number(t.diferencia);
+    pdf.tabla(
+      columnas,
+      filas,
+      dif === null ? undefined : [dif === 0 ? 'Cuadra exacto' : dif > 0 ? 'Sobrante' : 'Faltante', miles(Math.abs(dif).toFixed(2))],
+    );
+    if (t.observacion) pdf.parrafo(`Observación: ${t.observacion}`);
+    pdf.firmas(['Entregué conforme', 'Recibí conforme']);
+    return pdf.terminar();
+  }
+
+  async arqueo(query: ArqueoQuery, generadoPor: string): Promise<Buffer> {
+    const [a, farmacia] = await Promise.all([this.caja.arqueo(query), this.configuracion.obtener()]);
+    const vendedor = query.usuarioId ? a.porVendedor.find((v) => v.id === query.usuarioId)?.nombre : null;
+    const [anio, mes, dia] = query.fecha.split('-').map(Number);
+    const fechaTexto = new Date(anio, mes - 1, dia).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+    const pdf = new DocumentoCarta({
+      farmacia,
+      titulo: 'Arqueo de caja',
+      subtitulo: `${fechaTexto}${vendedor ? ` · Vendedor: ${vendedor}` : ' · Todos los vendedores'}`,
+      generadoPor,
+    });
+
+    pdf.resumen([
+      { etiqueta: 'Total vendido', valor: `Bs ${miles(a.total)}` },
+      { etiqueta: 'Ganancia', valor: `Bs ${miles(a.ganancia)} (${a.margen} %)` },
+      { etiqueta: 'Ventas', valor: String(a.ventas) },
+      { etiqueta: 'Anuladas', valor: a.anuladas.cantidad ? `${a.anuladas.cantidad} (Bs ${miles(a.anuladas.total)})` : '0' },
+    ]);
+
+    pdf.seccion('Cobros');
+    const filasCobro = [
+      ['Efectivo (debe estar en caja)', miles(a.efectivo)],
+      ['QR', miles(a.qr)],
+    ];
+    pdf.tabla([{ titulo: 'Forma de pago', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }], filasCobro, ['Total', miles(a.total)]);
+
+    if (query.contado !== undefined) {
+      const diferencia = query.contado - Math.round(Number(a.efectivo) * 100);
+      pdf.seccion('Conteo de efectivo');
+      pdf.tabla(
+        [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
+        [
+          ['Efectivo esperado', miles(a.efectivo)],
+          ['Efectivo contado', miles(aMonto(query.contado))],
+        ],
+        [diferencia === 0 ? 'Cuadra exacto' : diferencia > 0 ? 'Sobrante' : 'Faltante', miles(aMonto(Math.abs(diferencia)))],
+      );
+    }
+
+    pdf.seccion('Ventas y ganancia');
+    pdf.tabla(
+      [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
+      [
+        [`Productos (${a.unidades} unidades)`, miles(a.productos)],
+        ['Costo de los productos vendidos', a.costo === '0.00' ? '0.00' : `-${miles(a.costo)}`],
+        ['Ganancia en productos', miles(a.gananciaProductos)],
+        ['Servicios', miles(a.servicios)],
+        ['Descuentos otorgados (ya restados)', miles(a.descuentos)],
+      ],
+      ['Ganancia total', miles(a.ganancia)],
+    );
+    if (a.lineasSinCosto > 0) {
+      pdf.parrafo(`Atención: ${a.lineasSinCosto} producto(s) vendido(s) salieron de lotes sin costo cargado; la ganancia real es menor a la mostrada.`);
+    }
+
+    if (a.porServicio.length) {
+      pdf.seccion('Servicios');
+      pdf.tabla(
+        [{ titulo: 'Servicio', ancho: 0.55 }, { titulo: 'Cantidad', ancho: 0.15, alinear: 'right' }, { titulo: 'Total (Bs)', ancho: 0.3, alinear: 'right' }],
+        a.porServicio.map((s) => [s.nombre, String(s.cantidad), miles(s.total)]),
+      );
+    }
+
+    if (!query.usuarioId && a.porVendedor.length) {
+      pdf.seccion('Por vendedor');
+      pdf.tabla(
+        [
+          { titulo: 'Vendedor', ancho: 0.34 },
+          { titulo: 'Ventas', ancho: 0.12, alinear: 'right' },
+          { titulo: 'Efectivo', ancho: 0.18, alinear: 'right' },
+          { titulo: 'QR', ancho: 0.18, alinear: 'right' },
+          { titulo: 'Total', ancho: 0.18, alinear: 'right' },
+        ],
+        a.porVendedor.map((v) => [v.nombre, String(v.ventas), miles(v.efectivo), miles(v.qr), miles(v.total)]),
+      );
+    }
+
+    if (a.compras.cantidad) {
+      pdf.parrafo(`Compras registradas el día: ${a.compras.cantidad} por Bs ${miles(a.compras.total)} (informativo).`);
+    }
+
+    pdf.firmas(['Entregué conforme', 'Recibí conforme']);
+    return pdf.terminar();
+  }
+}
+
+function miles(monto: string): string {
+  const [entero, decimales] = monto.split('.');
+  return `${entero.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${decimales ?? '00'}`;
+}

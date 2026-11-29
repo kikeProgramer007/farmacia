@@ -23,6 +23,8 @@ model Configuracion {
   telefono    String
   email       String
   direccion   String
+  // Días de anticipación para avisar que un lote está por vencer
+  diasPorVencer Int     @default(60) @map("dias_por_vencer")
   activo      Boolean   @default(true)
   eliminadoEn DateTime? @map("eliminado_en")
 
@@ -42,16 +44,20 @@ model Usuario {
   eliminadoEn DateTime? @map("eliminado_en")
   creadoEn    DateTime  @default(now()) @map("creado_en")
 
-  permisos UsuarioPermiso[]
-  ventas   Venta[]
+  permisos       UsuarioPermiso[]
+  ventas         Venta[]          @relation("VentaVendedor")
+  turnos         CajaTurno[]
+  ventasAnuladas Venta[]          @relation("VentaAnuladaPor")
+  compras         Compra[]           @relation("CompraRegistradaPor")
+  comprasAnuladas Compra[]           @relation("CompraAnuladaPor")
+  ajustes         AjusteInventario[]
 
   @@map("usuario")
 }
 
 model Permiso {
   id     Int    @id @default(autoincrement())
-  // Identificador fijo usado en el código: configuracion, usuarios, clientes, productos,
-  // ventas, nueva_venta, tipos, presentacion, laboratorios
+  // Identificador fijo usado en el código (lista completa en src/auth/permisos.ts)
   clave  String @unique
   nombre String
 
@@ -127,9 +133,17 @@ model Producto {
   codigo         String    @unique // código de barras
   descripcion    String
   precioCentavos Int       @map("precio_centavos")
+  // Total en stock = suma de la existencia de sus lotes activos.
+  // Se guarda aquí para que listados y búsquedas sean rápidos; se actualiza
+  // en la misma transacción que modifica un lote.
   existencia     Int       @default(0)
-  // null = el producto no controla vencimiento
-  vencimiento    DateTime?
+  // Con esta cantidad o menos el producto aparece con "stock bajo" (en unidades)
+  stockMinimo    Int       @default(10) @map("stock_minimo")
+  // Venta fraccionada: cuántas unidades trae el envase (caja de 10 tabletas = 10).
+  // El stock (existencia y lotes) se cuenta en UNIDADES; precioCentavos es el del envase.
+  unidadesPorEnvase    Int  @default(1) @map("unidades_por_envase")
+  // Precio de una unidad suelta; null = no se vende suelto
+  precioUnidadCentavos Int? @map("precio_unidad_centavos")
   laboratorioId  Int       @map("laboratorio_id")
   presentacionId Int       @map("presentacion_id")
   tipoId         Int       @map("tipo_id")
@@ -139,11 +153,114 @@ model Producto {
   laboratorio  Laboratorio    @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
   presentacion Presentacion   @relation(fields: [presentacionId], references: [id], onDelete: Restrict)
   tipo         Tipo           @relation(fields: [tipoId], references: [id], onDelete: Restrict)
+  lotes        Lote[]
   detalles     DetalleVenta[]
 
   @@index([descripcion])
-  @@index([vencimiento])
   @@map("producto")
+}
+
+// Cada ingreso de mercadería es un lote: mismo producto, distinto vencimiento y costo.
+// En la venta se elige el lote (primero el que vence antes).
+model Lote {
+  id              Int       @id @default(autoincrement())
+  productoId      Int       @map("producto_id")
+  compraId        Int?      @map("compra_id")
+  // N° de lote del fabricante (opcional)
+  numero          String    @default("")
+  // null = no controla vencimiento (ej: alcohol en gel)
+  vencimiento     DateTime?
+  // Cantidades en UNIDADES (si el envase trae 10, una caja = 10)
+  cantidadInicial Int       @map("cantidad_inicial")
+  existencia      Int
+  // Costo de compra por UNIDAD: con esto se calcula la ganancia
+  costoCentavos   Int       @map("costo_centavos")
+  activo          Boolean   @default(true)
+  creadoEn        DateTime  @default(now()) @map("creado_en")
+
+  producto      Producto           @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  compra        Compra?            @relation(fields: [compraId], references: [id], onDelete: Restrict)
+  detallesVenta DetalleVenta[]
+  ajustes       AjusteInventario[]
+
+  @@index([productoId, vencimiento])
+  @@index([vencimiento])
+  @@index([compraId])
+  @@map("lote")
+}
+
+// ───────────────────────── Compras e inventario ─────────────────────────
+
+model Compra {
+  id              Int       @id @default(autoincrement())
+  fecha           DateTime  @default(now())
+  usuarioId       Int       @map("usuario_id")
+  proveedorId     Int?      @map("proveedor_id")
+  // N° de factura o nota de entrega
+  documento       String    @default("")
+  observacion     String    @default("")
+  totalCentavos   Int       @map("total_centavos")
+  anulada         Boolean   @default(false)
+  anuladaEn       DateTime? @map("anulada_en")
+  anuladaPorId    Int?      @map("anulada_por_id")
+  motivoAnulacion String?   @map("motivo_anulacion")
+
+  usuario    Usuario    @relation("CompraRegistradaPor", fields: [usuarioId], references: [id], onDelete: Restrict)
+  proveedor  Proveedor? @relation(fields: [proveedorId], references: [id], onDelete: Restrict)
+  anuladaPor Usuario?   @relation("CompraAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+  lotes      Lote[]
+
+  @@index([fecha])
+  @@index([proveedorId])
+  @@map("compra")
+}
+
+// Droguerías y distribuidoras a las que se compra.
+model Proveedor {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  nit         String    @default("")
+  telefono    String    @default("")
+  direccion   String    @default("")
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  compras Compra[]
+
+  @@index([nombre])
+  @@map("proveedor")
+}
+
+// Correcciones de stock con motivo: rotura, vencido retirado, conteo físico...
+model AjusteInventario {
+  id        Int      @id @default(autoincrement())
+  fecha     DateTime @default(now())
+  loteId    Int      @map("lote_id")
+  usuarioId Int      @map("usuario_id")
+  // Positivo suma, negativo resta
+  cantidad  Int
+  motivo    String
+
+  lote    Lote    @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+
+  @@index([loteId])
+  @@index([fecha])
+  @@map("ajuste_inventario")
+}
+
+// Servicios que se cobran en caja sin stock: consulta, inyectable, curación...
+model Servicio {
+  id             Int       @id @default(autoincrement())
+  nombre         String
+  // Precio sugerido: se puede cambiar al cobrar
+  precioCentavos Int       @map("precio_centavos")
+  activo         Boolean   @default(true)
+  eliminadoEn    DateTime? @map("eliminado_en")
+
+  detalles DetalleVenta[]
+
+  @@map("servicio")
 }
 
 // ───────────────────────── Ventas ─────────────────────────
@@ -156,32 +273,83 @@ model Venta {
   totalCentavos           Int       @map("total_centavos")
   importeRecibidoCentavos Int?      @map("importe_recibido_centavos")
   cambioCentavos          Int?      @map("cambio_centavos")
+  // Forma de pago: la suma de ambos es el total (pago mixto = los dos > 0)
+  pagoEfectivoCentavos    Int       @default(0) @map("pago_efectivo_centavos")
+  pagoQrCentavos          Int       @default(0) @map("pago_qr_centavos")
+  // Turno de caja del vendedor en el que se cobró
+  turnoId                 Int?      @map("turno_id")
   activo                  Boolean   @default(true)
   eliminadoEn             DateTime? @map("eliminado_en")
 
-  cliente  Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
-  usuario  Usuario        @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
-  detalles DetalleVenta[]
+  // Anulación: la venta no se borra, queda registrada con quién, cuándo y por qué.
+  anulada         Boolean   @default(false)
+  anuladaEn       DateTime? @map("anulada_en")
+  anuladaPorId    Int?      @map("anulada_por_id")
+  motivoAnulacion String?   @map("motivo_anulacion")
+
+  cliente    Cliente        @relation(fields: [clienteId], references: [id], onDelete: Restrict)
+  usuario    Usuario        @relation("VentaVendedor", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladaPor Usuario?       @relation("VentaAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
+  turno      CajaTurno?     @relation(fields: [turnoId], references: [id], onDelete: Restrict)
+  detalles   DetalleVenta[]
 
   @@index([fecha])
+  @@index([anulada, fecha])
   @@index([usuarioId, fecha])
   @@index([clienteId])
+  @@index([turnoId])
   @@map("venta")
 }
 
-model DetalleVenta {
-  id                Int @id @default(autoincrement())
-  ventaId           Int @map("venta_id")
-  productoId        Int @map("producto_id")
-  cantidad          Int
-  precioCentavos    Int @map("precio_centavos")
-  descuentoCentavos Int @default(0) @map("descuento_centavos")
-  totalCentavos     Int @map("total_centavos")
+// Turno de caja: el vendedor la abre con un fondo de cambio y al cerrar cuenta el efectivo.
+model CajaTurno {
+  id                   Int       @id @default(autoincrement())
+  usuarioId            Int       @map("usuario_id")
+  abiertaEn            DateTime  @default(now()) @map("abierta_en")
+  montoInicialCentavos Int       @map("monto_inicial_centavos")
+  cerradaEn            DateTime? @map("cerrada_en")
+  // Al cerrar: lo que debía haber (fondo + efectivo cobrado), lo contado y la diferencia
+  esperadoCentavos     Int?      @map("esperado_centavos")
+  contadoCentavos      Int?      @map("contado_centavos")
+  diferenciaCentavos   Int?      @map("diferencia_centavos")
+  observacion          String    @default("")
 
-  venta    Venta    @relation(fields: [ventaId], references: [id], onDelete: Restrict)
-  producto Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  ventas  Venta[]
+
+  @@index([usuarioId, cerradaEn])
+  @@index([abiertaEn])
+  @@map("caja_turno")
+}
+
+// Una línea es un producto (de un lote) o un servicio.
+model DetalleVenta {
+  id                Int    @id @default(autoincrement())
+  ventaId           Int    @map("venta_id")
+  productoId        Int?   @map("producto_id")
+  loteId            Int?   @map("lote_id")
+  servicioId        Int?   @map("servicio_id")
+  // Nombre al momento de vender (no cambia si luego se edita el producto o servicio)
+  descripcion       String @default("")
+  cantidad          Int
+  precioCentavos    Int    @map("precio_centavos")
+  descuentoCentavos Int    @default(0) @map("descuento_centavos")
+  totalCentavos     Int    @map("total_centavos")
+  // Costo del lote por cada unidad de "cantidad" de esta línea (0 en servicios)
+  costoCentavos     Int    @default(0) @map("costo_centavos")
+  // true = se vendieron unidades sueltas; false = envases completos
+  fraccion          Boolean @default(false)
+  // Unidades descontadas del lote (cantidad × unidades del envase si no es fracción)
+  unidades          Int     @default(0)
+
+  venta    Venta     @relation(fields: [ventaId], references: [id], onDelete: Restrict)
+  producto Producto? @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  lote     Lote?     @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  servicio Servicio? @relation(fields: [servicioId], references: [id], onDelete: Restrict)
 
   @@index([ventaId])
   @@index([productoId])
+  @@index([loteId])
+  @@index([servicioId])
   @@map("detalle_venta")
 }

@@ -7,8 +7,11 @@ export const PERMISO_REQUERIDO = 'permisoRequerido';
 /** La ruta no necesita sesión (ej: login). */
 export const Publico = () => SetMetadata(ES_PUBLICO, true);
 
-/** La ruta exige un permiso, ej: @RequierePermiso('productos'). El admin siempre pasa. */
-export const RequierePermiso = (clave: string) => SetMetadata(PERMISO_REQUERIDO, clave);
+/**
+ * La ruta exige un permiso, ej: @RequierePermiso('productos').
+ * Con varios, basta tener uno: @RequierePermiso('ventas', 'nueva_venta'). El admin siempre pasa.
+ */
+export const RequierePermiso = (...claves: string[]) => SetMetadata(PERMISO_REQUERIDO, claves);
 
 /** Inyecta el usuario de la sesión en el controlador. */
 export const UsuarioActual = createParamDecorator(

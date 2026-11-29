@@ -1,0 +1,120 @@
+import type { ReactNode } from 'react';
+import type { Paginado } from '@/shared/api/types';
+import { useRetraso } from '@/shared/lib/useRetraso';
+import { CargandoWidget, FilasEsqueleto } from './Cargando';
+import { Paginacion } from './Paginacion';
+
+// Tabla reutilizable con buscador, "Mostrar N registros" y paginación del servidor.
+// Cada módulo solo define sus columnas.
+
+export interface Columna<T> {
+  titulo: string;
+  celda: (fila: T) => ReactNode;
+  className?: string;
+  /** Se oculta en pantallas de celular (< 768 px) para que la tabla entre sin desplazarse. */
+  ocultarEnMovil?: boolean;
+}
+
+const clasesColumna = <T,>(c: Columna<T>) => [c.className, c.ocultarEnMovil && 'hidden-xs'].filter(Boolean).join(' ') || undefined;
+
+interface Props<T> {
+  columnas: Columna<T>[];
+  resultado: Paginado<T> | undefined;
+  cargando: boolean;
+  error?: string | null;
+  claveFila: (fila: T) => string | number;
+  busqueda: string;
+  onBuscar: (texto: string) => void;
+  porPagina: number;
+  onCambiarPorPagina: (cantidad: number) => void;
+  onCambiarPagina: (pagina: number) => void;
+  filtros?: ReactNode;
+}
+
+const OPCIONES_POR_PAGINA = [5, 10, 25, 50, 100];
+
+export function TablaPaginada<T>(props: Props<T>) {
+  const { columnas, resultado, cargando, error, claveFila } = props;
+  const filas = resultado?.datos ?? [];
+  const desde = resultado && resultado.total > 0 ? (resultado.pagina - 1) * resultado.porPagina + 1 : 0;
+  const hasta = resultado ? desde + filas.length - (filas.length ? 1 : 0) : 0;
+  // Al cambiar de página o filtrar: capa sobre la tabla (solo si demora, para que no parpadee).
+  const actualizando = useRetraso(cargando && !!resultado);
+
+  return (
+    <div className="dataTables_wrapper">
+      <div className="tabla-toolbar">
+        <label className="tabla-mostrar">
+          Mostrar
+          <select
+            className="form-control input-sm"
+            value={props.porPagina}
+            onChange={(e) => props.onCambiarPorPagina(Number(e.target.value))}
+          >
+            {OPCIONES_POR_PAGINA.map((n) => (
+              <option key={n} value={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        {props.filtros}
+        <span className="input-icon tabla-buscar">
+          <input
+            type="search"
+            className="form-control input-sm"
+            placeholder="Buscar…"
+            aria-label="Buscar"
+            value={props.busqueda}
+            onChange={(e) => props.onBuscar(e.target.value)}
+          />
+          <i className="ace-icon fa fa-search" aria-hidden="true" />
+        </span>
+      </div>
+
+      <div className="table-responsive position-relative" aria-busy={cargando}>
+        <table className="table table-striped table-bordered table-condensed">
+          <thead>
+            <tr>
+              {columnas.map((c) => (
+                <th key={c.titulo} className={clasesColumna(c)}>{c.titulo}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {error ? (
+              <FilaMensaje columnas={columnas.length} className="text-danger">{error}</FilaMensaje>
+            ) : cargando && !resultado ? (
+              <FilasEsqueleto columnas={columnas.length} filas={Math.min(props.porPagina, 8)} clasesColumna={(i) => clasesColumna(columnas[i]!)} />
+            ) : filas.length === 0 ? (
+              <FilaMensaje columnas={columnas.length}>No se encontraron registros</FilaMensaje>
+            ) : (
+              filas.map((fila) => (
+                <tr key={claveFila(fila)}>
+                  {columnas.map((c) => (
+                    <td key={c.titulo} className={clasesColumna(c)}>{c.celda(fila)}</td>
+                  ))}
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+        {actualizando && <CargandoWidget />}
+      </div>
+
+      <div className="tabla-footer">
+        <div className="dataTables_info" role="status">
+          {resultado?.total ? `${desde}–${hasta} de ${resultado.total}` : cargando ? 'Cargando…' : 'Sin registros'}
+          {cargando && resultado && <i className="fa fa-spinner fa-spin margin-left-5" aria-hidden="true" />}
+        </div>
+        <Paginacion pagina={resultado?.pagina ?? 1} paginas={resultado?.paginas ?? 1} onCambiar={props.onCambiarPagina} />
+      </div>
+    </div>
+  );
+}
+
+function FilaMensaje({ columnas, className = '', children }: { columnas: number; className?: string; children: ReactNode }) {
+  return (
+    <tr>
+      <td colSpan={columnas} className={`dataTables_empty ${className}`}>{children}</td>
+    </tr>
+  );
+}

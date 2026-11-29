@@ -1,0 +1,51 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { comprasApi, type AnularCompra, type ParametrosCompras } from './api';
+import type { CompraPayload } from './types';
+
+export const comprasKeys = {
+  todas: ['compras'] as const,
+  listado: (p: ParametrosCompras) => ['compras', 'listado', p] as const,
+  detalle: (id: number) => ['compras', 'detalle', id] as const,
+  productos: (q: string) => ['compras', 'productos', q] as const,
+};
+
+export function useCompras(params: ParametrosCompras) {
+  return useQuery({ queryKey: comprasKeys.listado(params), queryFn: ({ signal }) => comprasApi.listar(params, signal), placeholderData: keepPreviousData });
+}
+
+export function useCompra(id: number) {
+  return useQuery({ queryKey: comprasKeys.detalle(id), queryFn: () => comprasApi.obtener(id) });
+}
+
+export function useBuscarProductosCompra(q: string) {
+  return useQuery({
+    queryKey: comprasKeys.productos(q),
+    queryFn: ({ signal }) => comprasApi.buscarProductos(q, signal),
+    enabled: q.length > 0,
+    placeholderData: keepPreviousData,
+  });
+}
+
+// Una compra cambia el stock: se refrescan compras y productos.
+export function useRegistrarCompra() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: CompraPayload) => comprasApi.registrar(datos),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: comprasKeys.todas });
+      void queryClient.invalidateQueries({ queryKey: ['productos'] });
+    },
+  });
+}
+
+export function useAnularCompra() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (datos: AnularCompra) => comprasApi.anular(datos),
+    onSuccess: (compra) => {
+      queryClient.setQueryData(comprasKeys.detalle(compra.id), compra);
+      void queryClient.invalidateQueries({ queryKey: comprasKeys.todas });
+      void queryClient.invalidateQueries({ queryKey: ['productos'] });
+    },
+  });
+}

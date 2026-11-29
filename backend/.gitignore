@@ -8,3 +8,4 @@ coverage/
 *.db-shm
 src/generated/
 *.tsbuildinfo
+respaldos/

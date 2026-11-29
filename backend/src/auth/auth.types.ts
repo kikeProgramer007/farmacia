@@ -9,4 +9,6 @@ export interface UsuarioSesion {
 
 export interface JwtPayload {
   sub: number;
+  /** Huella de la contraseña: si la contraseña cambia, las sesiones anteriores dejan de valer. */
+  k: string;
 }

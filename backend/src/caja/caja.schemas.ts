@@ -1,0 +1,27 @@
+import { z } from 'zod';
+import { montoSchema } from '../common/dinero.js';
+
+export const arqueoSchema = z.object({
+  fecha: z.iso.date('Fecha no válida'),
+  // Opcional: solo las ventas de un vendedor
+  usuarioId: z.coerce.number().int().min(1).optional(),
+  // Opcional (PDF): efectivo contado en caja, para mostrar sobrante o faltante
+  contado: montoSchema('Monto contado no válido').optional(),
+});
+export type ArqueoQuery = z.infer<typeof arqueoSchema>;
+
+export const abrirTurnoSchema = z.object({
+  // Fondo de cambio con el que se abre la caja
+  montoInicial: montoSchema('Monto inicial no válido').optional().default(0),
+});
+export type AbrirTurnoDto = z.infer<typeof abrirTurnoSchema>;
+
+export const cerrarTurnoSchema = z.object({
+  // Efectivo contado al cerrar (incluye el fondo inicial)
+  contado: montoSchema('Ingresa el efectivo contado'),
+  observacion: z.string().trim().max(300, 'Máximo 300 caracteres').optional().default(''),
+});
+export type CerrarTurnoDto = z.infer<typeof cerrarTurnoSchema>;
+
+export const fechaSchema = z.object({ fecha: z.iso.date('Fecha no válida') });
+export type FechaQuery = z.infer<typeof fechaSchema>;

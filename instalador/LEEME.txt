@@ -1,0 +1,28 @@
+SISTEMA DE FARMACIA
+===================
+
+ENTRAR
+  - En esta PC: icono "Farmacia" del escritorio (o http://localhost:3000)
+  - Desde otras PCs de la red: http://NOMBRE-DE-ESTA-PC:3000
+    (las direcciones exactas estan en C:\ProgramData\Farmacia\COMO-ENTRAR.txt)
+    Consejo: en Edge o Chrome, menu > "Instalar esta pagina como aplicacion".
+  - Primer ingreso: usuario admin / contrasena CambiaEsta123. Cambiala enseguida.
+
+DATOS Y RESPALDOS
+  - Base de datos: C:\ProgramData\Farmacia\farmacia.db
+  - Respaldos automaticos (uno por dia, se guardan 30): C:\ProgramData\Farmacia\respaldos
+  - Tambien se pueden crear y descargar desde Configuracion > Respaldos.
+
+RESTAURAR UN RESPALDO
+  1. Servicios de Windows > "Sistema de Farmacia" > Detener.
+  2. Copiar el respaldo elegido sobre C:\ProgramData\Farmacia\farmacia.db
+     (borrar farmacia.db-wal y farmacia.db-shm si existen).
+  3. Iniciar el servicio otra vez.
+
+ACTUALIZAR
+  Ejecutar el instalador nuevo encima. Los datos se conservan y se hace
+  un respaldo automatico antes de actualizar la base.
+
+SI ALGO FALLA
+  - Registro del sistema: C:\ProgramData\Farmacia\logs\farmacia.log
+  - Registro de la instalacion: C:\ProgramData\Farmacia\logs\instalacion.log

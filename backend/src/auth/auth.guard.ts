@@ -38,11 +38,11 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException('La sesión expiró, vuelve a iniciar sesión');
     }
 
-    const usuario = await this.auth.cargarSesion(payload.sub);
-    if (!usuario) throw new UnauthorizedException('Usuario desactivado');
+    const usuario = await this.auth.sesionDeToken(payload);
+    if (!usuario) throw new UnauthorizedException('La sesión ya no es válida, vuelve a iniciar sesión');
 
-    const permiso = this.reflector.getAllAndOverride<string>(PERMISO_REQUERIDO, targets);
-    if (permiso && !usuario.esAdmin && !usuario.permisos.includes(permiso)) {
+    const permisos = this.reflector.getAllAndOverride<string[]>(PERMISO_REQUERIDO, targets);
+    if (permisos?.length && !usuario.esAdmin && !permisos.some((p) => usuario.permisos.includes(p))) {
       throw new ForbiddenException('No tienes permiso para esta sección');
     }
 

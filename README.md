@@ -1,23 +1,35 @@
-# Sistema-de-Farmacia-Php-y-Mysql-Gratis
-Panel de Admistración del sistema de farmacia en Php 8 y Mysql
+# Sistema de Farmacia v2
 
-![farmacia](https://user-images.githubusercontent.com/86984317/194652455-97bbee1e-0479-41db-8ee6-f07c69bdbfef.PNG)
+Ventas, inventario por lotes, compras, servicios, arqueo de caja y reportes, en tiempo real.
+Se instala en una PC de la farmacia y las demás PCs de la red entran desde el navegador.
 
-Interfaz actual: Ace Admin 1.4.0, integrada desde los recursos locales de `ace-master`.
-Estilos propios, fondos farmacéuticos existentes y recursos sin CDN.
+| Carpeta | Qué hay |
+|---|---|
+| `backend/` | API NestJS 12 + Prisma 7 + SQLite + Socket.IO ([README](backend/README.md)) |
+| `frontend/` | React 19 + Vite + plantilla Ace Admin ([README](frontend/README.md)) |
+| `instalador/` | Instalador para Windows (servicio, firewall, respaldos) — ver `instalador/LEEME.txt` |
+| `docs/` | [Demo en el VPS](docs/despliegue-vps.md) |
+| `legacy/` | Sistema anterior en PHP/MySQL (referencia) |
 
-Consulta [la documentación del frontend](docs/frontend-ace.md) para las dependencias,
-los archivos de presentación y los comandos de verificación.
+## Desarrollo
 
-El flujo de venta incluye cantidades y descuentos editables, validación de
-existencias/vencimientos, confirmación transaccional y comprobantes PDF en modal.
-El módulo Reportes ofrece ventas, vendedores, productos e inventario con filtros
-y exportación CSV y PDF tamaño carta con vista previa en modal ampliable.
-Consulta [ventas y reportes](docs/sales-reports.md) para sus
-reglas, permisos y pruebas. Incluye Chosen para clientes, calendarios Ace,
-importe recibido/cambio en el ticket y bajas lógicas. En bases existentes se
-debe aplicar `tools/migrate-business.php --apply` tras respaldar; la base local
-ya está actualizada y el SQL de instalación nueva también incluye estos campos.
+```bash
+cd backend  && npm install && npx prisma migrate dev && npx prisma generate && npx prisma db seed && npm run start:dev
+cd frontend && npm install && npm run dev        # http://localhost:5173
+```
 
-La versión anterior utilizaba Material Dashboard:
-https://github.com/creativetimofficial/material-dashboard
+Pruebas: `cd backend && npm run test:e2e`
+
+Inventario de demostración (54 medicamentos e insumos con lotes, proveedores, clientes y el
+usuario `vendedor` / `Vendedor123`): `cd backend && npm run cargar-demo:dev`. Solo funciona con la
+base sin productos; **no se usa en la instalación del cliente**, que empieza vacía.
+
+## Instalador para el cliente (Windows)
+
+```powershell
+powershell -ExecutionPolicy Bypass -File instalador\empaquetar.ps1
+```
+
+Genera `instalador\salida\FarmaciaSetup-<versión>.exe`. El instalador deja el sistema como
+servicio de Windows (arranca solo), abre el puerto en el firewall para la red local, crea el
+acceso directo y respalda la base todos los días en `C:\ProgramData\Farmacia\respaldos`.
