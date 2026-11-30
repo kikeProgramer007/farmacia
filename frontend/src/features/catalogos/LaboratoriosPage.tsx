@@ -26,6 +26,7 @@ const config: ConfigCatalogo<Laboratorio, LaboratorioPayload> = {
     { titulo: 'Dirección', celda: (l) => l.direccion || <span className="text-muted">—</span> },
   ],
   textoBuscable: (l) => `${l.nombre} ${l.direccion}`,
+  exportar: 'laboratorios',
 };
 
 export function LaboratoriosPage() {

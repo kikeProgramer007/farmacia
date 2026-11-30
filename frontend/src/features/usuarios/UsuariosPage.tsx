@@ -1,6 +1,10 @@
 import { useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useListado } from '@/shared/hooks/useListado';
+import { useFiltros } from '@/shared/hooks/useFiltros';
+import { exportar } from '@/shared/lib/exportar';
+import { BarraFiltros, CampoFiltro } from '@/shared/ui/BarraFiltros';
+import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
@@ -16,7 +20,9 @@ type Dialogo = { tipo: 'editar'; usuario: Usuario | null } | { tipo: 'clave'; us
 export function UsuariosPage() {
   const { usuario: sesion } = useAuth();
   const listado = useListado(10);
-  const consulta = useUsuarios(listado.parametros);
+  const filtros = useFiltros<{ rol: '' | 'administrador' | 'usuario'; permisos: string[] }>({ rol: '', permisos: [] }, listado.reiniciarPagina);
+  const parametros = { rol: filtros.aplicados.rol || undefined, permisos: filtros.aplicados.permisos.join(',') || undefined };
+  const consulta = useUsuarios({ ...listado.parametros, ...parametros });
   const permisos = usePermisos();
   const desactivar = useDesactivarUsuario();
   const [dialogo, setDialogo] = useState<Dialogo>(null);
@@ -97,7 +103,35 @@ export function UsuariosPage() {
           </button>
         }
       >
+        <BarraFiltros
+          onConsultar={filtros.aplicar}
+          hayCambios={filtros.hayCambios}
+          busqueda={listado.busqueda}
+          onBuscar={listado.setBusqueda}
+          tituloExportacion="Usuarios"
+          archivo="usuarios"
+          exportar={(formato) => exportar('/usuarios/exportar', formato, { ...parametros, q: listado.parametros.q })}
+        >
+          <CampoFiltro etiqueta="Rol" id="f-rol" ancho="sm">
+            <select id="f-rol" className="form-control input-sm" value={filtros.borrador.rol} onChange={(e) => filtros.cambiar('rol', e.target.value as '' | 'administrador' | 'usuario')}>
+              <option value="">Todos</option>
+              <option value="administrador">Administrador</option>
+              <option value="usuario">Usuario</option>
+            </select>
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Con acceso a" id="f-permiso" ancho="lg">
+            <MultiSelect
+              id="f-permiso"
+              valor={filtros.borrador.permisos}
+              onCambiar={(v) => filtros.cambiar('permisos', v)}
+              opciones={permisos.data?.map((p) => ({ valor: p.clave, texto: p.nombre }))}
+              placeholder="Todos los permisos"
+              cargando={permisos.isLoading}
+            />
+          </CampoFiltro>
+        </BarraFiltros>
         <TablaPaginada
+          ocultarBuscador
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}

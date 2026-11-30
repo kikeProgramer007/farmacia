@@ -223,3 +223,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
     #receipt-modal .modal-footer small { display: none; }
     #receipt-frame { height: 60vh; }
 }
+
+/* Avisos breves (toast): SweetAlert los agrega al <body>, fuera de .pharmacy-app; tamaño de letra normal del sistema. */
+.swal2-toast.pharmacy-notification { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; }
+.swal2-toast.pharmacy-notification .swal2-title { font-size: 14px; line-height: 1.5; font-weight: 600; text-align: left; }

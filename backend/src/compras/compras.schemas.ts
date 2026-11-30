@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { montoSchema } from '../common/dinero.js';
 import { listadoSchema } from '../common/paginacion.js';
+import { formatoSchema } from '../exportacion/exportacion.types.js';
+import { listaIdsSchema } from '../common/listas.js';
 import { nuevoLoteSchema } from '../productos/productos.schemas.js';
 
 const itemSchema = nuevoLoteSchema.extend({
@@ -24,8 +26,16 @@ export type CrearCompraDto = z.infer<typeof crearCompraSchema>;
 export const listadoComprasSchema = listadoSchema.extend({
   desde: z.iso.date('Fecha no válida').optional(),
   hasta: z.iso.date('Fecha no válida').optional(),
+  estado: z.enum(['todas', 'validas', 'anuladas'], { error: 'Estado no válido' }).optional().default('todas'),
+  // Varios valores: ?proveedorIds=1,3&usuarioIds=2
+  proveedorIds: listaIdsSchema('Proveedor no válido'),
+  usuarioIds: listaIdsSchema('Usuario no válido'),
 });
 export type ListadoComprasQuery = z.infer<typeof listadoComprasSchema>;
+
+// GET /api/compras/exportar?formato=pdf&...mismos filtros del listado
+export const exportarComprasSchema = listadoComprasSchema.extend({ formato: formatoSchema });
+export type ExportarComprasQuery = z.infer<typeof exportarComprasSchema>;
 
 // Motivos de anulación: se elige uno de la lista y se describe qué pasó.
 export const MOTIVOS_ANULAR_COMPRA = [

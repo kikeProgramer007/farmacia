@@ -1,5 +1,7 @@
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseIntPipe, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { ExportacionService } from '../exportacion/exportacion.service.js';
 import { RequierePermiso, UsuarioActual } from '../auth/auth.decorators.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import { ComprasService } from './compras.service.js';
@@ -7,10 +9,12 @@ import {
   anularCompraSchema,
   buscarSchema,
   crearCompraSchema,
+  exportarComprasSchema,
   listadoComprasSchema,
   type AnularCompraDto,
   type BuscarQuery,
   type CrearCompraDto,
+  type ExportarComprasQuery,
   type ListadoComprasQuery,
 } from './compras.schemas.js';
 
@@ -20,7 +24,22 @@ import {
 @RequierePermiso('compras')
 @Controller('compras')
 export class ComprasController {
-  constructor(private readonly compras: ComprasService) {}
+  constructor(
+    private readonly compras: ComprasService,
+    private readonly exportacion: ExportacionService,
+  ) {}
+
+  // GET /api/compras/usuarios -> opciones del filtro "Usuario"
+  @Get('usuarios')
+  usuarios() {
+    return this.compras.usuarios();
+  }
+
+  // GET /api/compras/exportar?formato=pdf|excel&estado&proveedorId&usuarioId&desde&hasta&q
+  @Get('exportar')
+  async exportar(@Query({ schema: exportarComprasSchema }) query: ExportarComprasQuery, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
+    await this.exportacion.enviar(res, query.formato, await this.compras.exportar(query), usuario);
+  }
 
   // GET /api/compras/productos?q=paracetamol
   @Get('productos')

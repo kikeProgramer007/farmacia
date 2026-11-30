@@ -40,6 +40,7 @@ const config: ConfigCatalogo<Servicio, ServicioPayload> = {
   ],
   textoBuscable: (s) => s.nombre,
   conteoProductos: false,
+  exportar: 'servicios',
 };
 
 export function ServiciosPage() {

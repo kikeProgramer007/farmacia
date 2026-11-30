@@ -16,4 +16,6 @@ export interface EventosServidor {
   }) => void;
   'notificaciones:actualizadas': () => void;
   'configuracion:actualizada': () => void;
+  'gastos:actualizados': () => void;
+  'ingresos:actualizados': () => void;
 }

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ParametrosListado } from '@/shared/api/types';
-import { clientesApi } from './api';
+import { clientesApi, type ParametrosClientes } from './api';
 import type { ClientePayload } from './types';
 
 export const clientesKeys = {
@@ -8,7 +8,7 @@ export const clientesKeys = {
   listado: (params: ParametrosListado) => ['clientes', 'listado', params] as const,
 };
 
-export function useClientes(params: ParametrosListado) {
+export function useClientes(params: ParametrosClientes) {
   return useQuery({
     queryKey: clientesKeys.listado(params),
     queryFn: ({ signal }) => clientesApi.listar(params, signal),

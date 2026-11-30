@@ -5,6 +5,8 @@ import type { ZodType } from 'zod';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { useListado } from '@/shared/hooks/useListado';
+import { exportar } from '@/shared/lib/exportar';
+import { BarraFiltros } from '@/shared/ui/BarraFiltros';
 import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { avisar, notificar } from '@/shared/lib/notificar';
 import { paginarLocal } from '@/shared/lib/paginarLocal';
@@ -47,6 +49,8 @@ export interface ConfigCatalogo<T extends RegistroCatalogo, F extends FieldValue
   textoBuscable: (registro: T) => string;
   /** false para catálogos que no se asignan a productos (ej: servicios). */
   conteoProductos?: boolean;
+  /** Nombre en /api/catalogos/exportar/:catalogo (tipos, presentaciones, laboratorios, servicios, proveedores). */
+  exportar: string;
 }
 
 export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>({ config }: { config: ConfigCatalogo<T, F> }) {
@@ -110,7 +114,15 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
           )
         }
       >
+        <BarraFiltros
+          busqueda={listado.busqueda}
+          onBuscar={listado.setBusqueda}
+          tituloExportacion={config.plural}
+          archivo={config.exportar}
+          exportar={(formato) => exportar(`/catalogos/exportar/${config.exportar}`, formato, { q: listado.parametros.q })}
+        />
         <TablaPaginada
+          ocultarBuscador
           columnas={columnas}
           resultado={paginarLocal(consulta.data, listado.parametros, config.textoBuscable)}
           cargando={consulta.isFetching}

@@ -16,7 +16,8 @@ import {
   referenciaVencimiento,
   sincronizarExistencia,
 } from '../inventario/inventario.js';
-import type { AjusteDto, CrearProductoDto, ListadoProductosQuery, NuevoLoteDto, ProductoDto } from './productos.schemas.js';
+import type { AjusteDto, CrearProductoDto, ExportarProductosQuery, ListadoProductosQuery, NuevoLoteDto, ProductoDto } from './productos.schemas.js';
+import { MAXIMO_FILAS, fechaDeIso, filtro, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import { urlImagen } from './producto-imagen.service.js';
 
 const incluir = {
@@ -38,13 +39,82 @@ export class ProductosService {
     private readonly configuracion: ConfiguracionService,
   ) {}
 
+  /** Condiciones del catálogo (las mismas para la pantalla y para exportar). */
+  private filtroListado(query: Omit<ListadoProductosQuery, 'pagina' | 'porPagina'>, ref: Referencia): Prisma.ProductoWhereInput {
+    const minimo = this.prisma.producto.fields.stockMinimo;
+    const condiciones: Prisma.ProductoWhereInput[] = [{ activo: true }];
+    if (query.q) condiciones.push({ OR: [{ codigo: { contains: query.q } }, { descripcion: { contains: query.q } }] });
+    if (query.alerta) condiciones.push(filtroAlerta(query.alerta, ref, minimo));
+    if (query.stock === 'con_stock') condiciones.push({ existencia: { gt: 0 } });
+    else if (query.stock) condiciones.push(filtroAlerta(query.stock, ref, minimo));
+    if (query.vencimiento) condiciones.push(filtroAlerta(query.vencimiento, ref, minimo));
+    if (query.tipoIds.length) condiciones.push({ tipoId: { in: query.tipoIds } });
+    if (query.presentacionIds.length) condiciones.push({ presentacionId: { in: query.presentacionIds } });
+    if (query.laboratorioIds.length) condiciones.push({ laboratorioId: { in: query.laboratorioIds } });
+    return { AND: condiciones };
+  }
+
+  /** Catálogo con los filtros, listo para PDF o Excel. */
+  async exportar(query: ExportarProductosQuery): Promise<Exportable> {
+    const ref = await this.referencia();
+    const where = this.filtroListado(query, ref);
+    const nombres = { select: { nombre: true }, orderBy: { nombre: 'asc' } } as const;
+    const [productos, tipos, presentaciones, laboratorios] = await Promise.all([
+      this.prisma.producto.findMany({ where, include: incluir, orderBy: { descripcion: 'asc' }, take: MAXIMO_FILAS + 1 }),
+      query.tipoIds.length ? this.prisma.tipo.findMany({ where: { id: { in: query.tipoIds } }, ...nombres }) : [],
+      query.presentacionIds.length ? this.prisma.presentacion.findMany({ where: { id: { in: query.presentacionIds } }, ...nombres }) : [],
+      query.laboratorioIds.length ? this.prisma.laboratorio.findMany({ where: { id: { in: query.laboratorioIds } }, ...nombres }) : [],
+    ]);
+    const ALERTA = { agotados: 'Agotados', stock_bajo: 'Stock bajo', por_vencer: 'Por vencer', vencidos: 'Vencidos' } as const;
+    const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Alerta', query.alerta ? ALERTA[query.alerta] : null);
+    filtro(filtros, 'Stock', query.stock ? { ...ALERTA, con_stock: 'Con stock' }[query.stock] : null);
+    filtro(filtros, 'Vencimiento', query.vencimiento ? ALERTA[query.vencimiento] : null);
+    const unidos = (registros: { nombre: string }[]) => registros.map((r) => r.nombre).join(', ');
+    filtro(filtros, tipos.length > 1 ? 'Tipos' : 'Tipo', unidos(tipos));
+    filtro(filtros, presentaciones.length > 1 ? 'Presentaciones' : 'Presentación', unidos(presentaciones));
+    filtro(filtros, laboratorios.length > 1 ? 'Laboratorios' : 'Laboratorio', unidos(laboratorios));
+    filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
+    const lista = productos.slice(0, MAXIMO_FILAS).map((p) => formatear(p, ref));
+    const estado = (p: (typeof lista)[number]) =>
+      p.existencia <= 0 ? 'Agotado' : p.alertaVencimiento === 'vencido' ? 'Vencido' : p.alertaVencimiento === 'por_vencer' ? 'Por vencer' : p.existencia <= p.stockMinimo ? 'Stock bajo' : 'OK';
+    return {
+      titulo: 'Catálogo de productos',
+      archivo: 'productos',
+      horizontal: true,
+      filtros,
+      columnas: [
+        { titulo: 'Código', ancho: 15 },
+        { titulo: 'Producto', ancho: 34 },
+        { titulo: 'Tipo', ancho: 16 },
+        { titulo: 'Presentación', ancho: 13 },
+        { titulo: 'Laboratorio', ancho: 16 },
+        { titulo: 'Precio (Bs)', ancho: 11, tipo: 'dinero' },
+        { titulo: 'Stock (unid.)', ancho: 11, tipo: 'entero' },
+        { titulo: 'Mínimo', ancho: 8, tipo: 'entero' },
+        { titulo: 'Próx. vence', ancho: 12, tipo: 'fecha' },
+        { titulo: 'Estado', ancho: 11 },
+      ],
+      filas: lista.map((p) => [
+        p.codigo,
+        p.descripcion,
+        p.tipo.nombre,
+        p.presentacion.nombreCorto || p.presentacion.nombre,
+        p.laboratorio.nombre,
+        p.precioCentavos / 100,
+        p.existencia,
+        p.stockMinimo,
+        fechaDeIso(p.proximoVencimiento),
+        estado(p),
+      ]),
+      resaltar: (f) => (f[9] === 'Agotado' || f[9] === 'Vencido' ? 'rojo' : undefined),
+      recortado: productos.length > MAXIMO_FILAS,
+    };
+  }
+
   async listar(query: ListadoProductosQuery) {
     const ref = await this.referencia();
-    const where: Prisma.ProductoWhereInput = { activo: true };
-    if (query.q) {
-      where.OR = [{ codigo: { contains: query.q } }, { descripcion: { contains: query.q } }];
-    }
-    if (query.alerta) Object.assign(where, filtroAlerta(query.alerta, ref, this.prisma.producto.fields.stockMinimo));
+    const where = this.filtroListado(query, ref);
 
     const [productos, total] = await this.prisma.$transaction([
       this.prisma.producto.findMany({

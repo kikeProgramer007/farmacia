@@ -26,6 +26,7 @@ const config: ConfigCatalogo<Presentacion, PresentacionPayload> = {
     { titulo: 'Nombre corto', celda: (p) => <span className="label label-lg label-light">{p.nombreCorto}</span> },
   ],
   textoBuscable: (p) => `${p.nombre} ${p.nombreCorto}`,
+  exportar: 'presentaciones',
 };
 
 export function PresentacionesPage() {

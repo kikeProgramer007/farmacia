@@ -1,4 +1,17 @@
 import { z } from 'zod';
+import { listadoSchema } from '../common/paginacion.js';
+import { formatoSchema } from '../exportacion/exportacion.types.js';
+
+// GET /api/clientes?compras=con|sin&desde&hasta  -> el período cuenta las compras hechas en esas fechas
+export const listadoClientesSchema = listadoSchema.extend({
+  compras: z.enum(['con', 'sin'], { error: 'Filtro de compras no válido' }).optional(),
+  desde: z.iso.date('Fecha no válida').optional(),
+  hasta: z.iso.date('Fecha no válida').optional(),
+});
+export type ListadoClientesQuery = z.infer<typeof listadoClientesSchema>;
+
+export const exportarClientesSchema = listadoClientesSchema.extend({ formato: formatoSchema });
+export type ExportarClientesQuery = z.infer<typeof exportarClientesSchema>;
 
 export const clienteSchema = z.object({
   nombre: z.string({ error: 'Ingresa el nombre' }).trim().min(1, 'Ingresa el nombre').max(100, 'Máximo 100 caracteres'),

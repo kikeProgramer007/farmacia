@@ -2,8 +2,14 @@ import { http } from '@/shared/api/http';
 import type { Paginado, ParametrosListado } from '@/shared/api/types';
 import type { Permiso, Usuario, UsuarioPayload } from './types';
 
+export interface ParametrosUsuarios extends ParametrosListado {
+  rol?: 'administrador' | 'usuario';
+  /** Varias claves separadas por coma. */
+  permisos?: string;
+}
+
 export const usuariosApi = {
-  listar: (params: ParametrosListado, signal?: AbortSignal) =>
+  listar: (params: ParametrosUsuarios, signal?: AbortSignal) =>
     http<Paginado<Usuario>>('/usuarios', { query: { ...params }, signal }),
   permisos: () => http<Permiso[]>('/usuarios/permisos'),
   crear: (datos: UsuarioPayload) => http<Usuario>('/usuarios', { method: 'POST', body: datos }),

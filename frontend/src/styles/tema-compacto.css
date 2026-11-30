@@ -75,6 +75,32 @@
 .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > a { justify-content: center; padding: 0; margin: 0; }
 .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > a > .menu-icon { flex: none; width: auto; margin: 0; font-size: 15px; }
 .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > a > .menu-text { display: none; }
+/* Al pasar el cursor: el nombre y el submenú salen flotando a la derecha del ícono (como el menú contraído de Ace). */
+.pharmacy-app.tema-compacto .sidebar.sidebar-fixed.menu-min { overflow: visible; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li { position: relative; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li:hover > a > .menu-text,
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > a:focus-visible > .menu-text {
+  display: flex; align-items: center; position: absolute; z-index: 1025; left: 100%; top: 0; height: 100%; width: 200px;
+  padding: 0 14px; margin: 0; border: 1px solid #c8d6e0; border-left: 0; background: #f5f7f9; color: #337dbb;
+  font-weight: 600; text-align: left; white-space: nowrap; box-shadow: 3px 3px 10px rgba(0, 0, 0, .15);
+}
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu { left: 100%; top: 100%; margin-top: -1px; width: 200px; border: 1px solid #c8d6e0; border-left: 0; background: #fff; box-shadow: 3px 4px 10px rgba(0, 0, 0, .15); }
+/* Igual que Ace: se muestra solo con el cursor encima. Con teclado (Tab), mientras el foco esté dentro;
+   un clic con el mouse no deja el foco "visible", así el menú no se queda abierto al mover el cursor a otro ícono. */
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li:has(:focus-visible) > .submenu { display: block !important; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li > a { display: block; padding: 8px 14px 8px 30px; margin: 0; color: #4c5b66; background: #fff; border-top: 1px dotted #e4e8eb; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li:first-child > a { border-top: 0; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li > a:hover { background: #f1f5f9; color: #337dbb; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li.active > a { color: #337dbb !important; background: #eaf3fa !important; font-weight: 600; }
+html[data-skin="skin-verde"]:not(.modo-oscuro) .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li.active > a { color: #167a50 !important; background: #e8f4ee !important; }
+html[data-skin="skin-verde"]:not(.modo-oscuro) .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li:hover > a > .menu-text { color: #167a50; }
+html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu,
+html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li > a { background: var(--o-superficie-2); border-color: var(--o-borde); color: var(--o-texto); }
+html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li.active > a,
+html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li > a:hover { background: var(--o-hover) !important; color: #8cc4ee !important; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .submenu > li > a > .menu-icon { display: inline-block; left: 12px; }
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > .arrow,
+.pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > a > .arrow { display: none !important; }
 
 /* ───────── Encabezado de página ───────── */
 .pharmacy-app.tema-compacto .page-content { padding: 16px 20px 20px; background: transparent; }

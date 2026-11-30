@@ -31,6 +31,7 @@ const config: ConfigCatalogo<Proveedor, ProveedorPayload> = {
   ],
   textoBuscable: (p) => `${p.nombre} ${p.nit} ${p.telefono}`,
   conteoProductos: false,
+  exportar: 'proveedores',
 };
 
 export function ProveedoresPage() {

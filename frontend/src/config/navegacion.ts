@@ -1,5 +1,6 @@
 // Menú lateral: una sola fuente para el sidebar, el título de cada página y sus permisos.
-export type GrupoMenu = 'General' | 'Ventas' | 'Inventario' | 'Administración';
+// El orden de esta lista es el orden del menú.
+export type GrupoMenu = 'General' | 'Caja' | 'Ventas' | 'Inventario' | 'Reportes' | 'Configuración';
 
 export interface SeccionMenu {
   ruta: string;
@@ -11,30 +12,40 @@ export interface SeccionMenu {
   disponible: boolean; // false = todavía no migrada al sistema nuevo
   /** true = tiene ruta y título, pero no aparece en el menú (ej: "Nueva compra"). */
   oculta?: boolean;
+  /** Va dentro de un submenú desplegable (ej: "Catálogos"). */
+  submenu?: { titulo: string; icono: string };
 }
 
+const CATALOGOS = { titulo: 'Catálogos', icono: 'list' };
 
 export const SECCIONES: SeccionMenu[] = [
   { ruta: '/', titulo: 'Inicio', descripcion: 'Resumen de tu farmacia', icono: 'tachometer', grupo: 'General', disponible: true },
   { ruta: '/notificaciones', titulo: 'Notificaciones', descripcion: 'Avisos del sistema y recordatorios', icono: 'bell', grupo: 'General', disponible: true, oculta: true },
 
-  { ruta: '/ventas/nueva', titulo: 'Nueva venta', descripcion: 'Registra una venta', icono: 'shopping-cart', grupo: 'Ventas', permiso: 'nueva_venta', disponible: true },
+  // Lo del día a día en el mostrador
+  { ruta: '/ventas/nueva', titulo: 'Nueva venta', descripcion: 'Registra una venta', icono: 'shopping-cart', grupo: 'Caja', permiso: 'nueva_venta', disponible: true },
+  { ruta: '/caja/arqueo', titulo: 'Arqueo de caja', descripcion: 'Ventas, ganancia, gastos y efectivo del día', icono: 'calculator', grupo: 'Caja', permiso: 'arqueo', disponible: true },
+  { ruta: '/ingresos', titulo: 'Otros ingresos', descripcion: 'Dinero que entra sin ser venta (cambio, aportes, cobros…)', icono: 'plus-circle', grupo: 'Caja', permiso: 'ingresos', disponible: true },
+  { ruta: '/gastos', titulo: 'Gastos', descripcion: 'Pagos de la farmacia (luz, alquiler, sueldos…)', icono: 'credit-card', grupo: 'Caja', permiso: 'gastos', disponible: true },
+
   { ruta: '/ventas', titulo: 'Historial de ventas', descripcion: 'Ventas registradas', icono: 'history', grupo: 'Ventas', permiso: 'ventas', disponible: true },
-  { ruta: '/caja/arqueo', titulo: 'Arqueo de caja', descripcion: 'Ventas, ganancia y efectivo del día', icono: 'calculator', grupo: 'Ventas', permiso: 'arqueo', disponible: true },
-  { ruta: '/servicios', titulo: 'Servicios', descripcion: 'Consulta, inyectable, curación y otros', icono: 'stethoscope', grupo: 'Ventas', permiso: 'servicios', disponible: true },
   { ruta: '/clientes', titulo: 'Clientes', descripcion: 'Registro de clientes', icono: 'users', grupo: 'Ventas', permiso: 'clientes', disponible: true },
-  { ruta: '/reportes', titulo: 'Reportes', descripcion: 'Ventas, productos e inventario', icono: 'bar-chart', grupo: 'Ventas', permiso: 'ventas', disponible: true },
+  { ruta: '/servicios', titulo: 'Servicios', descripcion: 'Consulta, inyectable, curación y otros', icono: 'stethoscope', grupo: 'Ventas', permiso: 'servicios', disponible: true },
 
   { ruta: '/productos', titulo: 'Productos', descripcion: 'Catálogo, existencias y vencimientos', icono: 'medkit', grupo: 'Inventario', permiso: 'productos', disponible: true },
   { ruta: '/compras', titulo: 'Compras', descripcion: 'Ingreso de mercadería por lotes', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true },
-  { ruta: '/proveedores', titulo: 'Proveedores', descripcion: 'Droguerías y distribuidoras', icono: 'building-o', grupo: 'Inventario', permiso: 'compras', disponible: true },
   { ruta: '/compras/nueva', titulo: 'Nueva compra', descripcion: 'Registra la mercadería que llegó', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true, oculta: true },
-  { ruta: '/tipos', titulo: 'Tipos', descripcion: 'Clasificación de productos', icono: 'tags', grupo: 'Inventario', permiso: 'tipos', disponible: true },
-  { ruta: '/presentaciones', titulo: 'Presentaciones', descripcion: 'Formas de presentación', icono: 'cube', grupo: 'Inventario', permiso: 'presentacion', disponible: true },
-  { ruta: '/laboratorios', titulo: 'Laboratorios', descripcion: 'Laboratorios proveedores', icono: 'flask', grupo: 'Inventario', permiso: 'laboratorios', disponible: true },
+  { ruta: '/proveedores', titulo: 'Proveedores', descripcion: 'Droguerías y distribuidoras', icono: 'building-o', grupo: 'Inventario', permiso: 'compras', disponible: true },
 
-  { ruta: '/usuarios', titulo: 'Usuarios', descripcion: 'Usuarios y permisos', icono: 'user', grupo: 'Administración', permiso: 'usuarios', disponible: true },
-  { ruta: '/configuracion', titulo: 'Configuración', descripcion: 'Datos de la farmacia', icono: 'cog', grupo: 'Administración', permiso: 'configuracion', disponible: true },
+  { ruta: '/reportes', titulo: 'Reportes', descripcion: 'Ventas, productos e inventario', icono: 'bar-chart', grupo: 'Reportes', permiso: 'ventas', disponible: true },
+
+  { ruta: '/tipos', titulo: 'Tipos de producto', descripcion: 'Clasificación de productos', icono: 'tags', grupo: 'Configuración', permiso: 'tipos', disponible: true, submenu: CATALOGOS },
+  { ruta: '/presentaciones', titulo: 'Presentaciones', descripcion: 'Formas de presentación', icono: 'cube', grupo: 'Configuración', permiso: 'presentacion', disponible: true, submenu: CATALOGOS },
+  { ruta: '/laboratorios', titulo: 'Laboratorios', descripcion: 'Laboratorios fabricantes', icono: 'flask', grupo: 'Configuración', permiso: 'laboratorios', disponible: true, submenu: CATALOGOS },
+  { ruta: '/categorias-ingreso', titulo: 'Categorías de ingreso', descripcion: 'Clasificación de los otros ingresos', icono: 'folder-open-o', grupo: 'Configuración', permiso: 'ingresos', disponible: true, submenu: CATALOGOS },
+  { ruta: '/categorias-gasto', titulo: 'Categorías de gasto', descripcion: 'Clasificación de los gastos', icono: 'folder-open-o', grupo: 'Configuración', permiso: 'gastos', disponible: true, submenu: CATALOGOS },
+  { ruta: '/usuarios', titulo: 'Usuarios', descripcion: 'Usuarios y permisos', icono: 'user', grupo: 'Configuración', permiso: 'usuarios', disponible: true },
+  { ruta: '/configuracion', titulo: 'Configuración', descripcion: 'Datos de la farmacia, logo, ticket y sonidos', icono: 'cog', grupo: 'Configuración', permiso: 'configuracion', disponible: true },
 ];
 
 export function seccionPorRuta(ruta: string): SeccionMenu | undefined {

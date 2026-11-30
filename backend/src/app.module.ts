@@ -12,6 +12,10 @@ import { VentasModule } from './ventas/ventas.module.js';
 import { ConfiguracionModule } from './configuracion/configuracion.module.js';
 import { ReportesModule } from './reportes/reportes.module.js';
 import { SaludModule } from './salud/salud.module.js';
+import { ExportacionModule } from './exportacion/exportacion.module.js';
+import { TableroModule } from './tablero/tablero.module.js';
+import { GastosModule } from './gastos/gastos.module.js';
+import { IngresosModule } from './ingresos/ingresos.module.js';
 import { ComprasModule } from './compras/compras.module.js';
 import { ServiciosModule } from './servicios/servicios.module.js';
 import { ProveedoresModule } from './proveedores/proveedores.module.js';
@@ -23,6 +27,10 @@ import { ErroresFilter } from './common/errores.filter.js';
 
 @Module({
   imports: [
+    ExportacionModule,
+    TableroModule,
+    GastosModule,
+    IngresosModule,
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     AuthModule,

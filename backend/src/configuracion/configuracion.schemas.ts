@@ -12,6 +12,15 @@ export const configuracionSchema = z.object({
     .max(365, 'Máximo 365 días')
     .optional()
     .default(60),
+  // Caja abierta de un día anterior: solo avisar, o no dejar vender hasta cerrarla.
+  cajaDiaAnterior: z.enum(['avisar', 'bloquear'], { error: 'Elige qué hacer con la caja de un día anterior' }).optional().default('avisar'),
+  horasAvisoCaja: z.coerce
+    .number({ error: 'Ingresa las horas' })
+    .int('Debe ser un número entero')
+    .min(1, 'Mínimo 1 hora')
+    .max(72, 'Máximo 72 horas')
+    .optional()
+    .default(12),
   // Hasta 3 líneas cortas al final del ticket. Vacío = el ticket no lleva pie.
   pieTicket: z
     .string()

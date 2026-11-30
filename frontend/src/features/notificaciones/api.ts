@@ -1,6 +1,6 @@
 import { http } from '@/shared/api/http';
 
-export type CategoriaNotificacion = 'recordatorio' | 'aviso' | 'venta' | 'compra' | 'stock' | 'caja';
+export type CategoriaNotificacion = 'recordatorio' | 'aviso' | 'venta' | 'compra' | 'gasto' | 'stock' | 'caja';
 
 export interface Notificacion {
   id: number;

@@ -37,6 +37,7 @@ export class CajaPdfService {
     const filas = [
       ['Fondo inicial', miles(t.montoInicial)],
       ['Ventas en efectivo', miles(t.efectivo)],
+      ...(t.gastos.cantidad ? [[`Gastos pagados de la caja (${t.gastos.cantidad})`, `-${miles(t.gastos.total)}`]] : []),
       ['Efectivo esperado', miles(t.esperado)],
       ...(t.contado !== null ? [['Efectivo contado', miles(t.contado)]] : []),
     ];
@@ -66,25 +67,60 @@ export class CajaPdfService {
 
     pdf.resumen([
       { etiqueta: 'Total vendido', valor: `Bs ${miles(a.total)}` },
-      { etiqueta: 'Ganancia', valor: `Bs ${miles(a.ganancia)} (${a.margen} %)` },
+      { etiqueta: a.gastos.cantidad ? 'Ganancia neta' : 'Ganancia', valor: a.gastos.cantidad ? `Bs ${miles(a.gananciaNeta)}` : `Bs ${miles(a.ganancia)} (${a.margen} %)` },
       { etiqueta: 'Ventas', valor: String(a.ventas) },
       { etiqueta: 'Anuladas', valor: a.anuladas.cantidad ? `${a.anuladas.cantidad} (Bs ${miles(a.anuladas.total)})` : '0' },
     ]);
 
-    pdf.seccion('Cobros');
-    const filasCobro = [
-      ['Efectivo (debe estar en caja)', miles(a.efectivo)],
-      ['QR', miles(a.qr)],
-    ];
-    pdf.tabla([{ titulo: 'Forma de pago', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }], filasCobro, ['Total', miles(a.total)]);
+    const r = a.resumen;
+    // Árbol con sangría (las fuentes del PDF no tienen los caracteres de líneas).
+    const rama = (nivel: number, texto: string) => `${'      '.repeat(nivel)}${nivel ? '· ' : ''}${texto}`;
+    const TITULOS = ['INGRESOS', 'EGRESOS', 'SALDO NETO'];
+    pdf.seccion('Ingresos y egresos que afectan el arqueo');
+    pdf.tabla(
+      [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
+      [
+        ['INGRESOS', miles(r.ingresos.total)],
+        [rama(1, `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`), miles(r.ingresos.fondo.total)],
+        [rama(1, 'Ventas'), miles(r.ingresos.ventas.total)],
+        [rama(2, 'Efectivo'), miles(r.ingresos.ventas.efectivo)],
+        [rama(2, 'QR'), miles(r.ingresos.ventas.qr)],
+        ...(Number(r.ingresos.otros.total)
+          ? [
+              [rama(1, 'Otros ingresos'), miles(r.ingresos.otros.total)],
+              [rama(2, 'Efectivo (a la caja)'), miles(r.ingresos.otros.efectivo)],
+              [rama(2, 'QR'), miles(r.ingresos.otros.qr)],
+            ]
+          : []),
+        [rama(1, 'Descuentos otorgados (referencia)'), miles(r.ingresos.descuentos)],
+        ['EGRESOS', miles(r.egresos.total)],
+        [rama(1, 'Gastos'), miles(r.egresos.gastos.total)],
+        [rama(2, 'Efectivo (de la caja)'), miles(r.egresos.gastos.efectivo)],
+        [rama(2, 'QR'), miles(r.egresos.gastos.qr)],
+        ['SALDO NETO', miles(r.saldo.total)],
+        [rama(1, 'Efectivo (debe haber en el cajón)'), miles(r.saldo.efectivo)],
+        [rama(1, 'QR'), miles(r.saldo.cuentas)],
+      ],
+      undefined,
+      (fila) => (TITULOS.includes(fila[0]) ? '#222222' : undefined),
+    );
+
+    if (a.gastos.cantidad) {
+      pdf.seccion('Gastos del día', 'Los pagados en efectivo salieron de la caja.');
+      pdf.tabla(
+        [{ titulo: 'Categoría', ancho: 0.55 }, { titulo: 'Cantidad', ancho: 0.15, alinear: 'right' }, { titulo: 'Total (Bs)', ancho: 0.3, alinear: 'right' }],
+        a.gastos.porCategoria.map((c) => [c.nombre, String(c.cantidad), miles(c.total)]),
+        ['Total gastos', '', miles(a.gastos.total)],
+      );
+    }
 
     if (query.contado !== undefined) {
-      const diferencia = query.contado - Math.round(Number(a.efectivo) * 100);
+      const diferencia = query.contado - Math.round(Number(a.efectivoEnCaja) * 100);
       pdf.seccion('Conteo de efectivo');
       pdf.tabla(
         [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
         [
-          ['Efectivo esperado', miles(a.efectivo)],
+          ['Efectivo en sistema (con el fondo)', miles(a.efectivoEnCaja)],
           ['Efectivo contado', miles(aMonto(query.contado))],
         ],
         [diferencia === 0 ? 'Cuadra exacto' : diferencia > 0 ? 'Sobrante' : 'Faltante', miles(aMonto(Math.abs(diferencia)))],
@@ -103,6 +139,16 @@ export class CajaPdfService {
       ],
       ['Ganancia total', miles(a.ganancia)],
     );
+    if (a.gastos.cantidad) {
+      pdf.tabla(
+        [{ titulo: 'Después de gastos', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
+        [
+          ['Ganancia total', miles(a.ganancia)],
+          ['Gastos del día', `-${miles(a.gastos.total)}`],
+        ],
+        ['Ganancia neta', miles(a.gananciaNeta)],
+      );
+    }
     if (a.lineasSinCosto > 0) {
       pdf.parrafo(`Atención: ${a.lineasSinCosto} producto(s) vendido(s) salieron de lotes sin costo cargado; la ganancia real es menor a la mostrada.`);
     }

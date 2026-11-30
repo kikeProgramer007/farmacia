@@ -8,7 +8,8 @@ import { paginar } from '../common/paginacion.js';
 import { fechaCorta, sincronizarExistencia } from '../inventario/inventario.js';
 import { crearLote } from '../productos/productos.service.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
-import type { AnularCompraDto, BuscarQuery, CrearCompraDto, ListadoComprasQuery } from './compras.schemas.js';
+import type { AnularCompraDto, BuscarQuery, CrearCompraDto, ExportarComprasQuery, ListadoComprasQuery } from './compras.schemas.js';
+import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 
 const detalleCompra = {
   usuario: { select: { id: true, nombre: true } },
@@ -101,8 +102,13 @@ export class ComprasService {
     return formatear(compra);
   }
 
-  async listar(query: ListadoComprasQuery) {
+  /** Condiciones del listado (las mismas para la pantalla y para exportar). */
+  private filtroListado(query: Omit<ListadoComprasQuery, 'pagina' | 'porPagina'>): Prisma.CompraWhereInput {
     const where: Prisma.CompraWhereInput = {};
+    if (query.estado === 'validas') where.anulada = false;
+    if (query.estado === 'anuladas') where.anulada = true;
+    if (query.proveedorIds.length) where.proveedorId = { in: query.proveedorIds };
+    if (query.usuarioIds.length) where.usuarioId = { in: query.usuarioIds };
     if (query.q) {
       const id = Number(query.q.replace(/^#/, ''));
       where.OR = [
@@ -118,6 +124,64 @@ export class ComprasService {
         ...(query.hasta ? { lt: inicioDelDia(query.hasta, 1) } : {}),
       };
     }
+    return where;
+  }
+
+  /** Usuarios para el filtro "Usuario" (quién registró la compra). */
+  usuarios() {
+    return this.prisma.usuario.findMany({ where: { activo: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } });
+  }
+
+  /** Compras con los filtros, listas para PDF o Excel. */
+  async exportar(query: ExportarComprasQuery): Promise<Exportable> {
+    const where = this.filtroListado(query);
+    const [compras, suma, proveedores, usuarios] = await Promise.all([
+      this.prisma.compra.findMany({
+        where,
+        include: { usuario: { select: { nombre: true } }, proveedor: { select: { nombre: true } }, _count: { select: { lotes: true } } },
+        orderBy: { id: 'desc' },
+        take: MAXIMO_FILAS + 1,
+      }),
+      this.prisma.compra.aggregate({ where: { AND: [where, { anulada: false }] }, _sum: { totalCentavos: true }, _count: true }),
+      query.proveedorIds.length ? this.prisma.proveedor.findMany({ where: { id: { in: query.proveedorIds } }, select: { nombre: true }, orderBy: { nombre: 'asc' } }) : [],
+      query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, select: { nombre: true }, orderBy: { nombre: 'asc' } }) : [],
+    ]);
+    const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Estado', { todas: null, validas: 'Válidas', anuladas: 'Anuladas' }[query.estado]);
+    filtro(filtros, proveedores.length > 1 ? 'Proveedores' : 'Proveedor', proveedores.map((p) => p.nombre).join(', '));
+    filtro(filtros, usuarios.length > 1 ? 'Usuarios' : 'Usuario', usuarios.map((u) => u.nombre).join(', '));
+    filtro(filtros, 'Período', periodoTexto(query.desde, query.hasta));
+    filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
+    const lista = compras.slice(0, MAXIMO_FILAS);
+    const totalBs = (suma._sum.totalCentavos ?? 0) / 100;
+    return {
+      titulo: 'Compras',
+      archivo: 'compras',
+      filtros,
+      resumen: [
+        { etiqueta: 'Total comprado', valor: `Bs ${totalBs.toFixed(2)}` },
+        { etiqueta: 'Compras válidas', valor: String(suma._count) },
+        { etiqueta: 'Anuladas', valor: String(lista.filter((c) => c.anulada).length) },
+      ],
+      columnas: [
+        { titulo: 'N°', ancho: 8, tipo: 'entero' },
+        { titulo: 'Fecha', ancho: 16, tipo: 'fechaHora' },
+        { titulo: 'Proveedor', ancho: 26 },
+        { titulo: 'Documento', ancho: 14 },
+        { titulo: 'Registró', ancho: 18 },
+        { titulo: 'Productos', ancho: 9, tipo: 'entero' },
+        { titulo: 'Total (Bs)', ancho: 12, tipo: 'dinero' },
+        { titulo: 'Estado', ancho: 10 },
+      ],
+      filas: lista.map((c) => [c.id, c.fecha, c.proveedor?.nombre ?? '—', c.documento || '—', c.usuario.nombre, c._count.lotes, c.totalCentavos / 100, c.anulada ? 'Anulada' : 'Válida']),
+      pie: [null, null, null, null, null, 'Total', totalBs, null],
+      resaltar: (f) => (f[7] === 'Anulada' ? 'gris' : undefined),
+      recortado: compras.length > MAXIMO_FILAS,
+    };
+  }
+
+  async listar(query: ListadoComprasQuery) {
+    const where = this.filtroListado(query);
     const [compras, total, suma] = await this.prisma.$transaction([
       this.prisma.compra.findMany({
         where,

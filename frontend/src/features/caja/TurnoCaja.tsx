@@ -6,7 +6,7 @@ import { aCentavos, aMonto } from '@/features/ventas/dinero';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { ventasApi } from '@/features/ventas/api';
 import { TicketVisor } from '@/features/ventas/TicketVisor';
-import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
+import { VisorPdf } from '@/shared/ui/VisorPdf';
 import { turnosApi, useAbrirCaja, useCerrarCaja, type TurnoCaja } from './turnos';
 import { AlertaError } from '@/shared/ui/AlertaError';
 
@@ -14,7 +14,8 @@ const montoValido = (t: string) => aCentavos(t) !== null;
 
 // ---------------------------------------------------------------------------
 // Apertura: se pide el fondo de cambio con el que empieza la caja.
-export function AbrirCajaModal() {
+// En "Nueva venta" no se puede cerrar (hace falta la caja para vender); desde el arqueo sí.
+export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
   const [monto, setMonto] = useState('');
   const abrir = useAbrirCaja();
   const valido = montoValido(monto);
@@ -23,19 +24,23 @@ export function AbrirCajaModal() {
     try {
       await abrir.mutateAsync(aMonto(aCentavos(monto) ?? 0));
       notificar.exito('Caja abierta');
+      onCerrar?.();
     } catch (e) {
       notificar.error(e);
     }
   };
   return (
-    <Modal abierto tamano="sm" icono="unlock" titulo="Abrir caja" onCerrar={() => undefined} ocupado
+    <Modal abierto tamano="sm" icono="unlock" titulo="Abrir caja" onCerrar={onCerrar ?? (() => undefined)} ocupado={!onCerrar || abrir.isPending}
       pie={
+        <>
+        {onCerrar && <button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>Cancelar</button>}
         <button type="button" className="btn btn-sm btn-primary" disabled={!valido || abrir.isPending} onClick={() => void enviar()}>
           <i className={`ace-icon fa ${abrir.isPending ? 'fa-spinner fa-spin' : 'fa-unlock'}`} aria-hidden="true" /> Abrir caja
         </button>
+        </>
       }>
       <form onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
-        <p className="text-muted">Para vender, primero abre tu caja con el dinero de cambio que tienes en el cajón.</p>
+        <p className="text-muted">{onCerrar ? 'Abre tu caja con el dinero de cambio que tienes en el cajón.' : 'Para vender, primero abre tu caja con el dinero de cambio que tienes en el cajón.'}</p>
         <div className={`form-group form-group-sm${valido ? '' : ' has-error'}`}>
           <label htmlFor="fondoCaja">Fondo inicial (efectivo en el cajón)</label>
           <div className="input-group">
@@ -50,9 +55,10 @@ export function AbrirCajaModal() {
 }
 
 // ---------------------------------------------------------------------------
-// Barra de la caja abierta: hora, fondo, efectivo esperado; mis ventas y cerrar caja.
+// Barra de la caja abierta: hora, fondo, efectivo esperado; mis ventas, ticket de caja y cerrar caja.
 export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: (t: TurnoCaja) => void }) {
   const [verMias, setVerMias] = useState(false);
+  const [verTicket, setVerTicket] = useState(false);
   const [cerrando, setCerrando] = useState(false);
   return (
     <div className="barra-turno">
@@ -64,11 +70,15 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
         <button type="button" className="btn btn-minier btn-white btn-info" onClick={() => setVerMias(true)}>
           <i className="ace-icon fa fa-list" aria-hidden="true" /> Mis ventas
         </button>
+        <button type="button" className="btn btn-minier btn-white btn-success" onClick={() => setVerTicket(true)} title="Ver e imprimir el ticket con los datos actuales de la caja, sin cerrarla">
+          <i className="ace-icon fa fa-print" aria-hidden="true" /> Ticket de caja
+        </button>
         <button type="button" className="btn btn-minier btn-white btn-danger" onClick={() => setCerrando(true)}>
           <i className="ace-icon fa fa-lock" aria-hidden="true" /> Cerrar caja
         </button>
       </span>
       {verMias && <MisVentasModal onCerrar={() => setVerMias(false)} />}
+      {verTicket && <TicketCajaModal turno={turno} onCerrar={() => setVerTicket(false)} />}
       {cerrando && <CerrarCajaModal turno={turno} onCerrar={() => setCerrando(false)} onCerrada={(t) => { setCerrando(false); onCerrada(t); }} />}
     </div>
   );
@@ -76,7 +86,7 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
 
 // ---------------------------------------------------------------------------
 // Cierre: el vendedor cuenta el efectivo y se guarda la diferencia (sobrante / faltante).
-function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onCerrar: () => void; onCerrada: (t: TurnoCaja) => void }) {
+export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onCerrar: () => void; onCerrada: (t: TurnoCaja) => void }) {
   const [contado, setContado] = useState('');
   const [observacion, setObservacion] = useState('');
   const cerrar = useCerrarCaja();
@@ -108,6 +118,12 @@ function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onC
           <tbody>
             <tr><td>Fondo inicial</td><td className="text-right">{turno.montoInicial}</td></tr>
             <tr><td>Cobrado en efectivo ({turno.ventas} ventas)</td><td className="text-right">{turno.efectivo}</td></tr>
+            {turno.gastos.cantidad > 0 && (
+              <tr><td>Gastos pagados de la caja ({turno.gastos.cantidad})</td><td className="text-right text-danger">-{turno.gastos.total}</td></tr>
+            )}
+            {turno.otrosIngresos.cantidad > 0 && (
+              <tr><td>Otros ingresos en efectivo ({turno.otrosIngresos.cantidad})</td><td className="text-right">{turno.otrosIngresos.total}</td></tr>
+            )}
             <tr><td className="text-muted">Cobrado por QR (no va al cajón)</td><td className="text-right text-muted">{turno.qr}</td></tr>
             <tr className="fila-total"><td>Debe haber en el cajón</td><td className="text-right">Bs {turno.esperado}</td></tr>
           </tbody>
@@ -133,11 +149,20 @@ function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onC
   );
 }
 
-/** Comprobante PDF del cierre (se muestra al cerrar y desde el arqueo). */
-export function CierrePdfModal({ turno, onCerrar }: { turno: TurnoCaja; onCerrar: () => void }) {
+/**
+ * Ticket de caja (80 mm). Caja abierta: estado actual, sin cerrarla. Cerrada: comprobante del cierre
+ * (se muestra solo al cerrar y desde el arqueo).
+ */
+export function TicketCajaModal({ turno, onCerrar }: { turno: TurnoCaja; onCerrar: () => void }) {
+  const titulo = `${turno.abierta ? 'Ticket de caja' : 'Cierre de caja'} · ${turno.usuario.nombre}`;
   return (
-    <ReportePdfModal titulo={`Cierre de caja · ${turno.usuario.nombre}`} nombreArchivo={`cierre_caja_${turno.id}.pdf`}
-      cargar={() => turnosApi.pdf(turno.id)} onCerrar={onCerrar} />
+    <Modal abierto tamano="md" icono={turno.abierta ? 'print' : 'lock'} titulo={titulo} onCerrar={onCerrar}
+      pie={<button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>Cerrar</button>}>
+      {turno.abierta && (
+        <p className="text-muted no-margin-top"><i className="ace-icon fa fa-info-circle blue" aria-hidden="true" /> La caja sigue abierta: el ticket muestra los datos de este momento.</p>
+      )}
+      <VisorPdf cargar={() => turnosApi.ticket(turno.id)} nombreArchivo={`caja_${turno.id}.pdf`} titulo={titulo} className="visor-ticket-caja" />
+    </Modal>
   );
 }
 

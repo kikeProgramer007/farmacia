@@ -2,8 +2,9 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { hashPassword, verifyPassword } from '../common/password.js';
-import { paginar, type ListadoQuery } from '../common/paginacion.js';
-import type { CambiarMiClaveDto, CrearUsuarioDto, EditarUsuarioDto } from './usuarios.schemas.js';
+import { paginar } from '../common/paginacion.js';
+import type { CambiarMiClaveDto, CrearUsuarioDto, EditarUsuarioDto, ExportarUsuariosQuery, ListadoUsuariosQuery } from './usuarios.schemas.js';
+import { MAXIMO_FILAS, filtro, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 
 // Nunca se devuelve la clave: solo estos campos.
 const seleccion = {
@@ -26,11 +27,57 @@ export class UsuariosService {
     return this.prisma.permiso.findMany({ orderBy: { id: 'asc' }, select: { clave: true, nombre: true } });
   }
 
-  async listar(query: ListadoQuery) {
-    const where: Prisma.UsuarioWhereInput = { activo: true };
+  /** Condiciones del listado (las mismas para la pantalla y para exportar). */
+  private filtroListado(query: Omit<ListadoUsuariosQuery, 'pagina' | 'porPagina'>): Prisma.UsuarioWhereInput {
+    const condiciones: Prisma.UsuarioWhereInput[] = [{ activo: true }];
     if (query.q) {
-      where.OR = [{ nombre: { contains: query.q } }, { usuario: { contains: query.q } }, { correo: { contains: query.q } }];
+      condiciones.push({ OR: [{ nombre: { contains: query.q } }, { usuario: { contains: query.q } }, { correo: { contains: query.q } }] });
     }
+    if (query.rol) condiciones.push({ esAdmin: query.rol === 'administrador' });
+    // El administrador tiene todos los permisos aunque no estén asignados uno por uno.
+    if (query.permisos.length) condiciones.push({ OR: [{ esAdmin: true }, { permisos: { some: { permiso: { clave: { in: query.permisos } } } } }] });
+    return { AND: condiciones };
+  }
+
+  /** Usuarios con los filtros, listos para PDF o Excel. */
+  async exportar(query: ExportarUsuariosQuery): Promise<Exportable> {
+    const [usuarios, permisos] = await Promise.all([
+      this.prisma.usuario.findMany({ where: this.filtroListado(query), select: seleccion, orderBy: [{ esAdmin: 'desc' }, { nombre: 'asc' }], take: MAXIMO_FILAS + 1 }),
+      this.listarPermisos(),
+    ]);
+    const nombrePermiso = new Map(permisos.map((p) => [p.clave, p.nombre]));
+    const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Rol', query.rol === 'administrador' ? 'Administrador' : query.rol === 'usuario' ? 'Usuario' : null);
+    filtro(filtros, 'Con acceso a', query.permisos.map((p) => nombrePermiso.get(p) ?? p).join(', '));
+    filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
+    const lista = usuarios.slice(0, MAXIMO_FILAS).map(formatear);
+    return {
+      titulo: 'Usuarios',
+      archivo: 'usuarios',
+      horizontal: true,
+      filtros,
+      columnas: [
+        { titulo: 'Nombre', ancho: 24 },
+        { titulo: 'Usuario', ancho: 14 },
+        { titulo: 'Correo', ancho: 26 },
+        { titulo: 'Rol', ancho: 13 },
+        { titulo: 'Permisos', ancho: 50 },
+        { titulo: 'Creado', ancho: 11, tipo: 'fecha' },
+      ],
+      filas: lista.map((u) => [
+        u.nombre,
+        u.usuario,
+        u.correo || '—',
+        u.esAdmin ? 'Administrador' : 'Usuario',
+        u.esAdmin ? 'Todos' : u.permisos.map((p) => nombrePermiso.get(p) ?? p).join(', ') || '—',
+        u.creadoEn,
+      ]),
+      recortado: usuarios.length > MAXIMO_FILAS,
+    };
+  }
+
+  async listar(query: ListadoUsuariosQuery) {
+    const where = this.filtroListado(query);
     const [usuarios, total] = await this.prisma.$transaction([
       this.prisma.usuario.findMany({
         where,

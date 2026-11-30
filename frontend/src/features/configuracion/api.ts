@@ -9,6 +9,10 @@ export interface Configuracion {
   diasPorVencer: number;
   /** Texto al final del ticket (vacío = sin pie). */
   pieTicket: string;
+  /** Caja abierta de un día anterior: solo avisar o no dejar vender hasta cerrarla. */
+  cajaDiaAnterior: 'avisar' | 'bloquear';
+  /** Avisar al administrador cuando una caja lleva abierta más de estas horas. */
+  horasAvisoCaja: number;
   /** URL del logo de la empresa (null si no tiene). */
   logo: string | null;
 }

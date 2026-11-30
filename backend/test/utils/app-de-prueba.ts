@@ -72,7 +72,10 @@ export async function crearAppDePrueba(): Promise<AppDePrueba> {
   const prisma = app.get(PrismaService);
 
   // 2) Datos mínimos (lo mismo que hace el seed)
-  await prisma.permiso.createMany({ data: PERMISOS.map((p) => ({ clave: p.clave, nombre: p.nombre })) });
+  // upsert: algunas migraciones ya crean su permiso (ej: "gastos").
+  for (const p of PERMISOS) {
+    await prisma.permiso.upsert({ where: { clave: p.clave }, update: { nombre: p.nombre }, create: { clave: p.clave, nombre: p.nombre } });
+  }
   await prisma.configuracion.create({ data: { nombre: 'Farmacia de Prueba', telefono: '', email: '', direccion: '' } });
   await prisma.cliente.create({ data: { nombre: 'Público general' } });
   await prisma.usuario.create({

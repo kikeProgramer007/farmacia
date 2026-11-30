@@ -1,5 +1,10 @@
 import { useState } from 'react';
 import { useListado } from '@/shared/hooks/useListado';
+import { useFiltros } from '@/shared/hooks/useFiltros';
+import { exportar } from '@/shared/lib/exportar';
+import { BarraFiltros, CampoFiltro } from '@/shared/ui/BarraFiltros';
+import { CampoPeriodo } from '@/shared/ui/CampoPeriodo';
+import { PERIODOS, type Periodo } from '@/shared/lib/periodos';
 import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila } from '@/shared/ui/BotonesFila';
@@ -9,9 +14,17 @@ import { useClientes, useDesactivarCliente } from './hooks';
 import { ClienteModal } from './ClienteModal';
 import type { Cliente } from './types';
 
+interface Filtros {
+  compras: '' | 'con' | 'sin';
+  periodo: Periodo;
+}
+
 export function ClientesPage() {
   const listado = useListado(10);
-  const consulta = useClientes(listado.parametros);
+  const filtros = useFiltros<Filtros>({ compras: '', periodo: PERIODOS.todo() }, listado.reiniciarPagina);
+  const f = filtros.aplicados;
+  const parametros = { compras: f.compras || undefined, desde: f.periodo.desde || undefined, hasta: f.periodo.hasta || undefined };
+  const consulta = useClientes({ ...listado.parametros, ...parametros });
   const desactivar = useDesactivarCliente();
   // undefined = modal cerrado | null = nuevo | Cliente = editando
   const [enModal, setEnModal] = useState<Cliente | null | undefined>(undefined);
@@ -44,7 +57,8 @@ export function ClientesPage() {
     },
     { titulo: 'Teléfono', celda: (c) => c.telefono || <span className="text-muted">—</span> },
     { titulo: 'Dirección', ocultarEnMovil: true, celda: (c) => c.direccion || <span className="text-muted">—</span> },
-    { titulo: 'Ventas', ocultarEnMovil: true, className: 'text-center', celda: (c) => <span className={`badge ${c.ventas ? 'badge-info' : 'badge-grey'}`}>{c.ventas}</span> },
+    { titulo: 'Compras', ocultarEnMovil: true, className: 'text-center', celda: (c) => <span className={`badge ${c.ventas ? 'badge-info' : 'badge-grey'}`}>{c.ventas}</span> },
+    { titulo: 'Total comprado (Bs)', ocultarEnMovil: true, className: 'text-right', celda: (c) => (c.ventas ? <strong>{c.totalComprado}</strong> : <span className="text-muted">—</span>) },
     {
       titulo: 'Acciones',
       className: 'col-acciones',
@@ -70,7 +84,28 @@ export function ClientesPage() {
           </button>
         }
       >
+        <BarraFiltros
+          onConsultar={filtros.aplicar}
+          hayCambios={filtros.hayCambios}
+          busqueda={listado.busqueda}
+          onBuscar={listado.setBusqueda}
+          tituloExportacion="Clientes"
+          archivo="clientes"
+          exportar={(formato) => exportar('/clientes/exportar', formato, { ...parametros, q: listado.parametros.q })}
+        >
+          <CampoFiltro etiqueta="Compras" id="f-compras" ancho="md">
+            <select id="f-compras" className="form-control input-sm" value={filtros.borrador.compras} onChange={(e) => filtros.cambiar('compras', e.target.value as Filtros['compras'])}>
+              <option value="">Todos</option>
+              <option value="con">Con compras</option>
+              <option value="sin">Sin compras</option>
+            </select>
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Período de compras" ancho="md">
+            <CampoPeriodo valor={filtros.borrador.periodo} onCambiar={(p) => filtros.cambiar('periodo', p)} />
+          </CampoFiltro>
+        </BarraFiltros>
         <TablaPaginada
+          ocultarBuscador
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}

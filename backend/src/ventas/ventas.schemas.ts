@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { montoSchema } from '../common/dinero.js';
 import { listadoSchema } from '../common/paginacion.js';
+import { formatoSchema } from '../exportacion/exportacion.types.js';
+import { listaDeSchema, listaIdsSchema } from '../common/listas.js';
 
 const cantidadSchema = z.coerce
   .number({ error: 'Cantidad no válida' })
@@ -60,8 +62,16 @@ export const listadoVentasSchema = listadoSchema.extend({
   hasta: z.iso.date('Fecha no válida').optional(),
   // todas = válidas + anuladas (las anuladas se muestran marcadas y no suman al total)
   estado: z.enum(['todas', 'validas', 'anuladas'], { error: 'Estado no válido' }).optional().default('todas'),
+  // Varios valores: ?metodos=efectivo,qr&usuarioIds=2,5
+  metodos: listaDeSchema(['efectivo', 'qr', 'mixto'], 'Forma de pago no válida'),
+  usuarioIds: listaIdsSchema('Vendedor no válido'),
+  clienteId: z.coerce.number({ error: 'Cliente no válido' }).int().min(1).optional(),
 });
 export type ListadoVentasQuery = z.infer<typeof listadoVentasSchema>;
+
+// GET /api/ventas/exportar?formato=pdf&...mismos filtros del listado
+export const exportarVentasSchema = listadoVentasSchema.extend({ formato: formatoSchema });
+export type ExportarVentasQuery = z.infer<typeof exportarVentasSchema>;
 
 // Motivos de anulación: se elige uno de la lista y se describe qué pasó.
 export const MOTIVOS_ANULAR_VENTA = [

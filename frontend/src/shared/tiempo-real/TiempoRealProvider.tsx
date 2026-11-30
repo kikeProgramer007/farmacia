@@ -70,6 +70,16 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ['notificaciones'] });
     });
 
+    // Gastos: cambian la lista y el efectivo de las cajas (arqueo, caja abierta, inicio).
+    socket.on('gastos:actualizados', () => {
+      void queryClient.invalidateQueries({ queryKey: ['gastos'] });
+      void queryClient.invalidateQueries({ queryKey: ['ventas'] });
+    });
+    socket.on('ingresos:actualizados', () => {
+      void queryClient.invalidateQueries({ queryKey: ['ingresos'] });
+      void queryClient.invalidateQueries({ queryKey: ['ventas'] });
+    });
+
     // Cambiaron el nombre, el logo o el pie del ticket: barra superior y configuración se actualizan.
     socket.on('configuracion:actualizada', () => {
       void queryClient.invalidateQueries({ queryKey: ['configuracion'] });

@@ -52,6 +52,12 @@ export interface ResumenProductos {
 
 export interface ParametrosProductos extends ParametrosListado {
   alerta?: AlertaProducto;
+  stock?: 'agotados' | 'stock_bajo' | 'con_stock';
+  vencimiento?: 'por_vencer' | 'vencidos';
+  /** Varios: se envían separados por coma. */
+  tipoIds?: string;
+  presentacionIds?: string;
+  laboratorioIds?: string;
 }
 
 export interface NuevoLotePayload {

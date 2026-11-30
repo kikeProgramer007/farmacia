@@ -1,8 +1,15 @@
+import { MiniBarras } from './graficos/MiniBarras';
+import { PorcentajeCircular } from './graficos/PorcentajeCircular';
 // Indicador "infobox" de Ace. Si recibe onClick funciona como filtro (resaltado cuando está activo).
 export type ColorInfobox = 'blue' | 'blue2' | 'green' | 'orange' | 'red' | 'pink' | 'purple' | 'grey' | 'brown';
 
 interface Props {
-  icono: string;
+  /** Ícono (no se usa si hay `porcentaje` o `barras`). */
+  icono?: string;
+  /** Círculo de porcentaje en lugar del ícono (Easy Pie Chart de Ace). */
+  porcentaje?: number;
+  /** Mini barras en lugar del ícono (sparkline de Ace). */
+  barras?: { valores: number[]; titulos?: string[] };
   valor: number | string | undefined;
   titulo: string;
   color: ColorInfobox;
@@ -11,12 +18,22 @@ interface Props {
   onClick?: () => void;
 }
 
-export function Infobox({ icono, valor, titulo, color, detalle, activo, onClick }: Props) {
+export function Infobox({ icono, porcentaje, barras, valor, titulo, color, detalle, activo, onClick }: Props) {
   const contenido = (
     <>
-      <div className="infobox-icon">
-        <i className={`ace-icon fa fa-${icono}`} aria-hidden="true" />
-      </div>
+      {porcentaje !== undefined ? (
+        <div className="infobox-progress">
+          <PorcentajeCircular porcentaje={porcentaje} />
+        </div>
+      ) : barras ? (
+        <div className="infobox-chart">
+          <MiniBarras valores={barras.valores} titulos={barras.titulos} />
+        </div>
+      ) : (
+        <div className="infobox-icon">
+          <i className={`ace-icon fa fa-${icono}`} aria-hidden="true" />
+        </div>
+      )}
       <div className="infobox-data">
         <span className="infobox-data-number">
           {valor ?? <i className="fa fa-spinner fa-spin cargando-valor" aria-label="Cargando" />}

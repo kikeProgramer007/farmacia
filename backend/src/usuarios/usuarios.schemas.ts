@@ -1,4 +1,18 @@
 import { z } from 'zod';
+import { listadoSchema } from '../common/paginacion.js';
+import { formatoSchema } from '../exportacion/exportacion.types.js';
+import { listaTextosSchema } from '../common/listas.js';
+
+// GET /api/usuarios?rol=administrador|usuario&permiso=ventas
+export const listadoUsuariosSchema = listadoSchema.extend({
+  rol: z.enum(['administrador', 'usuario'], { error: 'Rol no válido' }).optional(),
+  // Con acceso a alguno de estos permisos: ?permisos=ventas,compras
+  permisos: listaTextosSchema(),
+});
+export type ListadoUsuariosQuery = z.infer<typeof listadoUsuariosSchema>;
+
+export const exportarUsuariosSchema = listadoUsuariosSchema.extend({ formato: formatoSchema });
+export type ExportarUsuariosQuery = z.infer<typeof exportarUsuariosSchema>;
 
 const nombreUsuario = z
   .string({ error: 'Ingresa el usuario' })

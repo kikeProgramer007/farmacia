@@ -10,7 +10,9 @@ import { paginar } from '../common/paginacion.js';
 import { estadoLote, fechaCorta, loteConStock, ordenLotes, referenciaVencimiento } from '../inventario/inventario.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { ClienteDto } from '../clientes/clientes.schemas.js';
-import type { AnularVentaDto, BuscarQuery, CrearVentaDto, ListadoVentasQuery } from './ventas.schemas.js';
+import type { AnularVentaDto, BuscarQuery, CrearVentaDto, ExportarVentasQuery, ListadoVentasQuery } from './ventas.schemas.js';
+import { exigirCajaDelDia } from '../caja/control-caja.js';
+import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 
 const detalleVenta = {
   cliente: { select: { id: true, nombre: true } },
@@ -109,8 +111,9 @@ export class VentasService {
 
     const venta = await this.prisma.$transaction(async (tx) => {
       // Se vende con la caja abierta: cada venta queda en el turno del vendedor.
-      const turno = await tx.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null }, select: { id: true } });
+      const turno = await tx.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null }, select: { id: true, abiertaEn: true } });
       if (!turno) throw new ConflictException({ message: 'Abre tu caja antes de vender.', codigo: 'CAJA_CERRADA' });
+      await exigirCajaDelDia(tx, turno);
 
       const cliente = await tx.cliente.findFirst({ where: { id: dto.clienteId, activo: true } });
       if (!cliente) throw new BadRequestException('El cliente seleccionado no existe.');
@@ -267,10 +270,19 @@ export class VentasService {
     return formatearVenta(venta);
   }
 
-  async listar(query: ListadoVentasQuery) {
+  /** Condiciones del historial (las mismas para la pantalla y para exportar). */
+  private filtroListado(query: Omit<ListadoVentasQuery, 'pagina' | 'porPagina'>): Prisma.VentaWhereInput {
     const where: Prisma.VentaWhereInput = { activo: true };
     if (query.estado === 'validas') where.anulada = false;
     if (query.estado === 'anuladas') where.anulada = true;
+    const PAGO: Record<'efectivo' | 'qr' | 'mixto', Prisma.VentaWhereInput> = {
+      efectivo: { pagoQrCentavos: 0 },
+      qr: { pagoQrCentavos: { gt: 0 }, pagoEfectivoCentavos: 0 },
+      mixto: { pagoQrCentavos: { gt: 0 }, pagoEfectivoCentavos: { gt: 0 } },
+    };
+    if (query.metodos.length) where.AND = [{ OR: query.metodos.map((m) => PAGO[m]) }];
+    if (query.usuarioIds.length) where.usuarioId = { in: query.usuarioIds };
+    if (query.clienteId) where.clienteId = query.clienteId;
     if (query.q) {
       const id = Number(query.q.replace(/^#/, ''));
       where.OR = [{ cliente: { nombre: { contains: query.q } } }, ...(Number.isInteger(id) && id > 0 ? [{ id }] : [])];
@@ -281,6 +293,66 @@ export class VentasService {
         ...(query.hasta ? { lt: inicioDelDia(query.hasta, 1) } : {}),
       };
     }
+    return where;
+  }
+
+  /** Usuarios que pueden aparecer como vendedor (para el filtro del historial). */
+  vendedores() {
+    return this.prisma.usuario.findMany({ where: { activo: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } });
+  }
+
+  /** Historial completo con los filtros, listo para PDF o Excel. */
+  async exportar(query: ExportarVentasQuery): Promise<Exportable> {
+    const where = this.filtroListado(query);
+    const [ventas, suma, vendedores, cliente] = await Promise.all([
+      this.prisma.venta.findMany({
+        where,
+        include: { cliente: { select: { nombre: true } }, usuario: { select: { nombre: true } }, _count: { select: { detalles: true } } },
+        orderBy: { id: 'desc' },
+        take: MAXIMO_FILAS + 1,
+      }),
+      this.prisma.venta.aggregate({ where: { AND: [where, { anulada: false }] }, _sum: { totalCentavos: true }, _count: true }),
+      query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, select: { nombre: true }, orderBy: { nombre: 'asc' } }) : [],
+      query.clienteId ? this.prisma.cliente.findUnique({ where: { id: query.clienteId }, select: { nombre: true } }) : null,
+    ]);
+    const PAGO = { efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' } as const;
+    const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Estado', { todas: null, validas: 'Válidas', anuladas: 'Anuladas' }[query.estado]);
+    filtro(filtros, 'Pago', query.metodos.map((m) => PAGO[m]).join(', '));
+    filtro(filtros, vendedores.length > 1 ? 'Vendedores' : 'Vendedor', vendedores.map((v) => v.nombre).join(', '));
+    filtro(filtros, 'Cliente', cliente?.nombre);
+    filtro(filtros, 'Período', periodoTexto(query.desde, query.hasta));
+    filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
+    const lista = ventas.slice(0, MAXIMO_FILAS);
+    const totalBs = (suma._sum.totalCentavos ?? 0) / 100;
+    return {
+      titulo: 'Historial de ventas',
+      archivo: 'ventas',
+      filtros,
+      resumen: [
+        { etiqueta: 'Total vendido', valor: `Bs ${totalBs.toFixed(2)}` },
+        { etiqueta: 'Ventas válidas', valor: String(suma._count) },
+        { etiqueta: 'Anuladas', valor: String(lista.filter((v) => v.anulada).length) },
+      ],
+      columnas: [
+        { titulo: 'N°', ancho: 8, tipo: 'entero' },
+        { titulo: 'Fecha', ancho: 16, tipo: 'fechaHora' },
+        { titulo: 'Cliente', ancho: 26 },
+        { titulo: 'Vendedor', ancho: 20 },
+        { titulo: 'Ítems', ancho: 7, tipo: 'entero' },
+        { titulo: 'Pago', ancho: 9 },
+        { titulo: 'Total (Bs)', ancho: 12, tipo: 'dinero' },
+        { titulo: 'Estado', ancho: 10 },
+      ],
+      filas: lista.map((v) => [v.id, v.fecha, v.cliente.nombre, v.usuario.nombre, v._count.detalles, PAGO[metodoPago(v)], v.totalCentavos / 100, v.anulada ? 'Anulada' : 'Válida']),
+      pie: [null, null, null, null, null, 'Total', totalBs, null],
+      resaltar: (f) => (f[7] === 'Anulada' ? 'gris' : undefined),
+      recortado: ventas.length > MAXIMO_FILAS,
+    };
+  }
+
+  async listar(query: ListadoVentasQuery) {
+    const where = this.filtroListado(query);
     const [ventas, total, suma] = await this.prisma.$transaction([
       this.prisma.venta.findMany({
         where,

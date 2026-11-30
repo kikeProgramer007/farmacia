@@ -57,16 +57,16 @@ export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
         </button>
         <div className="navbar-header pull-left">
           <Link to="/" className="navbar-brand">
-            <i className="fa fa-plus-square" aria-hidden="true" /> <span>{farmacia?.nombre ?? 'Sistema de Farmacia'}</span>
+            {farmacia?.logo ? (
+              <img className="logo-navbar" src={farmacia.logo} alt="" />
+            ) : (
+              <i className="fa fa-plus-square" aria-hidden="true" />
+            )}{' '}
+            <span>{farmacia?.nombre ?? 'Sistema de Farmacia'}</span>
           </Link>
         </div>
         <div className="navbar-buttons navbar-header pull-right" role="navigation" aria-label="Cuenta de usuario">
           <ul className="nav ace-nav">
-            {farmacia?.logo && (
-              <li className="logo-navbar">
-                <img src={farmacia.logo} alt={`Logo de ${farmacia.nombre}`} />
-              </li>
-            )}
             <CampanaNotificaciones />
             <li className="indicador-conexion" title={TEXTO_CONEXION[conexion]}>
               <span className={`punto-conexion ${conexion}`} aria-hidden="true" />

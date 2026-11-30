@@ -17,6 +17,7 @@ const config: ConfigCatalogo<Tipo, TipoPayload> = {
   campos: [{ nombre: 'nombre', etiqueta: 'Nombre', placeholder: 'Ej: Analgésicos', maxLength: 50 }],
   columnas: [{ titulo: 'Nombre', celda: (t) => t.nombre }],
   textoBuscable: (t) => t.nombre,
+  exportar: 'tipos',
 };
 
 export function TiposPage() {

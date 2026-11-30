@@ -5,6 +5,10 @@ import type { Compra, CompraPayload, CompraResumen, ProductoCompra } from './typ
 export interface ParametrosCompras extends ParametrosListado {
   desde?: string;
   hasta?: string;
+  estado?: 'todas' | 'validas' | 'anuladas';
+  /** Varios: se envían separados por coma. */
+  proveedorIds?: string;
+  usuarioIds?: string;
 }
 
 export const comprasApi = {
@@ -12,6 +16,7 @@ export const comprasApi = {
   listar: (params: ParametrosCompras, signal?: AbortSignal) =>
     http<Paginado<CompraResumen> & { totalComprado: string }>('/compras', { query: { ...params }, signal }),
   obtener: (id: number) => http<Compra>(`/compras/${id}`),
+  usuarios: () => http<{ id: number; nombre: string }[]>('/compras/usuarios'),
   registrar: (datos: CompraPayload) => http<Compra>('/compras', { method: 'POST', body: datos }),
   anular: ({ id, ...body }: AnularCompra) => http<Compra>(`/compras/${id}/anular`, { method: 'POST', body }),
 };

@@ -8,13 +8,19 @@ export interface TurnoCaja {
   abiertaEn: string;
   cerradaEn: string | null;
   abierta: boolean;
+  /** Sigue abierta desde un día anterior (se debía cerrar ese día). */
+  deDiaAnterior?: boolean;
   montoInicial: string;
   ventas: number;
   total: string;
   efectivo: string;
   qr: string;
   anuladas: { cantidad: number; total: string };
-  /** Fondo + efectivo cobrado */
+  /** Gastos pagados con efectivo de esta caja */
+  gastos: { cantidad: number; total: string };
+  /** Otros ingresos recibidos en efectivo en esta caja */
+  otrosIngresos: { cantidad: number; total: string };
+  /** Fondo + efectivo cobrado + otros ingresos en efectivo − gastos en efectivo */
   esperado: string;
   contado: string | null;
   diferencia: string | null;
@@ -30,13 +36,15 @@ export const turnosApi = {
   cerrar: (contado: string, observacion: string) => http<TurnoCaja>('/caja/turno/cerrar', { method: 'POST', body: { contado, observacion } }),
   delDia: (fecha: string) => http<TurnoCaja[]>(`/caja/turnos?fecha=${fecha}`),
   pdf: (id: number) => httpArchivo(`/caja/turnos/${id}/pdf`),
+  /** Ticket de 80 mm: estado actual (caja abierta) o comprobante de cierre. */
+  ticket: (id: number) => httpArchivo(`/caja/turnos/${id}/ticket`),
 };
 
 // Bajo ['ventas', ...]: se actualiza solo cuando se vende o se anula.
 export const turnoKeys = { actual: ['ventas', 'turno', 'actual'] as const, dia: (f: string) => ['ventas', 'turno', 'dia', f] as const };
 
-export function useTurnoActual() {
-  return useQuery({ queryKey: turnoKeys.actual, queryFn: turnosApi.actual });
+export function useTurnoActual(habilitado = true) {
+  return useQuery({ queryKey: turnoKeys.actual, queryFn: turnosApi.actual, enabled: habilitado });
 }
 
 export function useTurnosDelDia(fecha: string, habilitado: boolean) {
@@ -47,7 +55,11 @@ export function useAbrirCaja() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: turnosApi.abrir,
-    onSuccess: (t) => qc.setQueryData(turnoKeys.actual, t),
+    onSuccess: (t) => {
+      qc.setQueryData(turnoKeys.actual, t);
+      // Arqueo y "Aperturas y cierres" muestran la caja recién abierta
+      void qc.invalidateQueries({ queryKey: ['ventas'], predicate: (q) => q.queryKey[2] !== 'actual' });
+    },
   });
 }
 

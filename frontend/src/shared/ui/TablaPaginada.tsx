@@ -31,6 +31,8 @@ interface Props<T> {
   onCambiarPorPagina: (cantidad: number) => void;
   onCambiarPagina: (pagina: number) => void;
   filtros?: ReactNode;
+  /** El buscador está en la barra de filtros (BarraFiltros): aquí no se repite. */
+  ocultarBuscador?: boolean;
 }
 
 const OPCIONES_POR_PAGINA = [5, 10, 25, 50, 100];
@@ -59,6 +61,7 @@ export function TablaPaginada<T>(props: Props<T>) {
           </select>
         </label>
         {props.filtros}
+        {!props.ocultarBuscador && (
         <span className="input-icon tabla-buscar">
           <input
             type="search"
@@ -70,6 +73,7 @@ export function TablaPaginada<T>(props: Props<T>) {
           />
           <i className="ace-icon fa fa-search" aria-hidden="true" />
         </span>
+        )}
       </div>
 
       <div className="table-responsive position-relative" aria-busy={cargando}>

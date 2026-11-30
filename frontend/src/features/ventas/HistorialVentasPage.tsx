@@ -1,35 +1,51 @@
 import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useListado } from '@/shared/hooks/useListado';
+import { useFiltros } from '@/shared/hooks/useFiltros';
+import { exportar } from '@/shared/lib/exportar';
+import { BarraFiltros, CampoFiltro } from '@/shared/ui/BarraFiltros';
 import { BotonIcono } from '@/shared/ui/BotonesFila';
+import { CampoPeriodo } from '@/shared/ui/CampoPeriodo';
+import { PERIODOS, textoPeriodo, type Periodo } from '@/shared/lib/periodos';
 import { Infobox } from '@/shared/ui/Infobox';
+import { SelectBuscador } from '@/shared/ui/SelectBuscador';
+import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
 import { Widget } from '@/shared/ui/Widget';
 import { DetalleVentaModal } from './DetalleVentaModal';
-import { formatearFechaHora, formatearFechaHoraCorta, hoyISO, inicioDeMesISO } from './fechas';
+import { formatearFechaHora, formatearFechaHoraCorta } from './fechas';
 import { useVentas } from './hooks';
+import { ventasApi } from './api';
 import type { EstadoVenta, VentaResumen } from './types';
-import { CampoRangoFechas } from '@/shared/ui/CampoFecha';
 
-type Periodo = 'hoy' | 'mes' | 'todo' | 'rango';
+interface Filtros {
+  estado: EstadoVenta;
+  metodos: ('efectivo' | 'qr' | 'mixto')[];
+  usuarioIds: number[];
+  cliente: { id: number; nombre: string } | null;
+  periodo: Periodo;
+}
 
 export function HistorialVentasPage() {
   const listado = useListado(10);
-  const [periodo, setPeriodo] = useState<Periodo>('hoy');
-  const [rango, setRango] = useState({ desde: hoyISO(), hasta: hoyISO() });
+  const filtros = useFiltros<Filtros>({ estado: 'todas', metodos: [], usuarioIds: [], cliente: null, periodo: PERIODOS.hoy() }, listado.reiniciarPagina);
   const [detalle, setDetalle] = useState<number | null>(null);
-  const [estado, setEstado] = useState<EstadoVenta>('todas');
+  const [textoCliente, setTextoCliente] = useState('');
 
-  const fechas =
-    periodo === 'hoy' ? { desde: hoyISO(), hasta: hoyISO() }
-    : periodo === 'mes' ? { desde: inicioDeMesISO(), hasta: hoyISO() }
-    : periodo === 'rango' ? rango
-    : {};
-  const consulta = useVentas({ ...listado.parametros, ...fechas, estado });
+  const vendedores = useQuery({ queryKey: ['ventas', 'vendedores'], queryFn: ventasApi.vendedores, staleTime: 5 * 60_000 });
+  const clientes = useQuery({ queryKey: ['ventas', 'clientes', textoCliente], queryFn: ({ signal }) => ventasApi.buscarClientes(textoCliente, signal) });
 
-  const elegir = (p: Periodo) => {
-    setPeriodo(p);
-    listado.reiniciarPagina();
+  const f = filtros.aplicados;
+  const parametros = {
+    estado: f.estado,
+    metodos: f.metodos.join(',') || undefined,
+    usuarioIds: f.usuarioIds.join(',') || undefined,
+    clienteId: f.cliente?.id,
+    desde: f.periodo.desde || undefined,
+    hasta: f.periodo.hasta || undefined,
   };
+  const consulta = useVentas({ ...listado.parametros, ...parametros });
+  const b = filtros.borrador;
 
   const columnas: Columna<VentaResumen>[] = [
     { titulo: 'N°', celda: (v) => <span className="codigo-barras">{String(v.id).padStart(6, '0')}</span> },
@@ -74,42 +90,65 @@ export function HistorialVentasPage() {
     },
   ];
 
-  const etiquetaPeriodo = { hoy: 'hoy', mes: 'este mes', todo: 'en total', rango: 'en el rango' }[periodo];
+  const periodo = textoPeriodo(f.periodo).toLowerCase();
 
   return (
     <>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={consulta.data ? `Bs ${consulta.data.totalVendido}` : undefined} titulo={`Vendido ${etiquetaPeriodo}`} />
-        <Infobox color="blue" icono="shopping-cart" valor={consulta.data?.ventasValidas} titulo={`Ventas ${etiquetaPeriodo}`} />
+        <Infobox color="green" icono="money" valor={consulta.data ? `Bs ${consulta.data.totalVendido}` : undefined} titulo={`Vendido (${periodo})`} />
+        <Infobox color="blue" icono="shopping-cart" valor={consulta.data?.ventasValidas} titulo={`Ventas (${periodo})`} />
       </div>
 
-      <Widget
-        titulo="Historial de ventas"
-        icono="history"
-        acciones={
-          <>
-          <select className="form-control input-sm filtro-estado" aria-label="Estado de las ventas" value={estado}
-            onChange={(e) => { setEstado(e.target.value as EstadoVenta); listado.reiniciarPagina(); }}>
-            <option value="todas">Todas</option>
-            <option value="validas">Válidas</option>
-            <option value="anuladas">Anuladas</option>
-          </select>
-          <div className="btn-group btn-group-sm filtro-periodo" role="group" aria-label="Período">
-            {(['hoy', 'mes', 'todo', 'rango'] as const).map((p) => (
-              <button key={p} type="button" className={`btn ${periodo === p ? 'btn-primary' : 'btn-default'}`} aria-pressed={periodo === p} onClick={() => elegir(p)}>
-                {{ hoy: 'Hoy', mes: 'Este mes', todo: 'Todo', rango: 'Rango' }[p]}
-              </button>
-            ))}
-          </div>
-          </>
-        }
-      >
-        {periodo === 'rango' && (
-          <div className="filtro-rango">
-            <CampoRangoFechas tamano="sm" desde={rango.desde} hasta={rango.hasta}
-              onCambiar={(r) => { setRango(r); listado.reiniciarPagina(); }} />
-          </div>
-        )}
+      <Widget titulo="Historial de ventas" icono="history">
+        <BarraFiltros
+          onConsultar={filtros.aplicar}
+          hayCambios={filtros.hayCambios}
+          busqueda={listado.busqueda}
+          onBuscar={listado.setBusqueda}
+          tituloExportacion="Historial de ventas"
+          archivo="ventas"
+          exportar={(formato) => exportar('/ventas/exportar', formato, { ...parametros, q: listado.parametros.q })}
+        >
+          <CampoFiltro etiqueta="Estado" id="f-estado" ancho="sm">
+            <select id="f-estado" className="form-control input-sm" value={b.estado} onChange={(e) => filtros.cambiar('estado', e.target.value as EstadoVenta)}>
+              <option value="todas">Todas</option>
+              <option value="validas">Válidas</option>
+              <option value="anuladas">Anuladas</option>
+            </select>
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Pago" id="f-pago" ancho="sm">
+            <MultiSelect
+              id="f-pago"
+              valor={b.metodos}
+              onCambiar={(v) => filtros.cambiar('metodos', v)}
+              opciones={[{ valor: 'efectivo', texto: 'Efectivo' }, { valor: 'qr', texto: 'QR' }, { valor: 'mixto', texto: 'Mixto' }]}
+            />
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Vendedor" id="f-vendedor" ancho="md">
+            <MultiSelect
+              id="f-vendedor"
+              valor={b.usuarioIds}
+              onCambiar={(v) => filtros.cambiar('usuarioIds', v)}
+              opciones={vendedores.data?.map((v) => ({ valor: v.id, texto: v.nombre }))}
+              cargando={vendedores.isLoading}
+            />
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Cliente" ancho="lg">
+            <SelectBuscador
+              valor={b.cliente?.id ?? null}
+              onCambiar={(id, opcion) => filtros.cambiar('cliente', id && opcion ? { id, nombre: opcion.texto } : null)}
+              opciones={clientes.data?.map((c) => ({ id: c.id, texto: c.nombre, detalle: c.telefono }))}
+              onBuscar={setTextoCliente}
+              textoSeleccionado={b.cliente?.nombre}
+              cargando={clientes.isFetching}
+              placeholder="Todos"
+              limpiable
+            />
+          </CampoFiltro>
+          <CampoFiltro etiqueta="Período" ancho="md">
+            <CampoPeriodo valor={b.periodo} onCambiar={(p) => filtros.cambiar('periodo', p)} />
+          </CampoFiltro>
+        </BarraFiltros>
         <TablaPaginada
           columnas={columnas}
           resultado={consulta.data}
@@ -118,6 +157,7 @@ export function HistorialVentasPage() {
           claveFila={(v) => v.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}
+          ocultarBuscador
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}

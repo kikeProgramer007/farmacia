@@ -9,7 +9,7 @@ import { PanelCobro } from './PanelCobro';
 import { ServiciosRapidos } from './ServiciosRapidos';
 import { VentaExitosaModal } from './VentaExitosaModal';
 import { aPayload, calcularTotales, carritoReducer, fraccionable, loteSugerido, repartirPago } from './carrito';
-import { AbrirCajaModal, BarraTurno, CierrePdfModal } from '@/features/caja/TurnoCaja';
+import { AbrirCajaModal, BarraTurno, TicketCajaModal } from '@/features/caja/TurnoCaja';
 import { turnoKeys, useTurnoActual, type TurnoCaja } from '@/features/caja/turnos';
 import { useQueryClient } from '@tanstack/react-query';
 import { aCentavos } from './dinero';
@@ -179,7 +179,7 @@ export function NuevaVentaPage() {
 
       {ventaHecha && <VentaExitosaModal venta={ventaHecha} onNuevaVenta={reiniciar} />}
       {sinCaja && <AbrirCajaModal />}
-      {cierre && <CierrePdfModal turno={cierre} onCerrar={() => setCierre(null)} />}
+      {cierre && <TicketCajaModal turno={cierre} onCerrar={() => setCierre(null)} />}
     </div>
     </>
   );

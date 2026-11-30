@@ -6,6 +6,10 @@ export interface ParametrosVentas extends ParametrosListado {
   desde?: string;
   hasta?: string;
   estado?: EstadoVenta;
+  /** Varios: se envían separados por coma. */
+  metodos?: string;
+  usuarioIds?: string;
+  clienteId?: number;
 }
 
 export const ventasApi = {
@@ -17,6 +21,7 @@ export const ventasApi = {
     http<Paginado<VentaResumen> & { totalVendido: string; ventasValidas: number }>('/ventas', { query: { ...params }, signal }),
   obtener: (id: number) => http<VentaRegistrada>(`/ventas/${id}`),
   mias: () => http<VentaResumen[]>('/ventas/mias'),
+  vendedores: () => http<{ id: number; nombre: string }[]>('/ventas/vendedores'),
   ticket: (id: number) => httpArchivo(`/ventas/${id}/ticket`),
   anular: ({ id, ...body }: AnularVenta) => http<VentaRegistrada>(`/ventas/${id}/anular`, { method: 'POST', body }),
 };

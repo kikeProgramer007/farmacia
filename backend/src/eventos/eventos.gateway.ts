@@ -27,6 +27,9 @@ export interface EventosServidor {
     /** true = un recordatorio programado que llegó a su hora (se avisa también a quien lo creó). */
     programada: boolean;
   };
+  /** Se registró o anuló un gasto. */
+  'gastos:actualizados': Record<string, never>;
+  'ingresos:actualizados': Record<string, never>;
   /** Cambiaron los datos de la empresa (nombre, logo, pie del ticket): recargarlos. */
   'configuracion:actualizada': Record<string, never>;
   /** Se eliminó o programó una notificación: recargar la lista. */

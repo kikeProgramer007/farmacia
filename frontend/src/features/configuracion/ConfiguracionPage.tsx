@@ -24,12 +24,18 @@ const schema = z.object({
     .regex(/^\d+$/, 'Ingresa un número de días')
     .refine((v) => Number(v) >= 1 && Number(v) <= 365, 'Entre 1 y 365 días'),
   pieTicket: z.string().trim().max(200, 'Máximo 200 caracteres').refine((v) => v.split('\n').length <= 3, 'Máximo 3 líneas'),
+  cajaDiaAnterior: z.enum(['avisar', 'bloquear']),
+  horasAvisoCaja: z
+    .string()
+    .trim()
+    .regex(/^\d+$/, 'Ingresa un número de horas')
+    .refine((v) => Number(v) >= 1 && Number(v) <= 72, 'Entre 1 y 72 horas'),
 });
 type Formulario = z.infer<typeof schema>;
-const CAMPOS = ['nombre', 'telefono', 'email', 'direccion', 'diasPorVencer', 'pieTicket'] as const;
+const CAMPOS = ['nombre', 'telefono', 'email', 'direccion', 'diasPorVencer', 'pieTicket', 'cajaDiaAnterior', 'horasAvisoCaja'] as const;
 
-const aFormulario = ({ nombre, telefono, email, direccion, diasPorVencer, pieTicket }: Configuracion): Formulario => ({
-  nombre, telefono, email, direccion, pieTicket, diasPorVencer: String(diasPorVencer),
+const aFormulario = ({ nombre, telefono, email, direccion, diasPorVencer, pieTicket, cajaDiaAnterior, horasAvisoCaja }: Configuracion): Formulario => ({
+  nombre, telefono, email, direccion, pieTicket, diasPorVencer: String(diasPorVencer), cajaDiaAnterior, horasAvisoCaja: String(horasAvisoCaja),
 });
 
 // Datos de la farmacia: se muestran en la barra superior y en el encabezado del ticket.
@@ -43,7 +49,7 @@ export function ConfiguracionPage() {
     setError,
     control,
     formState: { errors, isDirty },
-  } = useForm<Formulario>({ resolver: zodResolver(schema), defaultValues: { nombre: '', telefono: '', email: '', direccion: '', diasPorVencer: '60', pieTicket: '' } });
+  } = useForm<Formulario>({ resolver: zodResolver(schema), defaultValues: { nombre: '', telefono: '', email: '', direccion: '', diasPorVencer: '60', pieTicket: '', cajaDiaAnterior: 'avisar', horasAvisoCaja: '12' } });
   const vista = useWatch({ control });
 
   useEffect(() => {
@@ -52,7 +58,7 @@ export function ConfiguracionPage() {
 
   const enviar = handleSubmit(async (datos) => {
     try {
-      reset(aFormulario(await guardar.mutateAsync({ ...datos, diasPorVencer: Number(datos.diasPorVencer) })));
+      reset(aFormulario(await guardar.mutateAsync({ ...datos, diasPorVencer: Number(datos.diasPorVencer), horasAvisoCaja: Number(datos.horasAvisoCaja) })));
       notificar.exito('Datos de la farmacia guardados');
     } catch (error) {
       notificar.error(marcarErroresDeCampos(error, setError, CAMPOS) ? 'Revisa los campos marcados' : error);
@@ -112,6 +118,31 @@ export function ConfiguracionPage() {
                 <p className="nota-stock">Los lotes que vencen dentro de este plazo se marcan en rojo en la caja, en productos y en el inicio.</p>
               </div>
             </div>
+            <h4 className="header smaller lighter blue">
+              <i className="ace-icon fa fa-lock" aria-hidden="true" /> Control de caja
+            </h4>
+            <div className="row">
+              <div className="col-sm-6">
+                <Campo id="cfg-caja-dia" etiqueta="Si la caja quedó abierta de un día anterior" error={errors.cajaDiaAnterior?.message}>
+                  <select id="cfg-caja-dia" className="form-control" disabled={consulta.isLoading} {...register('cajaDiaAnterior')}>
+                    <option value="avisar">Solo avisar al cajero</option>
+                    <option value="bloquear">No dejar vender hasta cerrarla</option>
+                  </select>
+                </Campo>
+              </div>
+              <div className="col-sm-6">
+                <Campo id="cfg-horas-caja" etiqueta="Avisar al administrador si una caja lleva abierta más de" error={errors.horasAvisoCaja?.message}>
+                  <div className="input-group">
+                    <input id="cfg-horas-caja" type="number" min={1} max={72} className="form-control" disabled={consulta.isLoading} {...register('horasAvisoCaja')} />
+                    <span className="input-group-addon">horas</span>
+                  </div>
+                </Campo>
+              </div>
+            </div>
+            <p className="nota-stock">
+              Cada cajero debe cerrar su caja al terminar el día (contando el efectivo). Si la deja abierta, al día siguiente verá un aviso en todas las pantallas;
+              con "No dejar vender", tendrá que cerrarla y abrir una nueva antes de vender o mover efectivo. El aviso al administrador llega a la campana y se repite cada 24 horas.
+            </p>
             <div className="form-actions-bar">
               <button type="submit" className="btn btn-sm btn-primary" disabled={guardar.isPending || !isDirty}>
                 <i className={`ace-icon fa ${guardar.isPending ? 'fa-spinner fa-spin' : 'fa-check'}`} aria-hidden="true" /> Guardar cambios

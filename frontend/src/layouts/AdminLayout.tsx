@@ -7,6 +7,7 @@ import { AjustesAcePanel } from './AjustesAce';
 import { useAjustesAce } from '@/shared/lib/ajustesAce';
 import { LimiteError } from '@/shared/ui/LimiteError';
 import { useAplicarSonidos } from '@/features/configuracion/sonidos/hooks';
+import { AvisoCajaDiaAnterior } from '@/features/caja/AvisoCajaDiaAnterior';
 
 const CLAVE_MENU_MINIMIZADO = 'farmacia.menuMinimizado';
 
@@ -81,6 +82,7 @@ export function AdminLayout() {
                   </ol>
                 </div>
               )}
+              <AvisoCajaDiaAnterior />
               <LimiteError key={pathname + search}>
                 <Outlet />
               </LimiteError>

@@ -5,7 +5,7 @@ import { EventosGateway } from '../eventos/eventos.gateway.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { CrearNotificacionDto, ListarNotificacionesQuery } from './notificaciones.schemas.js';
 
-export type CategoriaNotificacion = 'recordatorio' | 'aviso' | 'venta' | 'compra' | 'stock' | 'caja';
+export type CategoriaNotificacion = 'recordatorio' | 'aviso' | 'venta' | 'compra' | 'gasto' | 'stock' | 'caja';
 
 /** Aviso que genera el sistema. */
 export interface AvisoSistema {

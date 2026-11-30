@@ -6,11 +6,15 @@ import { aCentavos, aMonto } from '@/features/ventas/dinero';
 import { hoyISO } from '@/features/productos/fechas';
 import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
 import { cajaApi, useArqueo } from './api';
-import { useTurnosDelDia, type TurnoCaja } from './turnos';
-import { CierrePdfModal } from './TurnoCaja';
+import { useTurnoActual, useTurnosDelDia, type TurnoCaja } from './turnos';
+import { AbrirCajaModal, BarraTurno, TicketCajaModal } from './TurnoCaja';
+import { useAuth } from '@/features/auth/AuthContext';
 import { formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { AlertaError } from '@/shared/ui/AlertaError';
 import { CampoFecha } from '@/shared/ui/CampoFecha';
+import { Arbol, type NodoArbol } from '@/shared/ui/Arbol';
+import { LineasEsqueleto } from '@/shared/ui/Cargando';
+import type { Arqueo } from './api';
 
 const ayerISO = () => {
   const d = new Date();
@@ -26,11 +30,16 @@ export function ArqueoPage() {
   const [verPdf, setVerPdf] = useState(false);
   const { data: a, isFetching, error } = useArqueo(fecha, usuarioId);
   const { data: turnos } = useTurnosDelDia(fecha, true);
-  const [pdfTurno, setPdfTurno] = useState<TurnoCaja | null>(null);
+  const [ticketTurno, setTicketTurno] = useState<TurnoCaja | null>(null);
+  const { puede } = useAuth();
+  // Mi propia caja: se puede abrir, ver su ticket y cerrar desde aquí (no solo desde Nueva venta).
+  const vendo = puede('nueva_venta');
+  const miTurno = useTurnoActual(vendo);
+  const [abriendo, setAbriendo] = useState(false);
   const turnosVisibles = (turnos ?? []).filter((t) => !usuarioId || t.usuario.id === usuarioId);
 
   const contadoCentavos = aCentavos(contado);
-  const esperado = a ? aCentavos(a.efectivo) ?? 0 : 0;
+  const esperado = a ? aCentavos(a.efectivoEnCaja) ?? 0 : 0;
   const diferencia = contado.trim() && contadoCentavos !== null ? contadoCentavos - esperado : null;
   const hoy = hoyISO();
 
@@ -58,12 +67,29 @@ export function ArqueoPage() {
         </button>
       </div>
 
+      {vendo && miTurno.isSuccess && (
+        miTurno.data ? (
+          <BarraTurno turno={miTurno.data} onCerrada={setTicketTurno} />
+        ) : (
+          <div className="barra-turno barra-turno-cerrada">
+            <span><i className="ace-icon fa fa-lock red" aria-hidden="true" /> No tienes una caja abierta</span>
+            <span className="barra-turno-acciones">
+              <button type="button" className="btn btn-minier btn-white btn-success" onClick={() => setAbriendo(true)}>
+                <i className="ace-icon fa fa-unlock" aria-hidden="true" /> Abrir caja
+              </button>
+            </span>
+          </div>
+        )
+      )}
+
       {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
         <Infobox color="green" icono="money" valor={a && `Bs ${a.total}`} titulo="Total vendido" />
         <Infobox color="blue2" icono="line-chart" valor={a && `Bs ${a.ganancia}`} titulo={a ? `Ganancia (${a.margen} %)` : 'Ganancia'} />
-        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivo}`} titulo="Efectivo en caja" />
+        <Infobox color="orange" icono="plus-circle" valor={a && `Bs ${a.otrosIngresos.total}`} titulo={a?.otrosIngresos.cantidad ? `Otros ingresos (${a.otrosIngresos.cantidad})` : 'Otros ingresos'} />
+        <Infobox color="red" icono="credit-card" valor={a && `Bs ${a.gastos.total}`} titulo={a?.gastos.cantidad ? `Gastos (${a.gastos.cantidad})` : 'Gastos'} />
+        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivoEnCaja}`} titulo="Efectivo en caja" />
         <Infobox color="purple" icono="qrcode" valor={a && `Bs ${a.qr}`} titulo="Cobrado por QR" />
         <Infobox color="pink" icono="stethoscope" valor={a && `Bs ${a.servicios}`} titulo="Servicios" />
         <Infobox color="blue" icono="shopping-cart" valor={a?.ventas} titulo="Ventas" />
@@ -78,27 +104,40 @@ export function ArqueoPage() {
       )}
 
       <div className="row">
+        <div className="col-md-7">
+          <Widget titulo="Ingresos y egresos que afectan el arqueo" icono="sitemap" sinRelleno>
+            {a ? <Arbol nodos={arbolArqueo(a)} /> : <div className="padding-8"><LineasEsqueleto lineas={8} /></div>}
+          </Widget>
+        </div>
         <div className="col-md-5">
-          <Widget titulo="Conteo de efectivo" icono="calculator">
-            <div className="conteo-efectivo">
-              <div className="conteo-fila"><span>Efectivo esperado en caja</span><strong>Bs {a?.efectivo ?? '…'}</strong></div>
-              <div className={`form-group form-group-sm${contado.trim() && contadoCentavos === null ? ' has-error' : ''}`}>
-                <label htmlFor="contado">Efectivo contado</label>
-                <div className="input-group">
+          <Widget titulo="Conteo de efectivo" icono="calculator" sinRelleno>
+            <div className="vs-sistema">
+              <h5>EFECTIVO <span className="vs">vs</span> SISTEMA</h5>
+              <div className="vs-fila"><span>Efectivo en sistema (con el fondo)</span><strong>Bs {a?.efectivoEnCaja ?? '…'}</strong></div>
+              <div className="vs-fila">
+                <label htmlFor="contado" className="no-margin"><span>Efectivo contado en caja</span></label>
+                <div className={`input-group input-group-sm${contado.trim() && contadoCentavos === null ? ' has-error' : ''}`}>
                   <span className="input-group-addon">Bs</span>
                   <input id="contado" className="form-control text-right" inputMode="decimal" placeholder="0.00" value={contado} onChange={(e) => setContado(e.target.value)} />
                 </div>
               </div>
-              {diferencia !== null && (
-                <div className={`conteo-resultado ${diferencia === 0 ? 'cuadra' : diferencia > 0 ? 'sobra' : 'falta'}`}>
-                  <span>{diferencia === 0 ? 'La caja cuadra' : diferencia > 0 ? 'Sobrante' : 'Faltante'}</span>
-                  <strong>Bs {aMonto(Math.abs(diferencia))}</strong>
+              <div className={`vs-fila vs-diferencia ${diferencia === null ? '' : diferencia === 0 ? 'cuadra' : diferencia > 0 ? 'sobra' : 'falta'}`}>
+                <span>{diferencia === null ? 'Diferencia' : diferencia === 0 ? 'La caja cuadra' : diferencia > 0 ? 'Sobrante' : 'Faltante'}</span>
+                <strong>{diferencia === null ? '—' : `Bs ${aMonto(Math.abs(diferencia))}`}</strong>
+              </div>
+              {a && (
+                <div className="vs-fila vs-cuentas text-muted">
+                  <span>QR (no se cuenta en el cajón)</span>
+                  <span>Bs {a.resumen.saldo.cuentas}</span>
                 </div>
               )}
-              <small className="text-muted">El efectivo esperado ya descuenta el cambio entregado. Si contaste, el monto sale en el PDF.</small>
+              <small className="text-muted">Cuenta los billetes y monedas del cajón, incluido el fondo de cambio. Si contaste, el resultado sale en el PDF.</small>
             </div>
           </Widget>
         </div>
+      </div>
+
+      <div className="row">
         <div className="col-md-7">
           <Widget titulo="Ventas y ganancia" icono="line-chart" sinRelleno>
             <table className="table table-condensed tabla-arqueo">
@@ -110,7 +149,15 @@ export function ArqueoPage() {
                 <tr><td className="text-muted">Descuentos otorgados (ya restados)</td><td className="text-right text-muted">{a?.descuentos}</td></tr>
               </tbody>
               <tfoot>
-                <tr className="fila-total"><td>Ganancia total</td><td className="text-right">Bs {a?.ganancia}</td></tr>
+                <tr className={a?.gastos.cantidad ? 'fila-subtotal' : 'fila-total'}><td>Ganancia total</td><td className="text-right">Bs {a?.ganancia}</td></tr>
+                {a && a.gastos.cantidad > 0 && (
+                  <>
+                    {a.gastos.porCategoria.map((c) => (
+                      <tr key={c.nombre}><td className="text-muted">Gasto: {c.nombre} ({c.cantidad})</td><td className="text-right text-danger">-{c.total}</td></tr>
+                    ))}
+                    <tr className="fila-total"><td>Ganancia neta (después de gastos)</td><td className="text-right">Bs {a.gananciaNeta}</td></tr>
+                  </>
+                )}
               </tfoot>
             </table>
             {a && a.compras.cantidad > 0 && (
@@ -120,12 +167,26 @@ export function ArqueoPage() {
             )}
           </Widget>
         </div>
+        <div className="col-md-5">
+          <Widget titulo="Servicios" icono="stethoscope" sinRelleno>
+            {a?.porServicio.length ? (
+              <table className="table table-condensed table-striped tabla-arqueo">
+                <thead><tr><th>Servicio</th><th className="text-right">Cant.</th><th className="text-right">Total</th></tr></thead>
+                <tbody>
+                  {a.porServicio.map((s) => (
+                    <tr key={s.nombre}><td>{s.nombre}</td><td className="text-right">{s.cantidad}</td><td className="text-right">{s.total}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            ) : (
+              <p className="padding-8 text-muted">No se cobraron servicios este día.</p>
+            )}
+          </Widget>
+        </div>
       </div>
 
-      <div className="row">
-        {!usuarioId && (
-          <div className="col-md-7">
-            <Widget titulo="Por vendedor" icono="user" sinRelleno>
+      {!usuarioId && (
+        <Widget titulo="Por vendedor" icono="user" sinRelleno>
               {a?.porVendedor.length ? (
                 <table className="table table-condensed table-striped tabla-arqueo">
                   <thead><tr><th>Vendedor</th><th className="text-right">Ventas</th><th className="text-right hidden-xs">Efectivo</th><th className="text-right hidden-xs">QR</th><th className="text-right">Total</th></tr></thead>
@@ -145,25 +206,7 @@ export function ArqueoPage() {
                 <p className="padding-8 text-muted">No hubo ventas este día.</p>
               )}
             </Widget>
-          </div>
-        )}
-        <div className={usuarioId ? 'col-md-12' : 'col-md-5'}>
-          <Widget titulo="Servicios" icono="stethoscope" sinRelleno>
-            {a?.porServicio.length ? (
-              <table className="table table-condensed table-striped tabla-arqueo">
-                <thead><tr><th>Servicio</th><th className="text-right">Cant.</th><th className="text-right">Total</th></tr></thead>
-                <tbody>
-                  {a.porServicio.map((s) => (
-                    <tr key={s.nombre}><td>{s.nombre}</td><td className="text-right">{s.cantidad}</td><td className="text-right">{s.total}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            ) : (
-              <p className="padding-8 text-muted">No se cobraron servicios este día.</p>
-            )}
-          </Widget>
-        </div>
-      </div>
+      )}
 
       <Widget titulo="Aperturas y cierres de caja" icono="lock" sinRelleno>
         {turnosVisibles.length ? (
@@ -172,7 +215,7 @@ export function ArqueoPage() {
               <thead>
                 <tr>
                   <th>Vendedor</th><th>Abrió</th><th>Cerró</th><th className="text-right hidden-xs">Fondo</th><th className="text-right hidden-xs">Ventas</th>
-                  <th className="text-right">Esperado</th><th className="text-right">Contado</th><th className="text-right">Diferencia</th><th aria-label="PDF" />
+                  <th className="text-right">Esperado</th><th className="text-right">Contado</th><th className="text-right">Diferencia</th><th aria-label="Ticket" />
                 </tr>
               </thead>
               <tbody>
@@ -192,11 +235,10 @@ export function ArqueoPage() {
                         {t.observacion && <> <i className="ace-icon fa fa-comment-o light-grey" title={t.observacion} aria-hidden="true" /></>}
                       </td>
                       <td className="text-center">
-                        {t.cerradaEn && (
-                          <button type="button" className="btn-icono red" title="Comprobante de cierre (PDF)" aria-label={`PDF del cierre de ${t.usuario.nombre}`} onClick={() => setPdfTurno(t)}>
-                            <i className="ace-icon fa fa-file-pdf-o bigger-120" aria-hidden="true" />
-                          </button>
-                        )}
+                        <button type="button" className="btn-icono blue" title={t.abierta ? 'Ticket de caja (datos actuales, sin cerrar)' : 'Ticket del cierre de caja'}
+                          aria-label={`Ticket de la caja de ${t.usuario.nombre}`} onClick={() => setTicketTurno(t)}>
+                          <i className="ace-icon fa fa-print bigger-120" aria-hidden="true" />
+                        </button>
                       </td>
                     </tr>
                   );
@@ -209,7 +251,8 @@ export function ArqueoPage() {
         )}
       </Widget>
 
-      {pdfTurno && <CierrePdfModal turno={pdfTurno} onCerrar={() => setPdfTurno(null)} />}
+      {ticketTurno && <TicketCajaModal turno={ticketTurno} onCerrar={() => setTicketTurno(null)} />}
+      {abriendo && <AbrirCajaModal onCerrar={() => setAbriendo(false)} />}
       {verPdf && (
         <ReportePdfModal
           titulo="Arqueo de caja"
@@ -220,4 +263,87 @@ export function ArqueoPage() {
       )}
     </>
   );
+}
+
+/** Árbol de ingresos y egresos del día (fondo, ventas, gastos y saldo). */
+function arbolArqueo(a: Arqueo): NodoArbol[] {
+  const r = a.resumen;
+  const g = r.egresos.gastos;
+  const hoja = (id: string, etiqueta: string, valor: string, icono: string): NodoArbol => ({ id, etiqueta, valor, icono });
+  return [
+    {
+      id: 'ingresos',
+      etiqueta: 'Ingresos',
+      valor: r.ingresos.total,
+      tono: 'titulo',
+      hijos: [
+        {
+          ...hoja('fondo', `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`, r.ingresos.fondo.total, 'inbox'),
+          ayuda: 'Efectivo con el que se abrió la caja (cambio).',
+        },
+        {
+          id: 'ventas',
+          etiqueta: `Ventas (${a.ventas})`,
+          valor: r.ingresos.ventas.total,
+          hijos: [
+            hoja('v-efectivo', 'Efectivo', r.ingresos.ventas.efectivo, 'money'),
+            hoja('v-qr', 'QR', r.ingresos.ventas.qr, 'qrcode'),
+            {
+              id: 'v-tipo',
+              etiqueta: 'Por tipo',
+              plegado: true,
+              hijos: [hoja('v-productos', 'Productos', r.ingresos.ventas.productos, 'medkit'), hoja('v-servicios', 'Servicios', r.ingresos.ventas.servicios, 'stethoscope')],
+            },
+          ],
+        },
+        ...(Number(r.ingresos.otros.total)
+          ? [
+              {
+                id: 'otros',
+                etiqueta: `Otros ingresos (${a.otrosIngresos.cantidad})`,
+                valor: r.ingresos.otros.total,
+                hijos: [
+                  { ...hoja('o-efectivo', 'Efectivo (a la caja)', r.ingresos.otros.efectivo, 'money'), ayuda: 'Entró al cajón: se suma al efectivo esperado.' },
+                  hoja('o-qr', 'QR', r.ingresos.otros.qr, 'qrcode'),
+                ],
+              },
+            ]
+          : []),
+        { ...hoja('descuentos', 'Descuentos otorgados (referencia)', r.ingresos.descuentos, 'tag'), tono: 'referencia', ayuda: 'Ya están restados de las ventas: no suman.' },
+      ],
+    },
+    {
+      id: 'egresos',
+      etiqueta: 'Egresos',
+      valor: r.egresos.total,
+      tono: 'titulo',
+      hijos: [
+        {
+          id: 'gastos',
+          etiqueta: `Gastos (${a.gastos.cantidad})`,
+          valor: g.total,
+          hijos: [
+            { ...hoja('g-efectivo', 'Efectivo (de la caja)', g.efectivo, 'money'), ayuda: 'Salió del cajón: se resta del efectivo esperado.' },
+            hoja('g-qr', 'QR', g.qr, 'qrcode'),
+            ...(a.gastos.porCategoria.length
+              ? [{ id: 'g-categorias', etiqueta: 'Por categoría', plegado: true, hijos: a.gastos.porCategoria.map((c) => hoja(`g-${c.nombre}`, `${c.nombre} (${c.cantidad})`, c.total, 'folder-open-o')) }]
+              : []),
+          ],
+        },
+        ...(a.compras.cantidad
+          ? [{ ...hoja('compras', `Compras de mercadería (${a.compras.cantidad})`, a.compras.total, 'truck'), tono: 'referencia' as const, ayuda: 'Informativo: las compras no se pagan con el efectivo de la caja.' }]
+          : []),
+      ],
+    },
+    {
+      id: 'saldo',
+      etiqueta: 'Saldo neto',
+      valor: r.saldo.total,
+      tono: 'titulo',
+      hijos: [
+        { ...hoja('s-efectivo', 'Efectivo (debe haber en el cajón)', r.saldo.efectivo, 'inbox'), tono: 'total' },
+        { ...hoja('s-cuentas', 'QR', r.saldo.cuentas, 'qrcode'), tono: Number(r.saldo.cuentas) < 0 ? 'negativo' : undefined },
+      ],
+    },
+  ];
 }

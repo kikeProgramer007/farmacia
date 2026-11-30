@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { montoSchema } from '../common/dinero.js';
 import { listadoSchema } from '../common/paginacion.js';
+import { formatoSchema } from '../exportacion/exportacion.types.js';
+import { listaIdsSchema } from '../common/listas.js';
 
 const idRef = (mensaje: string) => z.coerce.number({ error: mensaje }).int().min(1, mensaje);
 
@@ -61,9 +63,20 @@ export type CrearProductoDto = z.infer<typeof crearProductoSchema>;
 
 export const listadoProductosSchema = listadoSchema.extend({
   // agotados: sin stock | stock_bajo: hasta su stock mínimo | por_vencer / vencidos: según sus lotes
+  // (atajo de los indicadores; equivale a "stock" o "vencimiento")
   alerta: z.enum(['agotados', 'stock_bajo', 'por_vencer', 'vencidos']).optional(),
+  stock: z.enum(['agotados', 'stock_bajo', 'con_stock'], { error: 'Estado de stock no válido' }).optional(),
+  vencimiento: z.enum(['por_vencer', 'vencidos'], { error: 'Vencimiento no válido' }).optional(),
+  // Varios valores: ?tipoIds=1,4&laboratorioIds=2
+  tipoIds: listaIdsSchema('Tipo no válido'),
+  presentacionIds: listaIdsSchema('Presentación no válida'),
+  laboratorioIds: listaIdsSchema('Laboratorio no válido'),
 });
 export type ListadoProductosQuery = z.infer<typeof listadoProductosSchema>;
+
+// GET /api/productos/exportar?formato=pdf&...mismos filtros del listado
+export const exportarProductosSchema = listadoProductosSchema.extend({ formato: formatoSchema });
+export type ExportarProductosQuery = z.infer<typeof exportarProductosSchema>;
 
 export const ajusteSchema = z.object({
   // Positivo suma, negativo resta (ej: -2 por rotura)

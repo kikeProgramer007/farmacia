@@ -6,6 +6,7 @@ export const ESTILO_CATEGORIA: Record<CategoriaNotificacion, { icono: string; co
   aviso: { icono: 'bullhorn', color: 'primary', nombre: 'Aviso' },
   venta: { icono: 'shopping-cart', color: 'danger', nombre: 'Ventas' },
   compra: { icono: 'truck', color: 'warning', nombre: 'Compras' },
+  gasto: { icono: 'credit-card', color: 'danger', nombre: 'Gastos' },
   stock: { icono: 'cubes', color: 'pink', nombre: 'Inventario' },
   caja: { icono: 'calculator', color: 'success', nombre: 'Caja' },
 };

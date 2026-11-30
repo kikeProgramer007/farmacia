@@ -13,6 +13,8 @@ export const PERMISOS = [
   { clave: 'anular_ventas', nombre: 'Anular ventas' },
   { clave: 'arqueo', nombre: 'Arqueo de caja y ganancias' },
   { clave: 'compras', nombre: 'Compras (ingreso de mercadería)' },
+  { clave: 'gastos', nombre: 'Gastos' },
+  { clave: 'ingresos', nombre: 'Otros ingresos' },
   { clave: 'servicios', nombre: 'Servicios' },
   { clave: 'tipos', nombre: 'Tipos' },
   { clave: 'presentacion', nombre: 'Presentación' },

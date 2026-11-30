@@ -28,6 +28,10 @@ const ServiciosPage = pagina(() => import('@/features/servicios/ServiciosPage'),
 const ProveedoresPage = pagina(() => import('@/features/proveedores/ProveedoresPage'), 'ProveedoresPage');
 const ArqueoPage = pagina(() => import('@/features/caja/ArqueoPage'), 'ArqueoPage');
 const NotificacionesPage = pagina(() => import('@/features/notificaciones/NotificacionesPage'), 'NotificacionesPage');
+const GastosPage = pagina(() => import('@/features/gastos/GastosPage'), 'GastosPage');
+const CategoriasGastoPage = pagina(() => import('@/features/gastos/CategoriasGastoPage'), 'CategoriasGastoPage');
+const IngresosPage = pagina(() => import('@/features/ingresos/IngresosPage'), 'IngresosPage');
+const CategoriasIngresoPage = pagina(() => import('@/features/ingresos/CategoriasIngresoPage'), 'CategoriasIngresoPage');
 
 const cargando = <CargandoPagina />;
 
@@ -49,6 +53,10 @@ const pantallaPorRuta: Record<string, ReactNode> = {
   '/proveedores': <ProveedoresPage />,
   '/caja/arqueo': <ArqueoPage />,
   '/notificaciones': <NotificacionesPage />,
+  '/gastos': <GastosPage />,
+  '/categorias-gasto': <CategoriasGastoPage />,
+  '/ingresos': <IngresosPage />,
+  '/categorias-ingreso': <CategoriasIngresoPage />,
 };
 
 export const router = createBrowserRouter([

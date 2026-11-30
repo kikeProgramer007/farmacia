@@ -27,6 +27,10 @@ model Configuracion {
   diasPorVencer Int     @default(60) @map("dias_por_vencer")
   // Texto al final del ticket (ej: "Gracias por su preferencia"). Vacío = sin pie.
   pieTicket   String    @default("¡Gracias por su compra!") @map("pie_ticket")
+  // Caja abierta de un día anterior: "avisar" (solo avisa) | "bloquear" (no deja vender hasta cerrarla)
+  cajaDiaAnterior String @default("avisar") @map("caja_dia_anterior")
+  // Avisar al administrador cuando una caja lleva abierta más de estas horas
+  horasAvisoCaja  Int    @default(12) @map("horas_aviso_caja")
   activo      Boolean   @default(true)
   eliminadoEn DateTime? @map("eliminado_en")
 
@@ -159,6 +163,10 @@ model Usuario {
   ventas         Venta[]          @relation("VentaVendedor")
   turnos         CajaTurno[]
   ventasAnuladas Venta[]          @relation("VentaAnuladaPor")
+  gastos          Gasto[]            @relation("GastoRegistradoPor")
+  gastosAnulados  Gasto[]            @relation("GastoAnuladoPor")
+  ingresos         OtroIngreso[]     @relation("IngresoRegistradoPor")
+  ingresosAnulados OtroIngreso[]     @relation("IngresoAnuladoPor")
   compras         Compra[]           @relation("CompraRegistradaPor")
   comprasAnuladas Compra[]           @relation("CompraAnuladaPor")
   ajustes         AjusteInventario[]
@@ -431,9 +439,13 @@ model CajaTurno {
   contadoCentavos      Int?      @map("contado_centavos")
   diferenciaCentavos   Int?      @map("diferencia_centavos")
   observacion          String    @default("")
+  // Último aviso al administrador de que sigue abierta (se repite cada 24 h)
+  avisoAbiertaEn       DateTime? @map("aviso_abierta_en")
 
   usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
   ventas  Venta[]
+  gastos  Gasto[]
+  ingresos OtroIngreso[]
 
   @@index([usuarioId, cerradaEn])
   @@index([abiertaEn])
@@ -470,4 +482,85 @@ model DetalleVenta {
   @@index([loteId])
   @@index([servicioId])
   @@map("detalle_venta")
+}
+
+// Categorías de gasto (catálogo editable: Servicios básicos, Alquiler, Sueldos...).
+model CategoriaGasto {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  gastos Gasto[]
+
+  @@map("categoria_gasto")
+}
+
+// Gasto de la farmacia. Pagado en efectivo = sale de la caja abierta de quien lo registra
+// (resta del efectivo esperado al cerrar). Por QR o transferencia no toca la caja.
+model Gasto {
+  id              Int       @id @default(autoincrement())
+  fecha           DateTime  @default(now())
+  categoriaId     Int       @map("categoria_id")
+  descripcion     String
+  montoCentavos   Int       @map("monto_centavos")
+  metodo          String    // efectivo | qr | transferencia
+  // N° de factura o recibo (opcional)
+  comprobante     String    @default("")
+  usuarioId       Int       @map("usuario_id")
+  turnoId         Int?      @map("turno_id")
+  anulado         Boolean   @default(false)
+  anuladoEn       DateTime? @map("anulado_en")
+  anuladoPorId    Int?      @map("anulado_por_id")
+  motivoAnulacion String?   @map("motivo_anulacion")
+
+  categoria  CategoriaGasto @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  usuario    Usuario        @relation("GastoRegistradoPor", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladoPor Usuario?       @relation("GastoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  turno      CajaTurno?     @relation(fields: [turnoId], references: [id], onDelete: Restrict)
+
+  @@index([fecha])
+  @@index([turnoId])
+  @@index([categoriaId])
+  @@map("gasto")
+}
+
+model CategoriaIngreso {
+  id          Int       @id @default(autoincrement())
+  nombre      String
+  activo      Boolean   @default(true)
+  eliminadoEn DateTime? @map("eliminado_en")
+
+  ingresos OtroIngreso[]
+
+  @@map("categoria_ingreso")
+}
+
+// Ingreso de dinero que no es una venta (aporte, cobro de deuda, reposición de cambio…).
+// En efectivo = entra a la caja abierta de quien lo registra (suma al efectivo esperado).
+model OtroIngreso {
+  id              Int       @id @default(autoincrement())
+  fecha           DateTime  @default(now())
+  categoriaId     Int       @map("categoria_id")
+  descripcion     String
+  montoCentavos   Int       @map("monto_centavos")
+  metodo          String    // efectivo | qr | transferencia
+  comprobante     String    @default("")
+  usuarioId       Int       @map("usuario_id")
+  // Caja abierta de quien lo registró (si tenía una)
+  turnoId         Int?      @map("turno_id")
+  anulado         Boolean   @default(false)
+  anuladoEn       DateTime? @map("anulado_en")
+  anuladoPorId    Int?      @map("anulado_por_id")
+  motivoAnulacion String?   @map("motivo_anulacion")
+
+  categoria  CategoriaIngreso @relation(fields: [categoriaId], references: [id], onDelete: Restrict)
+  usuario    Usuario          @relation("IngresoRegistradoPor", fields: [usuarioId], references: [id], onDelete: Restrict)
+  anuladoPor Usuario?         @relation("IngresoAnuladoPor", fields: [anuladoPorId], references: [id], onDelete: Restrict)
+  turno      CajaTurno?       @relation(fields: [turnoId], references: [id], onDelete: Restrict)
+
+  @@index([fecha])
+  @@index([turnoId])
+  @@index([categoriaId])
+  @@map("otro_ingreso")
 }

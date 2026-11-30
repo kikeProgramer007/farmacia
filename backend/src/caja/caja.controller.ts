@@ -6,6 +6,7 @@ import type { UsuarioSesion } from '../auth/auth.types.js';
 import { CajaService } from './caja.service.js';
 import { CajaPdfService } from './caja-pdf.service.js';
 import { TurnosService } from './turnos.service.js';
+import { TicketCajaService } from './ticket-caja.service.js';
 import {
   abrirTurnoSchema,
   arqueoSchema,
@@ -27,6 +28,7 @@ export class CajaController {
     private readonly caja: CajaService,
     private readonly turnos: TurnosService,
     private readonly pdf: CajaPdfService,
+    private readonly ticket: TicketCajaService,
   ) {}
 
   // ---- Turno del propio vendedor (permiso nueva_venta) ----
@@ -60,6 +62,16 @@ export class CajaController {
   async turnoPdf(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
     const pdf = await this.pdf.cierre(id, usuario);
     res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="cierre-caja_${id}.pdf"`, 'Cache-Control': 'no-store' });
+    res.send(pdf);
+  }
+
+  // GET /api/caja/turnos/:id/ticket -> ticket de 80 mm: estado actual (abierta) o comprobante de cierre
+  @RequierePermiso('nueva_venta', 'arqueo')
+  @ApiProduces('application/pdf')
+  @Get('turnos/:id/ticket')
+  async turnoTicket(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
+    const pdf = await this.ticket.generar(id, usuario);
+    res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="caja_${id}.pdf"`, 'Cache-Control': 'no-store' });
     res.send(pdf);
   }
 

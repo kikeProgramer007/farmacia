@@ -7,11 +7,13 @@ import type { AlertaProducto, Producto } from '@/features/productos/types';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
 import { LineasEsqueleto } from '@/shared/ui/Cargando';
+import { FlujoVentas } from './FlujoVentas';
 
 // Panel de inicio: indicadores, accesos rápidos y productos que necesitan atención.
 export function InicioPage() {
   const { usuario, puede } = useAuth();
   const verProductos = puede('productos');
+  const verVentas = puede('ventas') || puede('nueva_venta') || puede('arqueo');
   const resumen = useResumenProductos(verProductos);
   const r = resumen.data;
 
@@ -23,14 +25,32 @@ export function InicioPage() {
         Hola, <strong>{usuario?.nombre}</strong>. Este es el estado de tu farmacia hoy.
       </p>
 
+      {verVentas && <FlujoVentas />}
+
       {verProductos && (
-        <div className="infobox-container fila-indicadores">
-          <Infobox color="blue" icono="medkit" valor={r?.total} titulo="Productos activos" />
-          <Infobox color="grey" icono="times-circle" valor={r?.agotados} titulo="Agotados" />
-          <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo="Con stock bajo" />
-          <Infobox color="brown" icono="clock-o" valor={r?.porVencer} titulo={`Vencen en ${r?.diasPorVencer ?? 60} días`} />
-          <Infobox color="red" icono="ban" valor={r?.vencidos} titulo="Vencidos" />
-        </div>
+        <>
+          <h4 className="header smaller lighter blue flujo-titulo">
+            <i className="ace-icon fa fa-medkit" aria-hidden="true" /> Inventario
+            <small>{r ? ` · ${r.total} productos activos` : ''}</small>
+          </h4>
+          <div className="infobox-container fila-indicadores">
+            <Infobox
+              color="green"
+              porcentaje={r && r.total ? ((r.total - r.agotados - r.stockBajo) / r.total) * 100 : undefined}
+              valor={r && `${r.total - r.agotados - r.stockBajo} de ${r.total}`}
+              titulo="Con stock suficiente"
+            />
+            <Infobox
+              color="blue"
+              porcentaje={r && r.total ? ((r.total - r.vencidos) / r.total) * 100 : undefined}
+              valor={r && `${r.total - r.vencidos} de ${r.total}`}
+              titulo="Sin lotes vencidos"
+            />
+            <Infobox color="grey" icono="times-circle" valor={r?.agotados} titulo="Agotados" />
+            <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo="Con stock bajo" />
+            <Infobox color="brown" icono="clock-o" valor={r?.porVencer} titulo={`Vencen en ${r?.diasPorVencer ?? 60} días`} />
+          </div>
+        </>
       )}
 
       <div className="row">

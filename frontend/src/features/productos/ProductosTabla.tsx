@@ -14,9 +14,11 @@ interface Props {
   onCambiarPorPagina: (cantidad: number) => void;
   onEditar?: (producto: Producto) => void;
   onVerLotes: (producto: Producto) => void;
+  /** El buscador está en la barra de filtros. */
+  ocultarBuscador?: boolean;
 }
 
-export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina, onCambiarPorPagina, onEditar, onVerLotes }: Props) {
+export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina, onCambiarPorPagina, onEditar, onVerLotes, ocultarBuscador }: Props) {
   const consulta = useProductos(parametros);
   const desactivar = useDesactivarProducto();
 
@@ -101,6 +103,7 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
       claveFila={(p) => p.id}
       busqueda={busqueda}
       onBuscar={onBuscar}
+      ocultarBuscador={ocultarBuscador}
       porPagina={parametros.porPagina}
       onCambiarPorPagina={onCambiarPorPagina}
       onCambiarPagina={onCambiarPagina}
