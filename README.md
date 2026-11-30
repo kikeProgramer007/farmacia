@@ -8,7 +8,7 @@ Se instala en una PC de la farmacia y las demás PCs de la red entran desde el n
 | `backend/` | API NestJS 12 + Prisma 7 + SQLite + Socket.IO ([README](backend/README.md)) |
 | `frontend/` | React 19 + Vite + plantilla Ace Admin ([README](frontend/README.md)) |
 | `instalador/` | Instalador para Windows (servicio, firewall, respaldos) — ver `instalador/LEEME.txt` |
-| `docs/` | [Demo en el VPS](docs/despliegue-vps.md) |
+| `docs/` | [Instalador y actualizaciones](docs/instalador-y-actualizaciones.md) · [Demo en el VPS](docs/despliegue-vps.md) |
 | `legacy/` | Sistema anterior en PHP/MySQL (referencia) |
 
 ## Desarrollo

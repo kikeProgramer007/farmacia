@@ -43,10 +43,33 @@ try {
     Write-Host 'Configuración creada.'
   }
 
-  # 2) Detener el servicio si ya existe (actualización)
+  # 2) Detener el servicio si ya existe (actualización). Si quedó trabado, se cierra su node.exe.
   if (Get-Service $Servicio -ErrorAction SilentlyContinue) {
     Stop-Service $Servicio -Force -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
+  }
+  Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" -ErrorAction SilentlyContinue |
+    Where-Object { $_.ExecutablePath -eq $Node } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+  # 2b) Puerto: el de la configuración; si otro programa lo ocupa (ej: un servicio de Windows en el 3000),
+  #     se elige uno libre y se guarda. Todo lo demás (firewall, acceso directo, COMO-ENTRAR) usa ese puerto.
+  $lineaPuerto = Select-String -Path $env_ -Pattern '^PORT=(\d+)' | Select-Object -First 1
+  if ($lineaPuerto) { $Puerto = [int]$lineaPuerto.Matches[0].Groups[1].Value }
+  $ocupado = { param($p) [bool](Get-NetTCPConnection -LocalPort $p -State Listen -ErrorAction SilentlyContinue) }
+  if (& $ocupado $Puerto) {
+    $libre = @(3000, 3080, 3081, 3082, 3090, 8080, 8081, 8090) | Where-Object { -not (& $ocupado $_) } | Select-Object -First 1
+    if (-not $libre) { throw 'No se encontró un puerto libre (3000, 3080-3082, 3090, 8080, 8081, 8090).' }
+    Write-Host "El puerto $Puerto está ocupado por otro programa: se usará el $libre."
+    $Puerto = $libre
+    $contenido = [IO.File]::ReadAllLines($env_) | ForEach-Object { if ($_ -match '^PORT=') { "PORT=$Puerto" } else { $_ } }
+    [IO.File]::WriteAllLines($env_, $contenido, (New-Object Text.UTF8Encoding $false))
+  }
+  Write-Host "Puerto del sistema: $Puerto"
+  $abrir = Join-Path $App 'abrir-farmacia.cmd'
+  if (Test-Path $abrir) {
+    $cmd = [IO.File]::ReadAllText($abrir) -replace 'set URL=http://localhost:\d+', "set URL=http://localhost:$Puerto"
+    [IO.File]::WriteAllText($abrir, $cmd, (New-Object Text.ASCIIEncoding))
   }
 
   # 3) Base de datos: crea o actualiza las tablas y carga los datos iniciales.
@@ -63,10 +86,12 @@ try {
 
   # 4) Servicio de Windows con NSSM (se reinicia solo si se cae)
   if (-not (Get-Service $Servicio -ErrorAction SilentlyContinue)) {
-    & $Nssm install $Servicio $Node "`"$Main`"" | Out-Null
+    & $Nssm install $Servicio $Node | Out-Null
   }
   & $Nssm set $Servicio Application $Node | Out-Null
-  & $Nssm set $Servicio AppParameters "`"$Main`"" | Out-Null
+  # La ruta tiene espacios (C:\Program Files): PowerShell 5.1 pierde las comillas al pasarla a nssm
+  # y node recibía solo "C:\Program". Se escribe directo en el registro del servicio, con comillas.
+  Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$Servicio\Parameters" -Name AppParameters -Value "`"$Main`""
   & $Nssm set $Servicio AppDirectory $Datos | Out-Null
   & $Nssm set $Servicio DisplayName 'Sistema de Farmacia' | Out-Null
   & $Nssm set $Servicio Description 'Servidor del Sistema de Farmacia (ventas, inventario y reportes).' | Out-Null
@@ -77,17 +102,28 @@ try {
   & $Nssm set $Servicio AppRotateBytes 5000000 | Out-Null
   & $Nssm set $Servicio AppExit Default Restart | Out-Null
   & $Nssm set $Servicio AppRestartDelay 3000 | Out-Null
-  Start-Service $Servicio
+  # Windows 10/11: sin esto NSSM 2.24 puede no arrancar el servicio (la 2.24-101 ya lo corrige; no molesta).
+  Set-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$Servicio\Parameters" -Name AppNoConsole -Value 1 -Type DWord
+  Start-Service $Servicio -ErrorAction Stop
 
-  # 5) Firewall: permitir que entren las otras PCs de la red local (no desde internet)
-  if (-not (Get-NetFirewallRule -DisplayName 'Sistema de Farmacia' -ErrorAction SilentlyContinue)) {
-    New-NetFirewallRule -DisplayName 'Sistema de Farmacia' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Domain, Private | Out-Null
-  }
+  # 5) Firewall: permitir que entren las otras PCs de la red local (no desde internet).
+  #    Se rehace siempre por si cambió el puerto.
+  Get-NetFirewallRule -DisplayName 'Sistema de Farmacia' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+  New-NetFirewallRule -DisplayName 'Sistema de Farmacia' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Domain, Private | Out-Null
 
   # 6) Esperar a que responda
   $listo = $false
   for ($i = 0; $i -lt 30 -and -not $listo; $i++) {
-    try { $listo = (Invoke-WebRequest "http://localhost:$Puerto/api/salud" -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { Start-Sleep -Seconds 1 }
+    # 127.0.0.1 y sin proxy: con "localhost" Windows puede ir por el proxy de la red o por IPv6
+    # (el sistema escucha en IPv4) y la verificación se quedaba esperando aunque el sistema funcionara.
+    try {
+      $peticion = [Net.HttpWebRequest]::Create("http://127.0.0.1:$Puerto/api/salud")
+      $peticion.Proxy = $null
+      $peticion.Timeout = 2000
+      $respuesta = $peticion.GetResponse()
+      $listo = [int]$respuesta.StatusCode -eq 200
+      $respuesta.Close()
+    } catch { Start-Sleep -Seconds 1 }
   }
   if (-not $listo) { throw "El servicio no respondió. Revisa $Datos\logs\farmacia.log" }
 

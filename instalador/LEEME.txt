@@ -4,7 +4,8 @@ SISTEMA DE FARMACIA
 ENTRAR
   - En esta PC: icono "Farmacia" del escritorio (o http://localhost:3000)
   - Desde otras PCs de la red: http://NOMBRE-DE-ESTA-PC:3000
-    (las direcciones exactas estan en C:\ProgramData\Farmacia\COMO-ENTRAR.txt)
+    (si el puerto 3000 estaba ocupado se usa otro, ej: 3080; las direcciones
+    exactas estan en C:\ProgramData\Farmacia\COMO-ENTRAR.txt)
     Consejo: en Edge o Chrome, menu > "Instalar esta pagina como aplicacion".
   - Primer ingreso: usuario admin / contrasena CambiaEsta123. Cambiala enseguida.
 
