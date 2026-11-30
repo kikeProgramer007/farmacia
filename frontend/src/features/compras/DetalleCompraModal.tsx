@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { useAuth } from '@/features/auth/AuthContext';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { formatearFecha } from '@/features/productos/fechas';
 import { formatearFechaHora } from '@/features/ventas/fechas';
 import { useCompra } from './hooks';
 import { AnularCompraModal } from './AnularCompraModal';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 // Detalle de una compra. El administrador puede anularla si todavía no se vendió nada de ella.
 export function DetalleCompraModal({ compraId, onCerrar }: { compraId: number; onCerrar: () => void }) {
@@ -28,7 +28,7 @@ export function DetalleCompraModal({ compraId, onCerrar }: { compraId: number; o
         </>
       }>
       {isLoading && <p className="text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Cargando…</p>}
-      {error && <div className="alert alert-danger alerta-compacta">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} compacta />}
       {compra && (
         <>
           {compra.anulacion && (

@@ -2,3 +2,6 @@
 output/playwright/
 output/pdf/
 output/backups/
+
+# Sistema anterior (PHP) y plantilla Ace original (legacy/ace-master): solo de referencia, no se suben
+legacy/

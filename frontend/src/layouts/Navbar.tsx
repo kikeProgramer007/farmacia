@@ -4,7 +4,7 @@ import { useAuth } from '@/features/auth/AuthContext';
 import { CambiarClaveModal } from '@/features/auth/CambiarClaveModal';
 import { useEstadoTiempoReal } from '@/shared/tiempo-real/TiempoRealContext';
 import { useConfiguracion } from '@/features/configuracion/hooks';
-import { useTema } from '@/shared/lib/tema';
+import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
 
 const TEXTO_CONEXION = {
   conectado: 'Conectado: los cambios de otras cajas se ven al instante',
@@ -13,17 +13,18 @@ const TEXTO_CONEXION = {
 } as const;
 
 interface Props {
+  fija: boolean;
+  contenedor: boolean;
   onAlternarMenuMovil: () => void;
 }
 
-export function Navbar({ onAlternarMenuMovil }: Props) {
+export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
   const { usuario, cerrarSesion } = useAuth();
   const conexion = useEstadoTiempoReal();
   const { data: farmacia } = useConfiguracion();
   const [abierto, setAbierto] = useState(false);
   const [cambiandoClave, setCambiandoClave] = useState(false);
   const menuRef = useRef<HTMLLIElement>(null);
-  const { tema, alternar } = useTema();
 
   // Cierra el menú de usuario al hacer clic fuera o presionar Escape.
   useEffect(() => {
@@ -41,8 +42,8 @@ export function Navbar({ onAlternarMenuMovil }: Props) {
   }, [abierto]);
 
   return (
-    <header id="navbar" className="navbar navbar-default navbar-fixed-top">
-      <div className="navbar-container" id="navbar-container">
+    <header id="navbar" className={`navbar navbar-default${fija ? ' navbar-fixed-top' : ''}`}>
+      <div className={`navbar-container${contenedor ? ' container' : ''}`} id="navbar-container">
         <button
           type="button"
           className="navbar-toggle menu-toggler pull-left"
@@ -61,19 +62,12 @@ export function Navbar({ onAlternarMenuMovil }: Props) {
         </div>
         <div className="navbar-buttons navbar-header pull-right" role="navigation" aria-label="Cuenta de usuario">
           <ul className="nav ace-nav">
-            <li className="boton-tema">
-              <a
-                href="#"
-                title={tema === 'oscuro' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                aria-label={tema === 'oscuro' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-                onClick={(e) => {
-                  e.preventDefault();
-                  alternar();
-                }}
-              >
-                <i className={`ace-icon fa fa-${tema === 'oscuro' ? 'sun-o' : 'moon-o'}`} aria-hidden="true" />
-              </a>
-            </li>
+            {farmacia?.logo && (
+              <li className="logo-navbar">
+                <img src={farmacia.logo} alt={`Logo de ${farmacia.nombre}`} />
+              </li>
+            )}
+            <CampanaNotificaciones />
             <li className="indicador-conexion" title={TEXTO_CONEXION[conexion]}>
               <span className={`punto-conexion ${conexion}`} aria-hidden="true" />
               <span className="texto-conexion">{conexion === 'conectado' ? 'En línea' : conexion === 'conectando' ? 'Conectando…' : 'Sin conexión'}</span>

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useListado } from '@/shared/hooks/useListado';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
@@ -31,7 +30,7 @@ export function UsuariosPage() {
       await desactivar.mutateAsync(u.id);
       notificar.exito('Usuario desactivado');
     } catch (error) {
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   };
 
@@ -102,7 +101,7 @@ export function UsuariosPage() {
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}
-          error={consulta.isError ? mensajeDeError(consulta.error) : null}
+          error={consulta.isError ? consulta.error : null}
           claveFila={(u) => u.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}

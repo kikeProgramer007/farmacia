@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -11,7 +11,12 @@ import { TiempoRealContext, type EstadoConexion } from './TiempoRealContext';
 // Cuando otra caja vende o alguien edita productos, se refrescan los datos en pantalla
 // (React Query vuelve a pedir solo lo que está a la vista).
 export function TiempoRealProvider({ children }: { children: ReactNode }) {
-  const { usuario } = useAuth();
+  const { usuario, puede } = useAuth();
+  // Se lee desde los eventos del canal sin reconectar el socket cuando cambian los permisos.
+  const puedeRef = useRef(puede);
+  useEffect(() => {
+    puedeRef.current = puede;
+  }, [puede]);
   const queryClient = useQueryClient();
   // 'conectando' mientras se abre el socket; luego lo actualizan los eventos del propio socket.
   const [estado, setEstado] = useState<EstadoConexion>('conectando');
@@ -39,16 +44,41 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ['clientes'] });
       // Aviso solo si la venta la hizo otra persona.
       if (venta.usuario.id !== usuarioId) {
-        notificar.info(`${venta.usuario.nombre} registró una venta de Bs ${venta.total}`);
+        notificar.notificacion(`${venta.usuario.nombre} registró una venta de Bs ${venta.total}`);
       }
     });
 
-    socket.on('venta:anulada', (venta) => {
+    // El aviso de la anulación llega como notificación (campana), solo a quien ve ventas.
+    socket.on('venta:anulada', () => {
       void queryClient.invalidateQueries({ queryKey: ['ventas'] });
       void queryClient.invalidateQueries({ queryKey: ['clientes'] });
-      if (venta.usuario.id !== usuarioId) {
-        notificar.info(`${venta.usuario.nombre} anuló la venta N° ${String(venta.id).padStart(6, '0')} (Bs ${venta.total})`);
+    });
+
+    // Notificaciones: se recarga la campana y, si es para este usuario, se avisa al instante.
+    socket.on('notificacion:nueva', (n) => {
+      void queryClient.invalidateQueries({ queryKey: ['notificaciones'] });
+      const paraMi =
+        (n.paraUsuarioId === null || n.paraUsuarioId === usuarioId) &&
+        (n.permiso === null || puedeRef.current(n.permiso)) &&
+        !(n.sistema && n.creadoPorId === usuarioId);
+      // Lo que uno mismo acaba de registrar ya tuvo su aviso; los programados sí avisan al llegar su hora.
+      if (paraMi && (n.programada || n.creadoPorId !== usuarioId)) {
+        notificar.notificacion(n.categoria === 'recordatorio' ? `Recordatorio: ${n.titulo}` : n.titulo);
       }
+    });
+    socket.on('notificaciones:actualizadas', () => {
+      void queryClient.invalidateQueries({ queryKey: ['notificaciones'] });
+    });
+
+    // Cambiaron el nombre, el logo o el pie del ticket: barra superior y configuración se actualizan.
+    socket.on('configuracion:actualizada', () => {
+      void queryClient.invalidateQueries({ queryKey: ['configuracion'] });
+      void queryClient.invalidateQueries({ queryKey: ['marca'] });
+    });
+
+    // Otra PC cambió los sonidos: se vuelven a leer y se aplican sin recargar.
+    socket.on('sonidos:actualizados', () => {
+      void queryClient.invalidateQueries({ queryKey: ['sonidos'] });
     });
 
     return () => {

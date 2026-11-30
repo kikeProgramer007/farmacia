@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
+import { urlImagen } from '../productos/producto-imagen.service.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
@@ -32,6 +34,7 @@ export class VentasService {
     private readonly prisma: PrismaService,
     private readonly eventos: EventosGateway,
     private readonly configuracion: ConfiguracionService,
+    private readonly notificaciones: NotificacionesService,
   ) {}
 
   /**
@@ -68,6 +71,7 @@ export class VentasService {
         precioUnidad: p.precioUnidadCentavos === null ? null : aMonto(p.precioUnidadCentavos),
         precioUnidadCentavos: p.precioUnidadCentavos,
         existencia: p.existencia,
+        imagen: urlImagen(p.id, p.imagenVersion),
         coincidenciaExacta: p.codigo === q,
         lotes: p.lotes.map((l) => ({
           id: l.id,
@@ -204,6 +208,7 @@ export class VentasService {
     // Avisar a todas las pantallas: cambió el stock y hay una venta nueva.
     const productoIds = [...new Set(venta.detalles.flatMap((d) => (d.productoId ? [d.productoId] : [])))];
     if (productoIds.length) this.eventos.emitir('productos:actualizados', { ids: productoIds, motivo: 'venta' });
+    void this.notificaciones.productosAgotados(productoIds, usuario);
     this.eventos.emitir('venta:registrada', {
       id: venta.id,
       total: aMonto(venta.totalCentavos),
@@ -250,6 +255,14 @@ export class VentasService {
       id: venta.id,
       total: aMonto(venta.totalCentavos),
       usuario: { id: usuario.id, nombre: usuario.nombre },
+    });
+    void this.notificaciones.sistema({
+      categoria: 'venta',
+      titulo: `Venta N° ${String(venta.id).padStart(6, '0')} anulada (Bs ${aMonto(venta.totalCentavos)})`,
+      mensaje: `${usuario.nombre}: ${venta.motivoAnulacion ?? ''}`,
+      enlace: '/ventas',
+      permiso: 'ventas',
+      creadoPor: usuario,
     });
     return formatearVenta(venta);
   }

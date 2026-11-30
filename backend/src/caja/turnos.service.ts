@@ -1,5 +1,6 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { aMonto } from '../common/dinero.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { AbrirTurnoDto, CerrarTurnoDto } from './caja.schemas.js';
@@ -10,7 +11,10 @@ import type { AbrirTurnoDto, CerrarTurnoDto } from './caja.schemas.js';
  */
 @Injectable()
 export class TurnosService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificaciones: NotificacionesService,
+  ) {}
 
   /** Turno abierto del usuario con sus números al momento, o null. */
   async actual(usuario: UsuarioSesion) {
@@ -45,6 +49,17 @@ export class TurnosService {
       },
     });
     if (count === 0) throw new ConflictException('La caja ya fue cerrada.');
+    const diferencia = dto.contado - esperado;
+    if (diferencia !== 0) {
+      void this.notificaciones.sistema({
+        categoria: 'caja',
+        titulo: `Caja de ${usuario.nombre} cerrada con ${diferencia > 0 ? 'sobrante' : 'faltante'} de Bs ${aMonto(Math.abs(diferencia))}`,
+        mensaje: `Esperado Bs ${aMonto(esperado)}, contado Bs ${aMonto(dto.contado)}.${dto.observacion ? ` Observación: ${dto.observacion}` : ''}`,
+        enlace: '/caja/arqueo',
+        permiso: 'arqueo',
+        creadoPor: usuario,
+      });
+    }
     return this.obtener(turno.id, usuario);
   }
 

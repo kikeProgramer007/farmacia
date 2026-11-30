@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useListado } from '@/shared/hooks/useListado';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { BotonIcono } from '@/shared/ui/BotonesFila';
 import { Infobox } from '@/shared/ui/Infobox';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
@@ -80,7 +79,7 @@ export function ComprasPage() {
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}
-          error={consulta.isError ? mensajeDeError(consulta.error) : null}
+          error={consulta.isError ? consulta.error : null}
           claveFila={(c) => c.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}

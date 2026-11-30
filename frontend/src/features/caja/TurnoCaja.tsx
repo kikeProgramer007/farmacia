@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Modal } from '@/shared/ui/Modal';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { aCentavos, aMonto } from '@/features/ventas/dinero';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
@@ -9,6 +8,7 @@ import { ventasApi } from '@/features/ventas/api';
 import { TicketVisor } from '@/features/ventas/TicketVisor';
 import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
 import { turnosApi, useAbrirCaja, useCerrarCaja, type TurnoCaja } from './turnos';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 const montoValido = (t: string) => aCentavos(t) !== null;
 
@@ -24,7 +24,7 @@ export function AbrirCajaModal() {
       await abrir.mutateAsync(aMonto(aCentavos(monto) ?? 0));
       notificar.exito('Caja abierta');
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     }
   };
   return (
@@ -90,7 +90,7 @@ function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onC
     try {
       onCerrada(await cerrar.mutateAsync({ contado: aMonto(contadoC), observacion: observacion.trim() }));
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     }
   };
   return (
@@ -158,7 +158,7 @@ function MisVentasModal({ onCerrar }: { onCerrar: () => void }) {
       ) : isLoading ? (
         <p className="text-muted"><i className="ace-icon fa fa-spinner fa-spin" aria-hidden="true" /> Cargando…</p>
       ) : error ? (
-        <p className="text-danger">{mensajeDeError(error)}</p>
+        <AlertaError error={error} compacta />
       ) : !data?.length ? (
         <p className="text-muted">Todavía no hiciste ventas en este turno.</p>
       ) : (

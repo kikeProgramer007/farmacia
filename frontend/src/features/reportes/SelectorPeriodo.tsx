@@ -1,5 +1,6 @@
 import { diaLargo, NOMBRES_PERIODO } from './periodos';
 import type { usePeriodo } from './usePeriodo';
+import { CampoRangoFechas } from '@/shared/ui/CampoFecha';
 
 type EstadoPeriodo = ReturnType<typeof usePeriodo>;
 
@@ -17,8 +18,7 @@ export function SelectorPeriodo({ estado, cargando, children }: { estado: Estado
       </div>
       {periodo === 'rango' && (
         <div className="filtro-rango">
-          <label>Desde <input type="date" className="form-control input-sm" value={rango.desde} max={rango.hasta} onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} /></label>
-          <label>Hasta <input type="date" className="form-control input-sm" value={rango.hasta} min={rango.desde} onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} /></label>
+          <CampoRangoFechas tamano="sm" desde={rango.desde} hasta={rango.hasta} onCambiar={setRango} />
         </div>
       )}
       <span className="periodo-texto">

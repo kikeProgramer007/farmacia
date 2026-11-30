@@ -5,7 +5,7 @@ import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { MOTIVOS_ANULAR_VENTA } from '@/shared/lib/motivosAnulacion';
 import { useAnularVenta } from './hooks';
 import type { VentaRegistrada } from './types';
@@ -48,8 +48,7 @@ export function AnularVentaModal({ venta, onCerrar }: { venta: VentaRegistrada; 
       );
       onCerrar();
     } catch (error) {
-      const mensaje = aplicarErroresDelServidor(error, setError, ['tipo', 'descripcion']);
-      if (mensaje !== 'Revisa los campos marcados') notificar.error(mensaje);
+      if (!marcarErroresDeCampos(error, setError, ['tipo', 'descripcion'])) notificar.error(error);
     }
   });
 

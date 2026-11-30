@@ -4,7 +4,7 @@ import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useGuardarCliente } from './hooks';
 import { CAMPOS_CLIENTE, clienteAFormulario, clienteFormSchema, clienteVacio, formularioAPayload, type ClienteForm } from './schema';
 import type { Cliente } from './types';
@@ -30,7 +30,7 @@ export function ClienteModal({ cliente, onCerrar }: { cliente: Cliente | null; o
       notificar.exito(editando ? 'Cliente actualizado' : 'Cliente registrado');
       onCerrar();
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, CAMPOS_CLIENTE));
+      notificar.error(marcarErroresDeCampos(error, setError, CAMPOS_CLIENTE) ? 'Revisa los campos marcados' : error);
     }
   });
 

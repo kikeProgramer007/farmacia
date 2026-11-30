@@ -116,6 +116,9 @@ export function BuscadorProductos({ onAgregar, onAgregarLote, enfocar }: Props) 
                 onMouseDown={(e) => { e.preventDefault(); agregar(p); }}
               >
                 <div className="resultado-fila">
+                  <span className="resultado-foto" aria-hidden="true">
+                    {p.imagen ? <img src={p.imagen} alt="" /> : <i className="ace-icon fa fa-medkit" />}
+                  </span>
                   <span className="resultado-info">
                     <strong>{p.descripcion}</strong> <span className="text-muted">{p.presentacion}</span>
                     <small>{p.codigo} · {p.laboratorio}</small>

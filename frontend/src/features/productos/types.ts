@@ -6,6 +6,8 @@ export interface Producto {
   id: number;
   codigo: string;
   descripcion: string;
+  /** URL de la foto (null si no tiene). */
+  imagen: string | null;
   precio: string; // "10.50"
   precioCentavos: number;
   /** Total en stock (suma de sus lotes). */

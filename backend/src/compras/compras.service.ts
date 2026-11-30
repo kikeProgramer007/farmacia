@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
+import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
 import { paginar } from '../common/paginacion.js';
@@ -33,6 +34,7 @@ export class ComprasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventos: EventosGateway,
+    private readonly notificaciones: NotificacionesService,
   ) {}
 
   /** Buscador de productos del formulario de compra (no requiere el permiso "productos"). */
@@ -85,6 +87,17 @@ export class ComprasService {
       return tx.compra.findUniqueOrThrow({ where: { id: creada.id }, include: detalleCompra });
     });
     this.eventos.emitir('productos:actualizados', { ids, motivo: 'compra' });
+    // Una compra cargada por un vendedor (de emergencia) se avisa al administrador.
+    if (!usuario.esAdmin) {
+      void this.notificaciones.sistema({
+        categoria: 'compra',
+        titulo: `${usuario.nombre} registró una compra (Bs ${aMonto(compra.totalCentavos)})`,
+        mensaje: `Compra N° ${String(compra.id).padStart(5, '0')} con ${compra.lotes.length} producto(s). Revisa costos y precios.`,
+        enlace: '/compras',
+        permiso: 'configuracion',
+        creadoPor: usuario,
+      });
+    }
     return formatear(compra);
   }
 
@@ -163,6 +176,14 @@ export class ComprasService {
       return tx.compra.findUniqueOrThrow({ where: { id }, include: detalleCompra });
     });
     this.eventos.emitir('productos:actualizados', { ids: compra.lotes.map((l) => l.productoId), motivo: 'compra' });
+    void this.notificaciones.sistema({
+      categoria: 'compra',
+      titulo: `Compra N° ${String(compra.id).padStart(5, '0')} anulada (Bs ${aMonto(compra.totalCentavos)})`,
+      mensaje: `${usuario.nombre}: ${compra.motivoAnulacion ?? ''}`,
+      enlace: '/compras',
+      permiso: 'compras',
+      creadoPor: usuario,
+    });
     return formatear(compra);
   }
 }

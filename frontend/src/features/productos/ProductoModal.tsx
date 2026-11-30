@@ -1,10 +1,11 @@
+import { useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Campo } from '@/shared/ui/Campo';
 import { Interruptor } from '@/shared/ui/Interruptor';
 import { Modal } from '@/shared/ui/Modal';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useLaboratorios, usePresentaciones, useTipos } from '@/features/catalogos/hooks';
 import { useGuardarProducto } from './hooks';
 import { SelectorCatalogo } from './SelectorCatalogo';
@@ -18,6 +19,11 @@ import {
   type ProductoForm,
 } from './schema';
 import type { Producto } from './types';
+import { CampoFecha } from '@/shared/ui/CampoFecha';
+import { SelectorImagen, type CambioImagen } from './SelectorImagen';
+import { productosApi } from './api';
+import { productosKeys } from './hooks';
+import { useQueryClient } from '@tanstack/react-query';
 
 interface Props {
   /** Producto en edición; null = registrar uno nuevo. */
@@ -50,14 +56,27 @@ export function ProductoModal({ producto, onCerrar }: Props) {
   const porEnvase = Number(useWatch({ control, name: 'unidadesPorEnvase' })) || 1;
   const cantidadInicial = Number(useWatch({ control, name: 'cantidad' })) || 0;
 
+  const [imagen, setImagen] = useState<CambioImagen>({ tipo: 'ninguno' });
+  const queryClient = useQueryClient();
+
   const enviar = handleSubmit(async (formulario) => {
+    let guardado;
     try {
-      await guardar.mutateAsync({ id: producto?.id ?? null, datos: formularioAPayload(formulario, !editando) });
-      notificar.exito(editando ? 'Producto actualizado' : 'Producto registrado');
-      onCerrar();
+      guardado = await guardar.mutateAsync({ id: producto?.id ?? null, datos: formularioAPayload(formulario, !editando) });
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, CAMPOS_PRODUCTO));
+      notificar.error(marcarErroresDeCampos(error, setError, CAMPOS_PRODUCTO) ? 'Revisa los campos marcados' : error);
+      return;
     }
+    // La foto se sube después de guardar el producto (un producto nuevo recién ahí tiene id).
+    try {
+      if (imagen.tipo === 'nueva') await productosApi.subirImagen(guardado.id, imagen.archivo);
+      if (imagen.tipo === 'quitar') await productosApi.quitarImagen(guardado.id);
+      if (imagen.tipo !== 'ninguno') void queryClient.invalidateQueries({ queryKey: productosKeys.todos });
+      notificar.exito(editando ? 'Producto actualizado' : 'Producto registrado');
+    } catch (error) {
+      notificar.error(error, 'El producto se guardó, pero no la foto');
+    }
+    onCerrar();
   });
 
   const faltanCatalogos =
@@ -94,15 +113,16 @@ export function ProductoModal({ producto, onCerrar }: Props) {
           <i className="ace-icon fa fa-info-circle" aria-hidden="true" /> Datos del producto
         </h4>
         <div className="row">
-          <div className="col-sm-4">
+          <div className="col-sm-3 col-foto-producto">
+            <SelectorImagen actual={producto?.imagen ?? null} cambio={imagen} onCambiar={setImagen} />
+          </div>
+          <div className="col-sm-9">
             <Campo id="codigo" etiqueta="Código de barras" error={errors.codigo?.message}>
               <span className="input-icon input-icon-right block">
                 <input id="codigo" className="form-control" placeholder="Escanea o escribe el código" {...register('codigo')} />
                 <i className="ace-icon fa fa-barcode" aria-hidden="true" />
               </span>
             </Campo>
-          </div>
-          <div className="col-sm-8">
             <Campo id="descripcion" etiqueta="Nombre del producto" error={errors.descripcion?.message}>
               <input id="descripcion" className="form-control" placeholder="Ej: Paracetamol 500 mg" {...register('descripcion')} />
             </Campo>
@@ -226,7 +246,13 @@ export function ProductoModal({ producto, onCerrar }: Props) {
                     {controlarVencimiento && (
                       <>
                         <label className="sr-only" htmlFor="vencimiento">Fecha de vencimiento</label>
-                        <input id="vencimiento" type="date" className="form-control margin-top-5" {...register('vencimiento')} />
+                        <Controller
+                          control={control}
+                          name="vencimiento"
+                          render={({ field }) => (
+                            <CampoFecha id="vencimiento" className="margin-top-5" valor={field.value ?? ''} onCambiar={field.onChange} />
+                          )}
+                        />
                       </>
                     )}
                     {errors.vencimiento && <span className="help-block" role="alert">{errors.vencimiento.message}</span>}

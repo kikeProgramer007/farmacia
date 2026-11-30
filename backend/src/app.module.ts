@@ -17,7 +17,9 @@ import { ServiciosModule } from './servicios/servicios.module.js';
 import { ProveedoresModule } from './proveedores/proveedores.module.js';
 import { CajaModule } from './caja/caja.module.js';
 import { RespaldosModule } from './respaldos/respaldos.module.js';
-import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
+import { SonidosModule } from './sonidos/sonidos.module.js';
+import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
+import { ErroresFilter } from './common/errores.filter.js';
 
 @Module({
   imports: [
@@ -38,7 +40,9 @@ import { PrismaExceptionFilter } from './common/prisma-exception.filter.js';
     ProveedoresModule,
     CajaModule,
     RespaldosModule,
+    SonidosModule,
+    NotificacionesModule,
   ],
-  providers: [{ provide: APP_FILTER, useClass: PrismaExceptionFilter }],
+  providers: [{ provide: APP_FILTER, useClass: ErroresFilter }],
 })
 export class AppModule {}

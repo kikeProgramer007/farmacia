@@ -27,6 +27,7 @@ const NuevaCompraPage = pagina(() => import('@/features/compras/NuevaCompraPage'
 const ServiciosPage = pagina(() => import('@/features/servicios/ServiciosPage'), 'ServiciosPage');
 const ProveedoresPage = pagina(() => import('@/features/proveedores/ProveedoresPage'), 'ProveedoresPage');
 const ArqueoPage = pagina(() => import('@/features/caja/ArqueoPage'), 'ArqueoPage');
+const NotificacionesPage = pagina(() => import('@/features/notificaciones/NotificacionesPage'), 'NotificacionesPage');
 
 const cargando = <CargandoPagina />;
 
@@ -47,6 +48,7 @@ const pantallaPorRuta: Record<string, ReactNode> = {
   '/servicios': <ServiciosPage />,
   '/proveedores': <ProveedoresPage />,
   '/caja/arqueo': <ArqueoPage />,
+  '/notificaciones': <NotificacionesPage />,
 };
 
 export const router = createBrowserRouter([

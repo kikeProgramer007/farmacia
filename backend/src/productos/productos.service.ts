@@ -17,6 +17,7 @@ import {
   sincronizarExistencia,
 } from '../inventario/inventario.js';
 import type { AjusteDto, CrearProductoDto, ListadoProductosQuery, NuevoLoteDto, ProductoDto } from './productos.schemas.js';
+import { urlImagen } from './producto-imagen.service.js';
 
 const incluir = {
   tipo: { select: { id: true, nombre: true } },
@@ -257,5 +258,6 @@ function formatear(p: ProductoConRelaciones, ref: Referencia) {
     tipo: p.tipo,
     presentacion: p.presentacion,
     laboratorio: p.laboratorio,
+    imagen: urlImagen(p.id, p.imagenVersion),
   };
 }

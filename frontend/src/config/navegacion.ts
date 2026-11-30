@@ -16,6 +16,7 @@ export interface SeccionMenu {
 
 export const SECCIONES: SeccionMenu[] = [
   { ruta: '/', titulo: 'Inicio', descripcion: 'Resumen de tu farmacia', icono: 'tachometer', grupo: 'General', disponible: true },
+  { ruta: '/notificaciones', titulo: 'Notificaciones', descripcion: 'Avisos del sistema y recordatorios', icono: 'bell', grupo: 'General', disponible: true, oculta: true },
 
   { ruta: '/ventas/nueva', titulo: 'Nueva venta', descripcion: 'Registra una venta', icono: 'shopping-cart', grupo: 'Ventas', permiso: 'nueva_venta', disponible: true },
   { ruta: '/ventas', titulo: 'Historial de ventas', descripcion: 'Ventas registradas', icono: 'history', grupo: 'Ventas', permiso: 'ventas', disponible: true },

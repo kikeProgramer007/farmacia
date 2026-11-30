@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { descargarArchivo } from '@/shared/lib/csv';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { Widget } from '@/shared/ui/Widget';
 import { formatearFecha, hoyISO } from '@/features/productos/fechas';
 import { reportesApi } from './api';
 import { useReporteVencimientos } from './hooks';
 import { ReportePdfModal } from './ReportePdfModal';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 // Lotes vencidos y por vencer (días de Configuración), en rojo; exportable a Excel y PDF.
 export function ReporteVencimientos() {
@@ -19,7 +19,7 @@ export function ReporteVencimientos() {
     try {
       descargarArchivo(`vencimientos_${hoyISO()}.xlsx`, await reportesApi.vencimientosExcel());
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     } finally {
       setBajando(false);
     }
@@ -40,7 +40,7 @@ export function ReporteVencimientos() {
           <i className="ace-icon fa fa-file-pdf-o" aria-hidden="true" /> Imprimir
         </button>
       </div>
-      {error && <div className="alert alert-danger">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} />}
 
       <Widget titulo={data ? `Vencimientos (${data.lotes.length} lotes · ${vencidos} vencidos)` : 'Vencimientos'} icono="clock-o" sinRelleno>
         {isLoading ? (

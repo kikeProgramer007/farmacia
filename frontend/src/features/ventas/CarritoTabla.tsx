@@ -1,8 +1,9 @@
-import type { Dispatch } from 'react';
+import { useState, type Dispatch } from 'react';
 import { formatearFecha } from '@/features/productos/fechas';
 import { ControlCantidad } from '@/shared/ui/ControlCantidad';
 import { calcularLinea, fraccionable, maximoLinea, precioLinea, type AccionCarrito, type LineaCarrito, type LineaProducto } from './carrito';
 import { aMonto } from './dinero';
+import { VisorImagen } from '@/shared/ui/VisorImagen';
 
 interface Props {
   lineas: LineaCarrito[];
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function CarritoTabla({ lineas, despachar }: Props) {
+  const [foto, setFoto] = useState<{ src: string; titulo: string } | null>(null);
   if (lineas.length === 0) {
     return (
       <div className="carrito-vacio">
@@ -22,6 +24,7 @@ export function CarritoTabla({ lineas, despachar }: Props) {
 
   return (
     <div className="table-responsive">
+      {foto && <VisorImagen src={foto.src} titulo={foto.titulo} onCerrar={() => setFoto(null)} />}
       <table className="table table-condensed tabla-carrito">
         <thead>
           <tr>
@@ -44,12 +47,19 @@ export function CarritoTabla({ lineas, despachar }: Props) {
               <tr key={l.clave} className={l.tipo === 'producto' && l.lote.estado === 'por_vencer' ? 'linea-por-vencer' : undefined}>
                 <td>
                   {l.tipo === 'producto' ? (
-                    <>
-                      <strong className="producto-nombre">{l.producto.descripcion}</strong>
-                      <small className="producto-sub">{l.producto.presentacion}</small>
-                      <SelectorFraccion linea={l} despachar={despachar} />
-                      <SelectorLote linea={l} despachar={despachar} />
-                    </>
+                    <div className="producto-con-foto">
+                      {l.producto.imagen && (
+                        <button type="button" className="miniatura-boton" title="Ver foto" onClick={() => setFoto({ src: l.producto.imagen!, titulo: l.producto.descripcion })}>
+                          <img className="miniatura-producto miniatura-venta" src={l.producto.imagen} alt={`Foto de ${l.producto.descripcion}`} />
+                        </button>
+                      )}
+                      <div>
+                        <strong className="producto-nombre">{l.producto.descripcion}</strong>
+                        <small className="producto-sub">{l.producto.presentacion}</small>
+                        <SelectorFraccion linea={l} despachar={despachar} />
+                        <SelectorLote linea={l} despachar={despachar} />
+                      </div>
+                    </div>
                   ) : (
                     <>
                       <strong className="producto-nombre"><i className="ace-icon fa fa-stethoscope blue" aria-hidden="true" /> {l.servicio.nombre}</strong>

@@ -10,18 +10,45 @@ export interface ErrorDeCampo {
   mensaje: string;
 }
 
+/** Datos extra que manda el backend con cada error (ver ErroresFilter en el backend). */
+export interface DetalleApi {
+  errores?: ErrorDeCampo[];
+  /** Código de negocio que manda el backend en algunos errores (ej: "PRECIO_CAMBIO"). */
+  codigo?: string;
+  /** Tipo de error para el título (ej: "No se puede completar"). */
+  tipo?: string;
+  /** Información técnica: se muestra plegada en "Ver detalle". */
+  detalle?: string;
+  /** Referencia para buscar el error en el registro del servidor. */
+  referencia?: string;
+  metodo?: string;
+  ruta?: string;
+  fecha?: string;
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly errores: ErrorDeCampo[];
-  /** Código de negocio que manda el backend en algunos errores (ej: "PRECIO_CAMBIO"). */
   readonly codigo?: string;
+  readonly tipo?: string;
+  readonly detalle?: string;
+  readonly referencia?: string;
+  readonly metodo?: string;
+  readonly ruta?: string;
+  readonly fecha: string;
 
-  constructor(status: number, message: string, errores: ErrorDeCampo[] = [], codigo?: string) {
+  constructor(status: number, message: string, extra: DetalleApi = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.errores = errores;
-    this.codigo = codigo;
+    this.errores = extra.errores ?? [];
+    this.codigo = extra.codigo;
+    this.tipo = extra.tipo;
+    this.detalle = extra.detalle;
+    this.referencia = extra.referencia;
+    this.metodo = extra.metodo;
+    this.ruta = extra.ruta;
+    this.fecha = extra.fecha ?? new Date().toISOString();
   }
 }
 
@@ -32,6 +59,8 @@ type Query = Record<string, string | number | boolean | null | undefined>;
 interface Opciones {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
+  /** Archivo que se envía tal cual (ej: un audio). Excluye a body. */
+  archivo?: Blob;
   query?: Query;
   signal?: AbortSignal;
 }
@@ -39,23 +68,29 @@ interface Opciones {
 const BASE_URL = '/api';
 
 export async function http<T>(ruta: string, opciones: Opciones = {}): Promise<T> {
-  const { method = 'GET', body, query, signal } = opciones;
+  const { method = 'GET', body, archivo, query, signal } = opciones;
   const headers: Record<string, string> = { Accept: 'application/json' };
   const token = tokenStorage.leer();
   if (token) headers.Authorization = `Bearer ${token}`;
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (archivo) headers['Content-Type'] = 'application/octet-stream';
+  else if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let respuesta: Response;
   try {
     respuesta = await fetch(BASE_URL + ruta + aQueryString(query), {
       method,
       headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: archivo ?? (body !== undefined ? JSON.stringify(body) : undefined),
       signal,
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión.');
+    throw new ApiError(0, 'No se pudo conectar con el servidor. Revisa tu conexión.', {
+      tipo: 'Sin conexión',
+      metodo: method,
+      ruta: BASE_URL + ruta,
+      detalle: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+    });
   }
 
   const datos = await leerJson(respuesta);
@@ -65,12 +100,23 @@ export async function http<T>(ruta: string, opciones: Opciones = {}): Promise<T>
     tokenStorage.borrar();
     window.dispatchEvent(new Event(SESION_EXPIRADA));
   }
-  throw new ApiError(
-    respuesta.status,
-    extraerMensaje(datos) ?? 'Ocurrió un error inesperado',
-    extraerErrores(datos),
-    datos && typeof datos === 'object' && 'codigo' in datos ? String((datos as { codigo: unknown }).codigo) : undefined,
-  );
+  throw errorDeRespuesta(respuesta, datos, method, ruta, 'Ocurrió un error inesperado');
+}
+
+// Arma el ApiError con todo lo que mandó el backend (o lo que se sabe si no mandó JSON).
+function errorDeRespuesta(respuesta: Response, datos: unknown, metodo: string, ruta: string, porDefecto: string): ApiError {
+  const cuerpo = datos && typeof datos === 'object' ? (datos as Record<string, unknown>) : {};
+  const texto = (clave: string) => (typeof cuerpo[clave] === 'string' ? (cuerpo[clave] as string) : undefined);
+  return new ApiError(respuesta.status, extraerMensaje(datos) ?? porDefecto, {
+    errores: extraerErrores(datos),
+    codigo: texto('codigo'),
+    tipo: texto('error'),
+    detalle: texto('detalle') ?? (datos === null ? `El servidor respondió ${respuesta.status} ${respuesta.statusText} sin datos.` : undefined),
+    referencia: texto('referencia'),
+    metodo: texto('metodo') ?? metodo,
+    ruta: texto('ruta') ?? BASE_URL + ruta.split('?')[0],
+    fecha: texto('fecha'),
+  });
 }
 
 function aQueryString(query?: Query): string {
@@ -116,7 +162,7 @@ export async function httpArchivo(ruta: string): Promise<Blob> {
   const respuesta = await fetch(BASE_URL + ruta, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!respuesta.ok) {
     const datos = await leerJson(respuesta);
-    throw new ApiError(respuesta.status, extraerMensaje(datos) ?? 'No se pudo descargar el archivo');
+    throw errorDeRespuesta(respuesta, datos, 'GET', ruta, 'No se pudo descargar el archivo');
   }
   return respuesta.blob();
 }

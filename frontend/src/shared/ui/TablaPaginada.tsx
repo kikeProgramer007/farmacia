@@ -1,3 +1,4 @@
+import { AlertaError } from './AlertaError';
 import type { ReactNode } from 'react';
 import type { Paginado } from '@/shared/api/types';
 import { useRetraso } from '@/shared/lib/useRetraso';
@@ -21,7 +22,8 @@ interface Props<T> {
   columnas: Columna<T>[];
   resultado: Paginado<T> | undefined;
   cargando: boolean;
-  error?: string | null;
+  /** Error de la consulta: se muestra con su detalle plegado. */
+  error?: unknown;
   claveFila: (fila: T) => string | number;
   busqueda: string;
   onBuscar: (texto: string) => void;
@@ -80,8 +82,8 @@ export function TablaPaginada<T>(props: Props<T>) {
             </tr>
           </thead>
           <tbody>
-            {error ? (
-              <FilaMensaje columnas={columnas.length} className="text-danger">{error}</FilaMensaje>
+            {error != null ? (
+              <FilaMensaje columnas={columnas.length}><AlertaError error={error} compacta /></FilaMensaje>
             ) : cargando && !resultado ? (
               <FilasEsqueleto columnas={columnas.length} filas={Math.min(props.porPagina, 8)} clasesColumna={(i) => clasesColumna(columnas[i]!)} />
             ) : filas.length === 0 ? (

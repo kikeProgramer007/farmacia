@@ -18,19 +18,28 @@ export class TicketService {
   ) {}
 
   async generar(id: number): Promise<Buffer> {
-    const [venta, farmacia] = await Promise.all([this.ventas.obtenerCompleta(id), this.configuracion.obtener()]);
+    const [venta, farmacia, archivoLogo] = await Promise.all([
+      this.ventas.obtenerCompleta(id),
+      this.configuracion.obtener(),
+      this.configuracion.logo(),
+    ]);
+    const logo = archivoLogo ? medirLogo(archivoLogo.datos) : null;
     // Alto calculado según el contenido: un ticket es un rollo continuo, sin espacio sobrante.
-    const alto = calcularAlto(venta, farmacia);
+    const alto = calcularAlto(venta, farmacia, logo?.alto ?? 0);
     const doc = new PDFDocument({ size: [ANCHO, alto], margin: MARGEN, info: { Title: `Ticket ${numero(venta.id)}` } });
     const partes: Buffer[] = [];
     doc.on('data', (p: Buffer) => partes.push(p));
     const fin = new Promise<Buffer>((ok) => doc.on('end', () => ok(Buffer.concat(partes))));
 
+    if (logo) {
+      doc.image(logo.datos, MARGEN + (UTIL - logo.ancho) / 2, doc.y, { width: logo.ancho, height: logo.alto });
+      doc.y += logo.alto + 2 * MM;
+    }
     this.encabezado(doc, farmacia, venta);
     this.detalle(doc, venta);
     this.totales(doc, venta);
     if (venta.anulada) this.selloAnulada(doc, venta);
-    else doc.moveDown(0.8).font('Helvetica').fontSize(7.5).text('¡Gracias por su compra!', MARGEN, doc.y, { align: 'center', width: UTIL });
+    else if (farmacia.pieTicket) doc.moveDown(0.8).font('Helvetica').fontSize(7.5).text(farmacia.pieTicket, MARGEN, doc.y, { align: 'center', width: UTIL });
     doc.end();
     return fin;
   }
@@ -104,15 +113,30 @@ export class TicketService {
 }
 
 // Estimación del alto en milímetros (cabecera + líneas + totales + pie).
-function calcularAlto(v: VentaCompleta, f: { direccion: string; telefono: string }) {
-  const cabecera = 40 + (f.direccion ? 3.5 : 0) + (f.telefono ? 3.5 : 0);
+function calcularAlto(v: VentaCompleta, f: { direccion: string; telefono: string; pieTicket: string }, altoLogo: number) {
+  const cabecera = 40 + (f.direccion ? 3.5 : 0) + (f.telefono ? 3.5 : 0) + (altoLogo ? altoLogo / MM + 2 : 0);
   const lineas = v.detalles.reduce((mm, d) => {
     const texto = d.descripcion;
     return mm + 7 + Math.floor(texto.length / 32) * 3.5; // nombres largos ocupan más de una línea
   }, 0);
   const totales = 8 + (v.importeRecibidoCentavos !== null ? 8 : 0) + (v.pagoQrCentavos > 0 ? 4 : 0) + (v.pagoQrCentavos > 0 && v.pagoEfectivoCentavos > 0 ? 4 : 0);
   const anulada = v.anulada ? 6 + Math.floor((v.motivoAnulacion ?? '').length / 40) * 3 : 0;
-  return (cabecera + lineas + totales + anulada + 14) * MM;
+  // Pie: cada línea escrita ocupa una o más líneas impresas (~45 letras por línea).
+  const pie = v.anulada || !f.pieTicket ? 0 : 3 + f.pieTicket.split('\n').reduce((mm, l) => mm + Math.max(1, Math.ceil(l.length / 45)) * 3.3, 0);
+  return (cabecera + lineas + totales + anulada + pie + 6) * MM;
+}
+
+/** Tamaño del logo en el ticket: centrado, como máximo 60% del ancho y 18 mm de alto, sin deformarlo. */
+function medirLogo(datos: Buffer): { datos: Buffer; ancho: number; alto: number } | null {
+  try {
+    // openImage existe en PDFKit aunque sus tipos no lo declaran: lee el tamaño real de la imagen.
+    const doc = new PDFDocument({ autoFirstPage: false }) as unknown as { openImage(src: Buffer): { width: number; height: number } };
+    const { width, height } = doc.openImage(datos);
+    const escala = Math.min((UTIL * 0.6) / width, (18 * MM) / height);
+    return { datos, ancho: width * escala, alto: height * escala };
+  } catch {
+    return null; // imagen dañada: el ticket sale igual, sin logo
+  }
 }
 
 function numero(id: number) {

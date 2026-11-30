@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { descargarCsv } from '@/shared/lib/csv';
 import { BarraDato } from '@/shared/ui/BarraDato';
 import { GraficoColumnas } from '@/shared/ui/GraficoColumnas';
@@ -9,6 +8,8 @@ import { useReporteVentas } from './hooks';
 import { reportesApi } from './api';
 import { ReportePdfModal } from './ReportePdfModal';
 import { diaCorto, diaLargo, fechasDe, NOMBRES_PERIODO, type Periodo } from './periodos';
+import { AlertaError } from '@/shared/ui/AlertaError';
+import { CampoRangoFechas } from '@/shared/ui/CampoFecha';
 
 export function ReporteVentas() {
   const [periodo, setPeriodo] = useState<Periodo>('7dias');
@@ -31,8 +32,7 @@ export function ReporteVentas() {
       </div>
       {periodo === 'rango' && (
         <div className="filtro-rango">
-          <label>Desde <input type="date" className="form-control input-sm" value={rango.desde} max={rango.hasta} onChange={(e) => setRango((r) => ({ ...r, desde: e.target.value }))} /></label>
-          <label>Hasta <input type="date" className="form-control input-sm" value={rango.hasta} min={rango.desde} onChange={(e) => setRango((r) => ({ ...r, hasta: e.target.value }))} /></label>
+          <CampoRangoFechas tamano="sm" desde={rango.desde} hasta={rango.hasta} onCambiar={setRango} />
         </div>
       )}
       <span className="periodo-texto">
@@ -45,7 +45,7 @@ export function ReporteVentas() {
     </div>
   );
 
-  if (error) return <>{filtros}<div className="alert alert-danger">{mensajeDeError(error)}</div></>;
+  if (error) return <>{filtros}<AlertaError error={error} /></>;
 
   const r = data?.resumen;
   const maxProducto = Math.max(0, ...(data?.productos.map((p) => p.totalCentavos) ?? []));

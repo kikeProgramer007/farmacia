@@ -13,6 +13,24 @@ export interface EventosServidor {
   'venta:registrada': { id: number; total: string; cliente: string; usuario: { id: number; nombre: string } };
   /** Se anuló una venta (el stock ya fue devuelto). */
   'venta:anulada': { id: number; total: string; usuario: { id: number; nombre: string } };
+  /** Cambiaron los sonidos o su configuración: cada pantalla la vuelve a leer. */
+  'sonidos:actualizados': Record<string, never>;
+  /** Llegó una notificación (cada pantalla decide si le corresponde según usuario y permiso). */
+  'notificacion:nueva': {
+    id: number;
+    titulo: string;
+    categoria: string;
+    paraUsuarioId: number | null;
+    permiso: string | null;
+    creadoPorId: number | null;
+    sistema: boolean;
+    /** true = un recordatorio programado que llegó a su hora (se avisa también a quien lo creó). */
+    programada: boolean;
+  };
+  /** Cambiaron los datos de la empresa (nombre, logo, pie del ticket): recargarlos. */
+  'configuracion:actualizada': Record<string, never>;
+  /** Se eliminó o programó una notificación: recargar la lista. */
+  'notificaciones:actualizadas': Record<string, never>;
 }
 
 // Canal Socket.IO en /socket.io (mismo puerto que la API).

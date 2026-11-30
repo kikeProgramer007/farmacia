@@ -5,7 +5,7 @@ import type { ZodType } from 'zod';
 import { useAuth } from '@/features/auth/AuthContext';
 import { ApiError } from '@/shared/api/http';
 import { useListado } from '@/shared/hooks/useListado';
-import { aplicarErroresDelServidor, mensajeDeError } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { avisar, notificar } from '@/shared/lib/notificar';
 import { paginarLocal } from '@/shared/lib/paginarLocal';
 import { BotonesFila } from '@/shared/ui/BotonesFila';
@@ -72,7 +72,7 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
       notificar.exito(`${capitalizar(config.singular)} eliminado`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) await avisar('No se puede eliminar', error.message);
-      else notificar.error(mensajeDeError(error));
+      else notificar.error(error);
     }
   };
 
@@ -114,7 +114,7 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
           columnas={columnas}
           resultado={paginarLocal(consulta.data, listado.parametros, config.textoBuscable)}
           cargando={consulta.isFetching}
-          error={consulta.isError ? mensajeDeError(consulta.error) : null}
+          error={consulta.isError ? consulta.error : null}
           claveFila={(r) => r.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}
@@ -169,7 +169,7 @@ function FormularioCatalogo<T extends RegistroCatalogo, F extends FieldValues>({
       notificar.exito(`${capitalizar(config.singular)} ${registro ? 'actualizado' : 'registrado'}`);
       onCerrar();
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, nombresCampos));
+      notificar.error(marcarErroresDeCampos(error, setError, nombresCampos) ? 'Revisa los campos marcados' : error);
     }
   });
 

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { mensajeDeError } from '@/shared/lib/errores';
+import { AlertaError } from './AlertaError';
 
 interface Props {
   /** Descarga el PDF (con el token de sesión). Se llama una vez al montar. */
@@ -17,7 +17,7 @@ interface Props {
 // Para volver a cargarlo (ej: la venta se anuló), cambia la `key` del componente.
 export function VisorPdf({ cargar, nombreArchivo, titulo, className }: Props) {
   const [url, setUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const cargarRef = useRef(cargar);
 
@@ -29,14 +29,14 @@ export function VisorPdf({ cargar, nombreArchivo, titulo, className }: Props) {
         urlLocal = URL.createObjectURL(pdf);
         if (activo) setUrl(urlLocal);
       })
-      .catch((e) => activo && setError(mensajeDeError(e)));
+      .catch((e: unknown) => activo && setError(e));
     return () => {
       activo = false;
       if (urlLocal) URL.revokeObjectURL(urlLocal); // libera memoria al cerrar
     };
   }, []);
 
-  if (error) return <div className="alert alert-danger padding-8">{error}</div>;
+  if (error) return <AlertaError error={error} titulo="No se pudo generar el PDF" />;
 
   return (
     <div className={`visor-pdf ${className ?? ''}`}>

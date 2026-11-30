@@ -1,11 +1,11 @@
 import { descargarCsv } from '@/shared/lib/csv';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { GraficoColumnas } from '@/shared/ui/GraficoColumnas';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
 import { useReporteHoras } from './hooks';
 import { SelectorPeriodo } from './SelectorPeriodo';
 import { usePeriodo } from './usePeriodo';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'];
 const rangoHora = (h: number) => `${String(h).padStart(2, '0')}:00–${String(h + 1).padStart(2, '0')}:00`;
@@ -32,7 +32,7 @@ export function ReporteHoras() {
   return (
     <>
       <SelectorPeriodo estado={periodo} cargando={isFetching} />
-      {error && <div className="alert alert-danger">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
         <Infobox color="orange" icono="clock-o" valor={data?.pico ? rangoHora(data.pico.hora) : data ? '—' : undefined}

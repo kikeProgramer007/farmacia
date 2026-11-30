@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { descargarCsv } from '@/shared/lib/csv';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { GraficoColumnas } from '@/shared/ui/GraficoColumnas';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
 import { reportesApi } from './api';
 import { useReporteMensual } from './hooks';
 import { ReportePdfModal } from './ReportePdfModal';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
 
@@ -33,7 +33,7 @@ export function ReporteMensual() {
           <i className="ace-icon fa fa-file-pdf-o" aria-hidden="true" /> Imprimir
         </button>
       </div>
-      {error && <div className="alert alert-danger">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
         <Infobox color="green" icono="money" valor={t && `Bs ${t.total}`} titulo={`Vendido en ${anio}`} />

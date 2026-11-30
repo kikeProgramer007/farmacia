@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
 import { SelectBuscador } from '@/shared/ui/SelectBuscador';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { aCentavos, aMonto } from '@/features/ventas/dinero';
 import { hoyISO } from '@/features/productos/fechas';
 import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
@@ -10,6 +9,8 @@ import { cajaApi, useArqueo } from './api';
 import { useTurnosDelDia, type TurnoCaja } from './turnos';
 import { CierrePdfModal } from './TurnoCaja';
 import { formatearFechaHoraCorta } from '@/features/ventas/fechas';
+import { AlertaError } from '@/shared/ui/AlertaError';
+import { CampoFecha } from '@/shared/ui/CampoFecha';
 
 const ayerISO = () => {
   const d = new Date();
@@ -40,8 +41,8 @@ export function ArqueoPage() {
           <button type="button" className={`btn ${fecha === hoy ? 'btn-primary' : 'btn-default'}`} onClick={() => setFecha(hoy)}>Hoy</button>
           <button type="button" className={`btn ${fecha === ayerISO() ? 'btn-primary' : 'btn-default'}`} onClick={() => setFecha(ayerISO())}>Ayer</button>
         </div>
-        <input type="date" className="form-control input-sm fecha-arqueo" aria-label="Fecha del arqueo" value={fecha} max={hoy}
-          onChange={(e) => e.target.value && setFecha(e.target.value)} />
+        <CampoFecha tamano="sm" className="fecha-arqueo" ariaLabel="Fecha del arqueo" valor={fecha} max={hoy} permitirVacio={false}
+          onCambiar={(v) => v && setFecha(v)} />
         <div className="vendedor-arqueo">
           <SelectBuscador
             valor={usuarioId}
@@ -57,7 +58,7 @@ export function ArqueoPage() {
         </button>
       </div>
 
-      {error && <div className="alert alert-danger">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
         <Infobox color="green" icono="money" valor={a && `Bs ${a.total}`} titulo="Total vendido" />

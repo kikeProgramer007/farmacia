@@ -3,7 +3,6 @@ import { Modal } from './Modal';
 import { Campo } from './Campo';
 import { notificar } from '@/shared/lib/notificar';
 import { ApiError } from '@/shared/api/http';
-import { mensajeDeError } from '@/shared/lib/errores';
 
 export interface CampoAltaRapida {
   nombre: string;
@@ -50,7 +49,7 @@ export function AltaRapidaModal<T>({ titulo, icono = 'plus-circle', campos, inic
     } catch (error) {
       if (error instanceof ApiError && error.errores.length) {
         setErrores(Object.fromEntries(error.errores.map((x) => [x.campo, x.mensaje])));
-      } else notificar.error(mensajeDeError(error));
+      } else notificar.error(error);
     } finally {
       setGuardando(false);
     }

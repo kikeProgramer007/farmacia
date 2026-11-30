@@ -5,12 +5,13 @@ import { z } from 'zod';
 import { Modal } from '@/shared/ui/Modal';
 import { Campo } from '@/shared/ui/Campo';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor, mensajeDeError } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useAjustarLote, useLotes } from './hooks';
 import { EtiquetaVencimiento } from './EtiquetaVencimiento';
 import { textoStock } from './fechas';
 import { ControlCantidad } from '@/shared/ui/ControlCantidad';
 import type { Lote, Producto } from './types';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 // Lotes con stock de un producto (el que vence primero arriba) y ajuste de cada uno.
 export function LotesModal({ producto, puedeAjustar, onCerrar }: { producto: Producto; puedeAjustar: boolean; onCerrar: () => void }) {
@@ -26,7 +27,7 @@ export function LotesModal({ producto, puedeAjustar, onCerrar }: { producto: Pro
           {producto.unidadesPorEnvase > 1 && <> ({producto.existencia} unidades, {producto.unidadesPorEnvase} por envase)</>} · se vende primero el lote que vence antes.
         </p>
         {isLoading && <p className="text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Cargando…</p>}
-        {error && <div className="alert alert-danger alerta-compacta">{mensajeDeError(error)}</div>}
+        {error && <AlertaError error={error} compacta />}
         {lotes && lotes.length === 0 && <div className="alert alert-info alerta-compacta">Este producto no tiene stock. Regístralo en Compras.</div>}
         {lotes && lotes.length > 0 && (
           <div className="table-responsive">
@@ -101,8 +102,7 @@ function AjusteModal({ productoId, lote, onCerrar }: { productoId: number; lote:
       notificar.exito('Stock ajustado');
       onCerrar();
     } catch (error) {
-      const mensaje = aplicarErroresDelServidor(error, setError, ['cantidad', 'motivo']);
-      if (mensaje !== 'Revisa los campos marcados') notificar.error(mensaje);
+      if (!marcarErroresDeCampos(error, setError, ['cantidad', 'motivo'])) notificar.error(error);
     }
   });
 

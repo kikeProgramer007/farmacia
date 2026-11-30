@@ -137,9 +137,18 @@
 .tema-compacto .btn-icono .bigger-130 { font-size: 14px; }
 
 /* ───────── Indicadores (infobox) ─────────
-   Tamaño y diseño originales de Ace (210×66, borde punteado). Aquí solo se reparten en columnas. */
-.pharmacy-app .fila-indicadores { display: grid; grid-template-columns: repeat(auto-fill, minmax(214px, 1fr)); gap: 8px; margin-bottom: 12px; }
-.pharmacy-app .fila-indicadores .infobox { margin: 0; }
+   Diseño original de Ace (borde punteado, ícono redondo); la fila solo las acomoda una tras otra. */
+.pharmacy-app .fila-indicadores { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px 10px; margin-bottom: 12px; }
+/* Cada tarjeta mide lo que necesita su texto (mínimo el tamaño de Ace, 210×66): la descripción
+   siempre cabe en una línea. Solo si no entra en la pantalla, el texto baja y la tarjeta crece en alto. */
+.pharmacy-app .fila-indicadores .infobox { flex: 0 0 auto; width: auto; min-width: 210px; max-width: 100%; height: auto; min-height: 66px; margin: 0; }
+.pharmacy-app .fila-indicadores .infobox > .infobox-data { min-width: 0; max-width: calc(100% - 46px); vertical-align: top; }
+.pharmacy-app .fila-indicadores .infobox > .infobox-data > .infobox-data-number { white-space: nowrap; }
+.pharmacy-app .fila-indicadores .infobox .infobox-content { max-width: none; white-space: nowrap; line-height: 18px; padding-bottom: 2px; }
+@media (max-width: 600px) {
+  .pharmacy-app .fila-indicadores .infobox { flex: 1 1 100%; }
+  .pharmacy-app .fila-indicadores .infobox .infobox-content { white-space: normal; }
+}
 .pharmacy-app .infobox-boton { cursor: pointer; font: inherit; }
 .pharmacy-app .infobox-boton:hover { box-shadow: 0 2px 8px #20364c1a; }
 .tema-compacto .infobox-activo { border-style: solid; border-color: var(--c-primario) !important; }

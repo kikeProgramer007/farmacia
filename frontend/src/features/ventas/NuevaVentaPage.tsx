@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useReducer, useState } from 'react';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { ApiError } from '@/shared/api/http';
 import { ventasApi } from './api';
 import { notificar } from '@/shared/lib/notificar';
@@ -17,6 +16,7 @@ import { aCentavos } from './dinero';
 import { useRegistrarVenta } from './hooks';
 import type { ClienteVenta, LoteVenta, MetodoPago, ProductoVenta, VentaRegistrada } from './types';
 import { formatearFecha } from '@/features/productos/fechas';
+import { reproducirSonido } from '@/shared/lib/sonidos';
 
 const PUBLICO_GENERAL: ClienteVenta = { id: 1, nombre: 'Público general', telefono: '' };
 
@@ -69,7 +69,7 @@ export function NuevaVentaPage() {
         // La caja se cerró (ej: desde otra pestaña): pedir abrirla otra vez, sin perder el carrito.
         queryClient.setQueryData(turnoKeys.actual, null);
       } else if (error instanceof ApiError && error.status === 409) void refrescarCarrito();
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   }, [lineas, totales, recibido, cliente.id, registrar, metodo, montoQr, refrescarCarrito, queryClient]);
 
@@ -123,6 +123,7 @@ export function NuevaVentaPage() {
       return;
     }
     despachar({ tipo: 'agregarLote', producto, lote, fraccion: suelto });
+    reproducirSonido('venta');
     if (lote.estado === 'por_vencer' && lote.vencimiento) {
       notificar.info(`Lote por vencer (${formatearFecha(lote.vencimiento)}): véndelo primero`);
     }
@@ -147,7 +148,10 @@ export function NuevaVentaPage() {
           <div className="padding-buscador">
             <BuscadorProductos onAgregar={agregarProducto} onAgregarLote={agregarLote} enfocar={enfocar} />
             <ServiciosRapidos
-              onAgregar={(s) => despachar({ tipo: 'agregarServicio', servicio: { id: s.id, nombre: s.nombre }, precio: s.precioCentavos > 0 ? s.precio : '' })}
+              onAgregar={(s) => {
+                despachar({ tipo: 'agregarServicio', servicio: { id: s.id, nombre: s.nombre }, precio: s.precioCentavos > 0 ? s.precio : '' });
+                reproducirSonido('venta');
+              }}
             />
           </div>
           <CarritoTabla lineas={lineas} despachar={despachar} />

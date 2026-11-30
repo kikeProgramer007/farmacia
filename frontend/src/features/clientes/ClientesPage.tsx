@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useListado } from '@/shared/hooks/useListado';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila } from '@/shared/ui/BotonesFila';
@@ -26,7 +25,7 @@ export function ClientesPage() {
       await desactivar.mutateAsync(c.id);
       notificar.exito('Cliente eliminado');
     } catch (error) {
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   };
 
@@ -75,7 +74,7 @@ export function ClientesPage() {
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}
-          error={consulta.isError ? mensajeDeError(consulta.error) : null}
+          error={consulta.isError ? consulta.error : null}
           claveFila={(c) => c.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}

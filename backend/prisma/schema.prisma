@@ -25,10 +25,121 @@ model Configuracion {
   direccion   String
   // Días de anticipación para avisar que un lote está por vencer
   diasPorVencer Int     @default(60) @map("dias_por_vencer")
+  // Texto al final del ticket (ej: "Gracias por su preferencia"). Vacío = sin pie.
+  pieTicket   String    @default("¡Gracias por su compra!") @map("pie_ticket")
   activo      Boolean   @default(true)
   eliminadoEn DateTime? @map("eliminado_en")
 
   @@map("configuracion")
+}
+
+// Logo de la empresa (un solo registro, id = 1). Va en la base para que entre en los respaldos.
+// "version" cambia en cada subida para que el navegador no muestre el logo anterior.
+model ConfiguracionLogo {
+  id            Int      @id @default(1)
+  tipo          String   // image/png | image/jpeg | image/webp
+  tamano        Int
+  datos         Bytes
+  version       Int      @default(1)
+  actualizadoEn DateTime @default(now()) @map("actualizado_en")
+
+  @@map("configuracion_logo")
+}
+
+// Foto de un producto. En una tabla aparte para que listar productos no cargue el archivo.
+// Se guarda en la base para que entre en los respaldos.
+model ProductoImagen {
+  productoId    Int      @id @map("producto_id")
+  tipo          String   // image/jpeg | image/png | image/webp
+  tamano        Int
+  datos         Bytes
+  actualizadoEn DateTime @default(now()) @map("actualizado_en")
+
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Cascade)
+
+  @@map("producto_imagen")
+}
+
+// ───────────────────────── Notificaciones ─────────────────────────
+
+// Avisos del sistema (venta anulada, producto agotado…) y recordatorios que registran los usuarios.
+// Quién la ve: si tiene paraUsuarioId, solo esa persona; si tiene permiso, solo quien lo tenga
+// (el administrador ve todo). Se muestra desde fechaAviso (los recordatorios pueden ser a futuro).
+model Notificacion {
+  id            Int      @id @default(autoincrement())
+  categoria     String   // recordatorio | aviso | venta | compra | stock | caja
+  titulo        String
+  mensaje       String   @default("")
+  enlace        String?  // pantalla a la que lleva al hacer clic
+  permiso       String?
+  paraUsuarioId Int?     @map("para_usuario_id")
+  creadoPorId   Int?     @map("creado_por_id")
+  sistema       Boolean  @default(false) // la generó el sistema (no se le muestra a quien la provocó)
+  fechaAviso    DateTime @default(now()) @map("fecha_aviso")
+  emitida       Boolean  @default(false) // ya se avisó en tiempo real
+  creadoEn      DateTime @default(now()) @map("creado_en")
+
+  para      Usuario?              @relation("NotificacionPara", fields: [paraUsuarioId], references: [id], onDelete: Cascade)
+  creadoPor Usuario?              @relation("NotificacionCreador", fields: [creadoPorId], references: [id], onDelete: SetNull)
+  lecturas  NotificacionLectura[]
+
+  @@index([fechaAviso])
+  @@map("notificacion")
+}
+
+// Qué notificaciones ya leyó cada usuario.
+model NotificacionLectura {
+  notificacionId Int      @map("notificacion_id")
+  usuarioId      Int      @map("usuario_id")
+  leidaEn        DateTime @default(now()) @map("leida_en")
+
+  notificacion Notificacion @relation(fields: [notificacionId], references: [id], onDelete: Cascade)
+  usuario      Usuario      @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  @@id([notificacionId, usuarioId])
+  @@map("notificacion_lectura")
+}
+
+// ───────────────────────── Sonidos del sistema ─────────────────────────
+
+// Archivos de audio (MP3/WAV). Se guardan en la base para que entren en los respaldos.
+model Sonido {
+  id             Int      @id @default(autoincrement())
+  nombre         String
+  tipo           String   // audio/mpeg | audio/wav
+  tamano         Int
+  datos          Bytes
+  predeterminado Boolean  @default(false)
+  creadoEn       DateTime @default(now()) @map("creado_en")
+
+  comoVenta        ConfiguracionSonidos[] @relation("SonidoVenta")
+  comoExito        ConfiguracionSonidos[] @relation("SonidoExito")
+  comoError        ConfiguracionSonidos[] @relation("SonidoError")
+  comoNotificacion ConfiguracionSonidos[] @relation("SonidoNotificacion")
+  comoAdvertencia  ConfiguracionSonidos[] @relation("SonidoAdvertencia")
+
+  @@map("sonidos")
+}
+
+// Un único registro: sonidos activos, volumen y el sonido de cada evento.
+// onDelete: Restrict → la base tampoco deja borrar un sonido asignado.
+model ConfiguracionSonidos {
+  id              Int     @id @default(autoincrement())
+  activos         Boolean @default(true)
+  volumen         Int     @default(70) // 0 a 100
+  ventaId         Int?    @map("venta_id")
+  exitoId         Int?    @map("exito_id")
+  errorId         Int?    @map("error_id")
+  notificacionId  Int?    @map("notificacion_id")
+  advertenciaId   Int?    @map("advertencia_id")
+
+  venta        Sonido? @relation("SonidoVenta", fields: [ventaId], references: [id], onDelete: Restrict)
+  exito        Sonido? @relation("SonidoExito", fields: [exitoId], references: [id], onDelete: Restrict)
+  error        Sonido? @relation("SonidoError", fields: [errorId], references: [id], onDelete: Restrict)
+  notificacion Sonido? @relation("SonidoNotificacion", fields: [notificacionId], references: [id], onDelete: Restrict)
+  advertencia  Sonido? @relation("SonidoAdvertencia", fields: [advertenciaId], references: [id], onDelete: Restrict)
+
+  @@map("configuracion_sonidos")
 }
 
 // ───────────────────────── Usuarios y permisos ─────────────────────────
@@ -51,6 +162,9 @@ model Usuario {
   compras         Compra[]           @relation("CompraRegistradaPor")
   comprasAnuladas Compra[]           @relation("CompraAnuladaPor")
   ajustes         AjusteInventario[]
+  notificacionesRecibidas Notificacion[]        @relation("NotificacionPara")
+  notificacionesCreadas   Notificacion[]        @relation("NotificacionCreador")
+  notificacionesLeidas    NotificacionLectura[]
 
   @@map("usuario")
 }
@@ -149,12 +263,16 @@ model Producto {
   tipoId         Int       @map("tipo_id")
   activo         Boolean   @default(true)
   eliminadoEn    DateTime? @map("eliminado_en")
+  // Foto del producto: null = sin foto. Cambia cada vez que se sube otra (la URL lleva ?v=…
+  // para que el navegador no muestre la anterior guardada en caché).
+  imagenVersion  Int?      @map("imagen_version")
 
   laboratorio  Laboratorio    @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
   presentacion Presentacion   @relation(fields: [presentacionId], references: [id], onDelete: Restrict)
   tipo         Tipo           @relation(fields: [tipoId], references: [id], onDelete: Restrict)
   lotes        Lote[]
   detalles     DetalleVenta[]
+  imagen       ProductoImagen?
 
   @@index([descripcion])
   @@map("producto")

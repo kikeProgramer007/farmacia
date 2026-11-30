@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Widget } from '@/shared/ui/Widget';
 import { notificar } from '@/shared/lib/notificar';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { BuscadorProductosCompra } from './BuscadorProductosCompra';
 import { ControlCantidad } from '@/shared/ui/ControlCantidad';
 import { textoStock } from '@/features/productos/fechas';
 import { useRegistrarCompra } from './hooks';
 import { SelectorProveedor } from '@/features/proveedores/SelectorProveedor';
 import type { ItemCompraPayload, ProductoCompra } from './types';
+import { CampoFecha } from '@/shared/ui/CampoFecha';
 
 interface Linea {
   clave: number;
@@ -80,7 +80,7 @@ export function NuevaCompraPage() {
       setObservacion('');
       setIntentado(false);
     } catch (error) {
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   };
 
@@ -156,8 +156,8 @@ export function NuevaCompraPage() {
                       </td>
                       <td className={e.vencimiento ? 'has-error' : undefined}>
                         <div className="vence-celda">
-                          <input type="date" className="form-control input-sm" aria-label="Vencimiento" disabled={!l.vence}
-                            value={l.vencimiento} onChange={(ev) => cambiar(l.clave, { vencimiento: ev.target.value })} />
+                          <CampoFecha tamano="sm" ariaLabel="Vencimiento" disabled={!l.vence}
+                            valor={l.vencimiento} onCambiar={(v) => cambiar(l.clave, { vencimiento: v })} />
                           <label className="no-vence" title="Marcar si el producto no vence">
                             <input type="checkbox" checked={!l.vence} onChange={(ev) => cambiar(l.clave, { vence: !ev.target.checked, vencimiento: '' })} /> No vence
                           </label>

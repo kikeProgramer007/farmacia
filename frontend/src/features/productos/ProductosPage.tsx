@@ -8,6 +8,7 @@ import { ProductoModal } from './ProductoModal';
 import { ProductosTabla } from './ProductosTabla';
 import { LotesModal } from './LotesModal';
 import type { AlertaProducto, Producto } from './types';
+import { useSearchParams } from 'react-router';
 
 const TITULOS_FILTRO: Record<AlertaProducto, string> = {
   agotados: 'agotados',
@@ -21,7 +22,9 @@ export function ProductosPage() {
   const { puede } = useAuth();
   const listado = useListado(10);
   const resumen = useResumenProductos();
-  const [alerta, setAlerta] = useState<AlertaProducto | undefined>();
+  // Filtro inicial desde la URL (ej: la campana de notificaciones abre /productos?alerta=agotados).
+  const [busqueda] = useSearchParams();
+  const [alerta, setAlerta] = useState<AlertaProducto | undefined>(() => alertaDeUrl(busqueda.get('alerta')));
   // undefined = modal cerrado | null = nuevo | Producto = editando
   const [enModal, setEnModal] = useState<Producto | null | undefined>(undefined);
   const [verLotes, setVerLotes] = useState<Producto | null>(null);
@@ -73,4 +76,8 @@ export function ProductosPage() {
       {verLotes && <LotesModal producto={verLotes} puedeAjustar={puede('productos')} onCerrar={() => setVerLotes(null)} />}
     </>
   );
+}
+
+function alertaDeUrl(valor: string | null): AlertaProducto | undefined {
+  return valor && valor in TITULOS_FILTRO ? (valor as AlertaProducto) : undefined;
 }

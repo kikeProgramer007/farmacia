@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { descargarArchivo } from '@/shared/lib/csv';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { Widget } from '@/shared/ui/Widget';
 import { reportesApi } from './api';
 import { useReporteRotacion } from './hooks';
 import { SelectorPeriodo } from './SelectorPeriodo';
 import { usePeriodo } from './usePeriodo';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 const OBJETIVOS = [15, 30, 60];
 
@@ -22,7 +22,7 @@ export function ReporteRotacion() {
     try {
       descargarArchivo(`rotacion_${periodo.desde}_a_${periodo.hasta}.xlsx`, await reportesApi.rotacionExcel(periodo.desde, periodo.hasta, objetivo));
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     } finally {
       setBajando(false);
     }
@@ -38,7 +38,7 @@ export function ReporteRotacion() {
           </select>
         </label>
       </SelectorPeriodo>
-      {error && <div className="alert alert-danger">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} />}
 
       <Widget titulo="Productos de mayor rotación" icono="refresh" sinRelleno
         acciones={

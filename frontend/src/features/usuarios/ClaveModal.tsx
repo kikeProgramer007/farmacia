@@ -4,7 +4,6 @@ import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { notificar } from '@/shared/lib/notificar';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { useRestablecerClave } from './hooks';
 import { claveFormSchema, type ClaveForm } from './schema';
 import type { Usuario } from './types';
@@ -26,7 +25,7 @@ export function ClaveModal({ usuario, onCerrar }: { usuario: Usuario; onCerrar: 
       notificar.exito(`Contraseña de ${usuario.nombre} actualizada`);
       onCerrar();
     } catch (error) {
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   });
 

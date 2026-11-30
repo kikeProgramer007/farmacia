@@ -7,7 +7,7 @@ import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { authApi } from './api';
 
 const schema = z
@@ -40,7 +40,7 @@ export function CambiarClaveModal({ onCerrar }: { onCerrar: () => void }) {
       notificar.exito('Tu contraseña fue actualizada. Se cerró tu sesión en otras PCs.');
       onCerrar();
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, ['actual', 'nueva'] as const));
+      notificar.error(marcarErroresDeCampos(error, setError, ['actual', 'nueva'] as const) ? 'Revisa los campos marcados' : error);
     }
   });
 

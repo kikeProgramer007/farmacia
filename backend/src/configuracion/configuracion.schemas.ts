@@ -12,5 +12,13 @@ export const configuracionSchema = z.object({
     .max(365, 'Máximo 365 días')
     .optional()
     .default(60),
+  // Hasta 3 líneas cortas al final del ticket. Vacío = el ticket no lleva pie.
+  pieTicket: z
+    .string()
+    .trim()
+    .max(200, 'Máximo 200 caracteres')
+    .refine((v) => v.split('\n').length <= 3, 'Máximo 3 líneas')
+    .optional()
+    .default(''),
 });
 export type ConfiguracionDto = z.infer<typeof configuracionSchema>;

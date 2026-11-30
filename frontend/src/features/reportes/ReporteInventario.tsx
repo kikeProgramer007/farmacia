@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { descargarCsv } from '@/shared/lib/csv';
 import { BarraDato } from '@/shared/ui/BarraDato';
 import { Infobox } from '@/shared/ui/Infobox';
@@ -8,12 +7,13 @@ import { useReporteInventario } from './hooks';
 import { reportesApi } from './api';
 import { hoyISO } from '@/features/productos/fechas';
 import { ReportePdfModal } from './ReportePdfModal';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 // Foto actual del inventario: valor a precio de venta, alertas y desglose por tipo.
 export function ReporteInventario() {
   const { data, isLoading, error } = useReporteInventario();
   const [verPdf, setVerPdf] = useState(false);
-  if (error) return <div className="alert alert-danger">{mensajeDeError(error)}</div>;
+  if (error) return <AlertaError error={error} />;
   const r = data?.resumen;
   const maximo = Math.max(0, ...(data?.porTipo.map((t) => t.valorCentavos) ?? []));
 

@@ -7,9 +7,24 @@ export interface Configuracion {
   direccion: string;
   /** Días de anticipación para avisar que un lote vence. */
   diasPorVencer: number;
+  /** Texto al final del ticket (vacío = sin pie). */
+  pieTicket: string;
+  /** URL del logo de la empresa (null si no tiene). */
+  logo: string | null;
+}
+
+export type DatosConfiguracion = Omit<Configuracion, 'logo'>;
+
+/** Lo que se ve antes de iniciar sesión. */
+export interface Marca {
+  nombre: string;
+  logo: string | null;
 }
 
 export const configuracionApi = {
   obtener: () => http<Configuracion>('/configuracion'),
-  guardar: (datos: Configuracion) => http<Configuracion>('/configuracion', { method: 'PUT', body: datos }),
+  guardar: (datos: DatosConfiguracion) => http<Configuracion>('/configuracion', { method: 'PUT', body: datos }),
+  marca: () => http<Marca>('/configuracion/marca'),
+  subirLogo: (archivo: Blob) => http<Configuracion>('/configuracion/logo', { method: 'PUT', archivo }),
+  quitarLogo: () => http<Configuracion>('/configuracion/logo', { method: 'DELETE' }),
 };

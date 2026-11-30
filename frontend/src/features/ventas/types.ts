@@ -24,6 +24,8 @@ export interface ProductoVenta {
   precioUnidad: string | null;
   precioUnidadCentavos: number | null;
   existencia: number;
+  /** URL de la foto (null si no tiene). */
+  imagen: string | null;
   coincidenciaExacta: boolean;
   lotes: LoteVenta[];
 }

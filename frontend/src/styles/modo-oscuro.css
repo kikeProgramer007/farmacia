@@ -46,7 +46,6 @@ html.modo-oscuro hr { border-top-color: var(--o-borde); }
 html.modo-oscuro .pharmacy-app.tema-compacto .navbar { background: #11151a; }
 html.modo-oscuro .pharmacy-app.tema-compacto .ace-nav > li > a:hover,
 html.modo-oscuro .pharmacy-app.tema-compacto .ace-nav > li.open > a { background: #1e252d; }
-html.modo-oscuro .pharmacy-app .ace-nav > li.boton-tema > a .fa-sun-o { color: #f5c542; }
 
 /* ───────── Menú lateral ───────── */
 html.modo-oscuro .pharmacy-app.tema-compacto .main-container,

@@ -3,20 +3,29 @@ import { createRoot } from 'react-dom/client';
 // Plantilla Ace Admin 1.4 (Bootstrap 3) + estilos propios de la farmacia.
 import './styles/ace/css/bootstrap.min.css';
 import './styles/ace/font-awesome/css/font-awesome.min.css';
+import './styles/ace/css/bootstrap-datepicker3.min.css';
 import './styles/ace/css/ace.min.css';
 import './styles/ace/css/ace-skins.min.css';
+import './styles/ace/css/ace-rtl.min.css';
 import './styles/farmacia.css';
 import './styles/app.css';
 import './styles/tema-compacto.css';
+import './styles/ajustes-ace.css';
+import './styles/tema-verde.css';
 import './styles/modo-oscuro.css';
 import { App } from './app/App';
+import { LimiteError } from './shared/ui/LimiteError';
 import { aplicarTema, temaGuardado } from './shared/lib/tema';
+import { aplicarSkin, leerAjustes } from './shared/lib/ajustesAce';
 
 // El tema se aplica antes de dibujar, para que no "parpadee" en blanco al abrir.
 aplicarTema(temaGuardado());
+aplicarSkin(leerAjustes().skin);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App />
+    <LimiteError>
+      <App />
+    </LimiteError>
   </StrictMode>,
 );

@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { Navigate, useLocation, useNavigate } from 'react-router';
 import { mensajeDeError } from '@/shared/lib/errores';
 import { useAuth } from './AuthContext';
+import { useMarca } from '@/features/configuracion/hooks';
 
 const loginSchema = z.object({
   usuario: z.string().trim().min(1, 'Ingresa tu usuario'),
@@ -17,6 +18,7 @@ export function LoginPage() {
   const navegar = useNavigate();
   const ubicacion = useLocation();
   const [errorGeneral, setErrorGeneral] = useState<string | null>(null);
+  const { data: marca } = useMarca();
   const {
     register,
     handleSubmit,
@@ -41,7 +43,7 @@ export function LoginPage() {
       <main className="login-layout">
         <section className="login-story" aria-label="Sistema de Farmacia">
           <div className="login-brand">
-            <i className="fa fa-plus-square" aria-hidden="true" /> Sistema de Farmacia
+            <i className="fa fa-plus-square" aria-hidden="true" /> {marca?.nombre ?? 'Sistema de Farmacia'}
           </div>
           <div>
             <h1>El cuidado empieza con una buena gestión.</h1>
@@ -52,7 +54,7 @@ export function LoginPage() {
 
         <section className="login-form-area" aria-labelledby="login-title">
           <div className="login-box">
-            <img className="login-logo" src="/pharmacy-mark.svg" alt="Farmacia" />
+            <img className={`login-logo${marca?.logo ? ' login-logo-empresa' : ''}`} src={marca?.logo ?? '/pharmacy-mark.svg'} alt={marca?.nombre ?? 'Farmacia'} />
             <span className="page-eyebrow">BIENVENIDO/A</span>
             <h2 id="login-title">Iniciar sesión</h2>
             <p>Ingresa tus datos para acceder al sistema.</p>

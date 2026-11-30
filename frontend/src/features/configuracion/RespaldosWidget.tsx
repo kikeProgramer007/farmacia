@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http, httpArchivo } from '@/shared/api/http';
 import { descargarArchivo } from '@/shared/lib/csv';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { notificar } from '@/shared/lib/notificar';
 import { Widget } from '@/shared/ui/Widget';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 interface Respaldo {
   nombre: string;
@@ -28,7 +28,7 @@ export function RespaldosWidget() {
       const r = await crear.mutateAsync();
       notificar.exito(`Respaldo creado (${tamano(r.tamano)})`);
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     }
   };
 
@@ -36,7 +36,7 @@ export function RespaldosWidget() {
     try {
       descargarArchivo(nombre, await httpArchivo(`/respaldos/${encodeURIComponent(nombre)}`));
     } catch (e) {
-      notificar.error(mensajeDeError(e));
+      notificar.error(e);
     }
   };
 
@@ -50,7 +50,7 @@ export function RespaldosWidget() {
       <p className="nota-arqueo text-muted">
         Se crea uno automático cada día y se guardan los últimos 30. Descarga uno de vez en cuando a un USB o a la nube.
       </p>
-      {error && <div className="alert alert-danger alerta-compacta">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} compacta />}
       {isLoading ? (
         <p className="padding-8 text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Cargando…</p>
       ) : !respaldos?.length ? (

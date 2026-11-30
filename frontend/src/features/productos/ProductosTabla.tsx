@@ -1,7 +1,6 @@
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
 import { notificar } from '@/shared/lib/notificar';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { useDesactivarProducto, useProductos } from './hooks';
 import { EtiquetaVencimiento } from './EtiquetaVencimiento';
 import { textoStock } from './fechas';
@@ -28,7 +27,7 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
       await desactivar.mutateAsync(p.id);
       notificar.exito('Producto eliminado');
     } catch (error) {
-      notificar.error(mensajeDeError(error));
+      notificar.error(error);
     }
   };
 
@@ -37,10 +36,13 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
     {
       titulo: 'Producto',
       celda: (p) => (
-        <>
-          <strong className="producto-nombre">{p.descripcion}</strong>
-          <small className="producto-sub">{p.laboratorio.nombre}</small>
-        </>
+        <div className="producto-con-foto">
+          {p.imagen && <img className="miniatura-producto" src={p.imagen} alt="" loading="lazy" />}
+          <div>
+            <strong className="producto-nombre">{p.descripcion}</strong>
+            <small className="producto-sub">{p.laboratorio.nombre}</small>
+          </div>
+        </div>
       ),
     },
     { titulo: 'Tipo', ocultarEnMovil: true, celda: (p) => p.tipo.nombre },
@@ -95,7 +97,7 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
       columnas={columnas}
       resultado={consulta.data}
       cargando={consulta.isFetching}
-      error={consulta.isError ? mensajeDeError(consulta.error) : null}
+      error={consulta.isError ? consulta.error : null}
       claveFila={(p) => p.id}
       busqueda={busqueda}
       onBuscar={onBuscar}

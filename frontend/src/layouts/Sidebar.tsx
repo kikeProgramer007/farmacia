@@ -4,24 +4,31 @@ import { useAuth } from '@/features/auth/AuthContext';
 
 interface Props {
   minimizado: boolean;
+  fijo: boolean;
+  compacto: boolean;
+  submenuHover: boolean;
+  activoAlterno: boolean;
   abiertoMovil: boolean;
   onAlternarMinimizado: () => void;
   onNavegar: () => void;
 }
 
-export function Sidebar({ minimizado, abiertoMovil, onAlternarMinimizado, onNavegar }: Props) {
+export function Sidebar({ minimizado, fijo, compacto, submenuHover, activoAlterno, abiertoMovil, onAlternarMinimizado, onNavegar }: Props) {
   const { puede } = useAuth();
   const grupos = agrupar(SECCIONES.filter((s) => !s.oculta && puede(s.permiso)));
 
-  const clases = ['sidebar', 'responsive', 'sidebar-fixed', minimizado && 'menu-min', abiertoMovil && 'display']
+  const clases = ['sidebar', 'responsive', fijo && 'sidebar-fixed', compacto && 'compact', minimizado && 'menu-min', abiertoMovil && 'display']
     .filter(Boolean)
     .join(' ');
+
+  // Clases de Ace por ítem: "hover" (Submenu on Hover) y "highlight" (Alt. Active Item).
+  const extra = [submenuHover && 'hover', activoAlterno && 'highlight'].filter(Boolean).join(' ');
 
   return (
     <aside id="sidebar" className={clases} aria-label="Navegación principal">
       <ul className="nav nav-list">
         {grupos.map(([grupo, secciones]) => (
-          <GrupoItems key={grupo} grupo={grupo} secciones={secciones} onNavegar={onNavegar} />
+          <GrupoItems key={grupo} grupo={grupo} secciones={secciones} extra={extra} onNavegar={onNavegar} />
         ))}
       </ul>
       <div className="sidebar-toggle sidebar-collapse">
@@ -39,7 +46,7 @@ export function Sidebar({ minimizado, abiertoMovil, onAlternarMinimizado, onNave
   );
 }
 
-function GrupoItems({ grupo, secciones, onNavegar }: { grupo: GrupoMenu; secciones: SeccionMenu[]; onNavegar: () => void }) {
+function GrupoItems({ grupo, secciones, extra, onNavegar }: { grupo: GrupoMenu; secciones: SeccionMenu[]; extra: string; onNavegar: () => void }) {
   return (
     <>
       {grupo !== 'General' && (
@@ -48,7 +55,7 @@ function GrupoItems({ grupo, secciones, onNavegar }: { grupo: GrupoMenu; seccion
         </li>
       )}
       {secciones.map((s) => (
-        <ItemMenu key={s.ruta} seccion={s} onNavegar={onNavegar} />
+        <ItemMenu key={s.ruta} seccion={s} extra={extra} onNavegar={onNavegar} />
       ))}
     </>
   );
@@ -56,9 +63,9 @@ function GrupoItems({ grupo, secciones, onNavegar }: { grupo: GrupoMenu; seccion
 
 // Ace espera <li class="active"><a>…</a></li>, por eso el estado activo va en el <li>.
 // Las secciones aún no migradas se muestran atenuadas.
-function ItemMenu({ seccion, onNavegar }: { seccion: SeccionMenu; onNavegar: () => void }) {
+function ItemMenu({ seccion, extra, onNavegar }: { seccion: SeccionMenu; extra: string; onNavegar: () => void }) {
   const activo = useMatch({ path: seccion.ruta, end: true }) !== null;
-  const clases = [activo && 'active', !seccion.disponible && 'menu-pendiente'].filter(Boolean).join(' ');
+  const clases = [activo && 'active', !seccion.disponible && 'menu-pendiente', extra].filter(Boolean).join(' ');
   return (
     <li className={clases || undefined}>
       <NavLink

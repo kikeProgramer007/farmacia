@@ -5,7 +5,7 @@ import { Interruptor } from '@/shared/ui/Interruptor';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useGuardarUsuario, usePermisos } from './hooks';
 import { CAMPOS_USUARIO, formularioAPayload, usuarioAFormulario, usuarioFormSchema, usuarioVacio, type UsuarioForm } from './schema';
@@ -45,7 +45,7 @@ export function UsuarioModal({ usuario, esUnoMismo, onCerrar }: Props) {
       if (esUnoMismo) await recargarUsuario(); // nombre o permisos propios cambiaron
       onCerrar();
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, CAMPOS_USUARIO));
+      notificar.error(marcarErroresDeCampos(error, setError, CAMPOS_USUARIO) ? 'Revisa los campos marcados' : error);
     }
   });
 

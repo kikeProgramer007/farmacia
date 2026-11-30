@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useListado } from '@/shared/hooks/useListado';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { BotonIcono } from '@/shared/ui/BotonesFila';
 import { Infobox } from '@/shared/ui/Infobox';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
@@ -9,6 +8,7 @@ import { DetalleVentaModal } from './DetalleVentaModal';
 import { formatearFechaHora, formatearFechaHoraCorta, hoyISO, inicioDeMesISO } from './fechas';
 import { useVentas } from './hooks';
 import type { EstadoVenta, VentaResumen } from './types';
+import { CampoRangoFechas } from '@/shared/ui/CampoFecha';
 
 type Periodo = 'hoy' | 'mes' | 'todo' | 'rango';
 
@@ -106,17 +106,15 @@ export function HistorialVentasPage() {
       >
         {periodo === 'rango' && (
           <div className="filtro-rango">
-            <label>Desde <input type="date" className="form-control input-sm" value={rango.desde} max={rango.hasta}
-              onChange={(e) => { setRango((r) => ({ ...r, desde: e.target.value })); listado.reiniciarPagina(); }} /></label>
-            <label>Hasta <input type="date" className="form-control input-sm" value={rango.hasta} min={rango.desde}
-              onChange={(e) => { setRango((r) => ({ ...r, hasta: e.target.value })); listado.reiniciarPagina(); }} /></label>
+            <CampoRangoFechas tamano="sm" desde={rango.desde} hasta={rango.hasta}
+              onCambiar={(r) => { setRango(r); listado.reiniciarPagina(); }} />
           </div>
         )}
         <TablaPaginada
           columnas={columnas}
           resultado={consulta.data}
           cargando={consulta.isFetching}
-          error={consulta.isError ? mensajeDeError(consulta.error) : null}
+          error={consulta.isError ? consulta.error : null}
           claveFila={(v) => v.id}
           busqueda={listado.busqueda}
           onBuscar={listado.setBusqueda}

@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Modal } from '@/shared/ui/Modal';
 import { useAuth } from '@/features/auth/AuthContext';
-import { mensajeDeError } from '@/shared/lib/errores';
 import { useVenta } from './hooks';
 import { TicketVisor } from './TicketVisor';
 import { formatearFechaHora } from './fechas';
 import { AnularVentaModal } from './AnularVentaModal';
 import { formatearFecha } from '@/features/productos/fechas';
+import { AlertaError } from '@/shared/ui/AlertaError';
 
 const TEXTO_PAGO = { efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' } as const;
 
@@ -31,7 +31,7 @@ export function DetalleVentaModal({ ventaId, onCerrar }: { ventaId: number; onCe
         </>
       }>
       {isLoading && <p className="text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Cargando…</p>}
-      {error && <div className="alert alert-danger alerta-compacta">{mensajeDeError(error)}</div>}
+      {error && <AlertaError error={error} compacta />}
       {venta && (
         <div className="row">
           <div className="col-md-7">

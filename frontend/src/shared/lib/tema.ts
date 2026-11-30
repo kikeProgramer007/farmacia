@@ -22,8 +22,7 @@ export function aplicarTema(tema: Tema) {
 
 export function useTema() {
   const [tema, setTema] = useState<Tema>(temaGuardado);
-  const alternar = () => {
-    const nuevo: Tema = tema === 'oscuro' ? 'claro' : 'oscuro';
+  const cambiar = (nuevo: Tema) => {
     setTema(nuevo);
     aplicarTema(nuevo);
     try {
@@ -32,5 +31,6 @@ export function useTema() {
       /* sin almacenamiento */
     }
   };
-  return { tema, alternar };
+  const alternar = () => cambiar(tema === 'oscuro' ? 'claro' : 'oscuro');
+  return { tema, cambiar, alternar };
 }

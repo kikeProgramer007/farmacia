@@ -3,6 +3,10 @@ import { Link, Outlet, useLocation } from 'react-router';
 import { seccionPorRuta } from '@/config/navegacion';
 import { Navbar } from './Navbar';
 import { Sidebar } from './Sidebar';
+import { AjustesAcePanel } from './AjustesAce';
+import { useAjustesAce } from '@/shared/lib/ajustesAce';
+import { LimiteError } from '@/shared/ui/LimiteError';
+import { useAplicarSonidos } from '@/features/configuracion/sonidos/hooks';
 
 const CLAVE_MENU_MINIMIZADO = 'farmacia.menuMinimizado';
 
@@ -16,11 +20,13 @@ function leerMinimizado(): boolean {
 
 // Estructura del panel: barra superior + menú lateral + migas + título + contenido.
 export function AdminLayout() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const seccion = seccionPorRuta(pathname);
   const [minimizado, setMinimizado] = useState(leerMinimizado);
   const [menuMovil, setMenuMovil] = useState(false);
   const [anio] = useState(() => new Date().getFullYear());
+  const { ajustes, cambiar, cambiarSkin, restablecer } = useAjustesAce();
+  useAplicarSonidos(); // los sonidos del sistema suenan en todas las pantallas
 
   const alternarMinimizado = () => {
     setMinimizado((v) => {
@@ -34,14 +40,18 @@ export function AdminLayout() {
   };
 
   return (
-    <div className="skin-3 pharmacy-app tema-compacto">
+    <div className={`${ajustes.skin} pharmacy-app tema-compacto`}>
       <a href="#main-content" className="skip-link">
         Ir al contenido principal
       </a>
-      <Navbar onAlternarMenuMovil={() => setMenuMovil((v) => !v)} />
-      <div className="main-container" id="main-container">
+      <Navbar fija={ajustes.barraFija} contenedor={ajustes.contenedor} onAlternarMenuMovil={() => setMenuMovil((v) => !v)} />
+      <div className={`main-container${ajustes.contenedor ? ' container' : ''}`} id="main-container">
         <Sidebar
           minimizado={minimizado}
+          fijo={ajustes.menuFijo}
+          compacto={ajustes.menuCompacto && !minimizado}
+          submenuHover={ajustes.submenuHover}
+          activoAlterno={ajustes.activoAlterno}
           abiertoMovil={menuMovil}
           onAlternarMinimizado={alternarMinimizado}
           onNavegar={() => setMenuMovil(false)}
@@ -49,9 +59,10 @@ export function AdminLayout() {
         {menuMovil && <div className="sidebar-fondo" aria-hidden="true" onClick={() => setMenuMovil(false)} />}
         <main className="main-content" id="main-content" tabIndex={-1}>
           <div className="main-content-inner">
+            <AjustesAcePanel ajustes={ajustes} onCambiar={cambiar} onCambiarSkin={cambiarSkin} onRestablecer={restablecer} />
             <div className="page-content">
               {seccion && (
-                <div className="page-bar">
+                <div className={`page-bar${ajustes.migasFijas ? ' migas-fijas' : ''}`}>
                   <div className="page-bar-titulo">
                     <h1>{seccion.titulo}</h1>
                     <span className="page-bar-desc">{seccion.descripcion}</span>
@@ -70,7 +81,9 @@ export function AdminLayout() {
                   </ol>
                 </div>
               )}
-              <Outlet />
+              <LimiteError key={pathname + search}>
+                <Outlet />
+              </LimiteError>
             </div>
             <footer className="pharmacy-footer">
               <span>

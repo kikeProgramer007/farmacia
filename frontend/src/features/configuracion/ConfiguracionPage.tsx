@@ -5,10 +5,13 @@ import { z } from 'zod';
 import { Campo } from '@/shared/ui/Campo';
 import { Widget } from '@/shared/ui/Widget';
 import { notificar } from '@/shared/lib/notificar';
-import { aplicarErroresDelServidor, mensajeDeError } from '@/shared/lib/errores';
+import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useConfiguracion, useGuardarConfiguracion } from './hooks';
 import type { Configuracion } from './api';
 import { RespaldosWidget } from './RespaldosWidget';
+import { SonidosWidget } from './sonidos/SonidosWidget';
+import { AlertaError } from '@/shared/ui/AlertaError';
+import { LogoEmpresa } from './LogoEmpresa';
 
 const schema = z.object({
   nombre: z.string().trim().min(1, 'Ingresa el nombre de la farmacia').max(100, 'Máximo 100 caracteres'),
@@ -20,11 +23,14 @@ const schema = z.object({
     .trim()
     .regex(/^\d+$/, 'Ingresa un número de días')
     .refine((v) => Number(v) >= 1 && Number(v) <= 365, 'Entre 1 y 365 días'),
+  pieTicket: z.string().trim().max(200, 'Máximo 200 caracteres').refine((v) => v.split('\n').length <= 3, 'Máximo 3 líneas'),
 });
 type Formulario = z.infer<typeof schema>;
-const CAMPOS = ['nombre', 'telefono', 'email', 'direccion', 'diasPorVencer'] as const;
+const CAMPOS = ['nombre', 'telefono', 'email', 'direccion', 'diasPorVencer', 'pieTicket'] as const;
 
-const aFormulario = (c: Configuracion): Formulario => ({ ...c, diasPorVencer: String(c.diasPorVencer) });
+const aFormulario = ({ nombre, telefono, email, direccion, diasPorVencer, pieTicket }: Configuracion): Formulario => ({
+  nombre, telefono, email, direccion, pieTicket, diasPorVencer: String(diasPorVencer),
+});
 
 // Datos de la farmacia: se muestran en la barra superior y en el encabezado del ticket.
 export function ConfiguracionPage() {
@@ -37,7 +43,7 @@ export function ConfiguracionPage() {
     setError,
     control,
     formState: { errors, isDirty },
-  } = useForm<Formulario>({ resolver: zodResolver(schema), defaultValues: { nombre: '', telefono: '', email: '', direccion: '', diasPorVencer: '60' } });
+  } = useForm<Formulario>({ resolver: zodResolver(schema), defaultValues: { nombre: '', telefono: '', email: '', direccion: '', diasPorVencer: '60', pieTicket: '' } });
   const vista = useWatch({ control });
 
   useEffect(() => {
@@ -49,13 +55,14 @@ export function ConfiguracionPage() {
       reset(aFormulario(await guardar.mutateAsync({ ...datos, diasPorVencer: Number(datos.diasPorVencer) })));
       notificar.exito('Datos de la farmacia guardados');
     } catch (error) {
-      notificar.error(aplicarErroresDelServidor(error, setError, CAMPOS));
+      notificar.error(marcarErroresDeCampos(error, setError, CAMPOS) ? 'Revisa los campos marcados' : error);
     }
   });
 
-  if (consulta.isError) return <div className="alert alert-danger">{mensajeDeError(consulta.error)}</div>;
+  if (consulta.isError) return <AlertaError error={consulta.error} />;
 
   return (
+    <>
     <div className="row">
       <div className="col-md-7">
         <Widget titulo="Datos de la farmacia" icono="building-o">
@@ -78,6 +85,17 @@ export function ConfiguracionPage() {
                 </Campo>
               </div>
             </div>
+            <h4 className="header smaller lighter blue">
+              <i className="ace-icon fa fa-picture-o" aria-hidden="true" /> Logo de la empresa
+            </h4>
+            <LogoEmpresa logo={consulta.data?.logo ?? null} />
+            <h4 className="header smaller lighter blue">
+              <i className="ace-icon fa fa-file-text-o" aria-hidden="true" /> Ticket
+            </h4>
+            <Campo id="cfg-pie" etiqueta="Pie del ticket (mensaje al final)" error={errors.pieTicket?.message}>
+              <textarea id="cfg-pie" className="form-control" rows={3} maxLength={200} placeholder="Ej: Gracias por su preferencia" disabled={consulta.isLoading} {...register('pieTicket')} />
+            </Campo>
+            <p className="nota-stock">Hasta 3 líneas. Déjalo vacío si no quieres mensaje al final del ticket.</p>
             <h4 className="header smaller lighter blue">
               <i className="ace-icon fa fa-clock-o" aria-hidden="true" /> Alertas de inventario
             </h4>
@@ -109,17 +127,30 @@ export function ConfiguracionPage() {
       </div>
       <div className="col-md-5">
         <Widget titulo="Así se verá en el ticket" icono="file-text-o">
-          <div className="vista-ticket" aria-label="Vista previa del encabezado del ticket">
+          <div className="vista-ticket" aria-label="Vista previa del ticket">
+            {consulta.data?.logo && <img className="vista-ticket-logo" src={consulta.data.logo} alt="" />}
             <strong className="vista-ticket-nombre">{vista.nombre || 'Nombre de la farmacia'}</strong>
             {vista.direccion && <span>{vista.direccion}</span>}
             {vista.telefono && <span>Tel.: {vista.telefono}</span>}
             <hr />
             <strong>TICKET N° 000123</strong>
             <small className="text-muted">Fecha, cliente, productos y total…</small>
+            {vista.pieTicket?.trim() && (
+              <>
+                <hr />
+                <span className="vista-ticket-pie">{vista.pieTicket.trim()}</span>
+              </>
+            )}
           </div>
         </Widget>
         <RespaldosWidget />
       </div>
     </div>
+    <div className="row">
+      <div className="col-xs-12">
+        <SonidosWidget />
+      </div>
+    </div>
+    </>
   );
 }
