@@ -7,6 +7,7 @@
 //  - error con un objeto de error: ventana con título, mensaje y "Ver detalle" plegado.
 import Swal from 'sweetalert2';
 import { describirError, textoDelDetalle, type InfoError } from './errores';
+import { mostrarGritter, type TonoGritter } from './gritter';
 import { reproducirSonido } from './sonidos';
 
 const toast = Swal.mixin({
@@ -18,6 +19,14 @@ const toast = Swal.mixin({
   customClass: { popup: 'pharmacy-notification' },
 });
 
+export interface OpcionesNotificacion {
+  /** Texto secundario bajo el título. */
+  texto?: string;
+  tono?: TonoGritter;
+  /** Ícono Font Awesome (sin fa-). */
+  icono?: string;
+}
+
 export const notificar = {
   exito(mensaje: string) {
     reproducirSonido('exito');
@@ -27,10 +36,19 @@ export const notificar = {
   info(mensaje: string) {
     void toast.fire({ icon: 'info', title: mensaje, timer: 4000 });
   },
-  /** Notificación del sistema (campana, recordatorio, venta de otra caja): único lugar con el sonido de notificación. */
-  notificacion(mensaje: string) {
+  /**
+   * Notificación del sistema (campana, recordatorio, venta de otra caja).
+   * Gritter estilo Ace + sonido de notificación.
+   */
+  notificacion(mensaje: string, opciones?: OpcionesNotificacion) {
     reproducirSonido('notificacion');
-    void toast.fire({ icon: 'info', title: mensaje, timer: 5000 });
+    mostrarGritter({
+      titulo: mensaje,
+      texto: opciones?.texto,
+      tono: opciones?.tono ?? 'info',
+      icono: opciones?.icono ?? 'bell',
+      tiempo: 6000,
+    });
   },
   aviso(mensaje: string) {
     reproducirSonido('advertencia');

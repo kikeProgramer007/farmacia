@@ -43,6 +43,7 @@ export function ControlCantidad({ id, valor, onCambiar, min = 1, max = 1_000_000
         onChange={(e) => onCambiar(e.target.value === '' ? '' : ajustar(Number(e.target.value)))}
         onBlur={() => valor === '' || onCambiar(ajustar(valor))}
         onFocus={(e) => e.target.select()}
+        onMouseUp={(e) => e.preventDefault()}
       />
       <span className="input-group-btn">
         <button type="button" className="btn btn-default" aria-label="Sumar uno" disabled={disabled || actual >= max}

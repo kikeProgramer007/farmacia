@@ -14,6 +14,7 @@ import { BotonesFila } from '@/shared/ui/BotonesFila';
 import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import type { ApiCatalogo } from './api';
 import { useCrudCatalogo } from './hooks';
@@ -108,9 +109,11 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
         icono={config.icono}
         acciones={
           editable && (
-            <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setEnModal(null)}>
-              <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo {config.singular}
-            </button>
+            <Tooltip texto={`Agregar un ${config.singular} nuevo`}>
+              <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setEnModal(null)}>
+                <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo {config.singular}
+              </button>
+            </Tooltip>
           )
         }
       >

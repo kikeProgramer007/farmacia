@@ -9,6 +9,8 @@ import { TicketVisor } from '@/features/ventas/TicketVisor';
 import { VisorPdf } from '@/shared/ui/VisorPdf';
 import { turnosApi, useAbrirCaja, useCerrarCaja, type TurnoCaja } from './turnos';
 import { AlertaError } from '@/shared/ui/AlertaError';
+import { Tooltip } from '@/shared/ui/Tooltip';
+import { InputMonto } from '@/shared/ui/InputMonto';
 
 const montoValido = (t: string) => aCentavos(t) !== null;
 
@@ -45,7 +47,7 @@ export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
           <label htmlFor="fondoCaja">Fondo inicial (efectivo en el cajón)</label>
           <div className="input-group">
             <span className="input-group-addon">Bs</span>
-            <input id="fondoCaja" className="form-control text-right" inputMode="decimal" placeholder="0.00" autoFocus value={monto} onChange={(e) => setMonto(e.target.value)} />
+            <InputMonto id="fondoCaja" className="form-control text-right" placeholder="0.00" autoFocus value={monto} onChange={(e) => setMonto(e.target.value)} />
           </div>
           {!valido && <small className="help-block">Monto no válido</small>}
         </div>
@@ -67,15 +69,21 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
       <span>Ventas <strong>{turno.ventas}</strong></span>
       <span className="hidden-xs">Efectivo en caja <strong>Bs {turno.esperado}</strong></span>
       <span className="barra-turno-acciones">
-        <button type="button" className="btn btn-minier btn-white btn-info" onClick={() => setVerMias(true)}>
-          <i className="ace-icon fa fa-list" aria-hidden="true" /> Mis ventas
-        </button>
-        <button type="button" className="btn btn-minier btn-white btn-success" onClick={() => setVerTicket(true)} title="Ver e imprimir el ticket con los datos actuales de la caja, sin cerrarla">
-          <i className="ace-icon fa fa-print" aria-hidden="true" /> Ticket de caja
-        </button>
-        <button type="button" className="btn btn-minier btn-white btn-danger" onClick={() => setCerrando(true)}>
-          <i className="ace-icon fa fa-lock" aria-hidden="true" /> Cerrar caja
-        </button>
+        <Tooltip texto="Ver ventas del turno">
+          <button type="button" className="btn btn-minier btn-white btn-info" onClick={() => setVerMias(true)}>
+            <i className="ace-icon fa fa-list" aria-hidden="true" /> Mis ventas
+          </button>
+        </Tooltip>
+        <Tooltip texto="Imprimir ticket (sin cerrar)">
+          <button type="button" className="btn btn-minier btn-white btn-success" onClick={() => setVerTicket(true)}>
+            <i className="ace-icon fa fa-print" aria-hidden="true" /> Ticket de caja
+          </button>
+        </Tooltip>
+        <Tooltip texto="Cerrar la caja">
+          <button type="button" className="btn btn-minier btn-white btn-danger" onClick={() => setCerrando(true)}>
+            <i className="ace-icon fa fa-lock" aria-hidden="true" /> Cerrar caja
+          </button>
+        </Tooltip>
       </span>
       {verMias && <MisVentasModal onCerrar={() => setVerMias(false)} />}
       {verTicket && <TicketCajaModal turno={turno} onCerrar={() => setVerTicket(false)} />}
@@ -132,7 +140,7 @@ export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCa
           <label htmlFor="contadoCaja">Efectivo contado</label>
           <div className="input-group">
             <span className="input-group-addon">Bs</span>
-            <input id="contadoCaja" className="form-control text-right" inputMode="decimal" placeholder="0.00" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
+            <InputMonto id="contadoCaja" className="form-control text-right" placeholder="0.00" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
           </div>
         </div>
         {diferencia !== null && (
@@ -199,9 +207,11 @@ function MisVentasModal({ onCerrar }: { onCerrar: () => void }) {
                   <td>{v.anulada ? <span className="label label-danger">Anulada</span> : v.metodoPago === 'efectivo' ? 'Efectivo' : v.metodoPago === 'qr' ? 'QR' : 'Mixto'}</td>
                   <td className="text-right">{v.total}</td>
                   <td className="text-center">
-                    <button type="button" className="btn-icono blue" title="Ver / reimprimir ticket" aria-label={`Ticket de la venta ${v.id}`} onClick={() => setTicket(v.id)}>
-                      <i className="ace-icon fa fa-print bigger-120" aria-hidden="true" />
-                    </button>
+                    <Tooltip texto="Ver ticket">
+                      <button type="button" className="btn-icono blue" aria-label={`Ticket de la venta ${v.id}`} onClick={() => setTicket(v.id)}>
+                        <i className="ace-icon fa fa-print bigger-120" aria-hidden="true" />
+                      </button>
+                    </Tooltip>
                   </td>
                 </tr>
               ))}

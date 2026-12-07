@@ -3,11 +3,23 @@ import { montoSchema } from '../common/dinero.js';
 import { listadoSchema } from '../common/paginacion.js';
 import { formatoSchema } from '../exportacion/exportacion.types.js';
 import { listaIdsSchema } from '../common/listas.js';
-import { nuevoLoteSchema } from '../productos/productos.schemas.js';
+const fechaOpcional = (msg: string) =>
+  z
+    .union([z.iso.date(msg), z.literal(''), z.null()])
+    .optional()
+    .default(null)
+    .transform((v) => (v === '' || v === undefined ? null : v));
 
-const itemSchema = nuevoLoteSchema.extend({
+const itemSchema = z.object({
   productoId: z.coerce.number({ error: 'Producto no válido' }).int().min(1, 'Producto no válido'),
-  // Opcional: actualizar el precio de venta del producto con esta compra
+  cantidad: z.coerce.number({ error: 'Ingresa la cantidad' }).int('La cantidad debe ser un número entero').min(1, 'La cantidad mínima es 1').max(1_000_000),
+  // Costo por UNIDAD
+  costo: montoSchema('Ingresa un costo válido').optional().default(0),
+  // Cada línea de ingreso es un lote: otra fecha de vencimiento = otro lote del mismo producto.
+  vencimiento: fechaOpcional('Fecha de vencimiento no válida'),
+  fabricado: fechaOpcional('Fecha de fabricación no válida'),
+  comprado: fechaOpcional('Fecha de compra no válida'),
+  numero: z.string().trim().max(50, 'Máximo 50 caracteres').optional().default(''),
   precioVenta: montoSchema('Precio de venta no válido')
     .refine((c) => c > 0, 'El precio de venta debe ser mayor a 0')
     .nullable()
@@ -19,6 +31,8 @@ export const crearCompraSchema = z.object({
   proveedorId: z.coerce.number({ error: 'Proveedor no válido' }).int().min(1, 'Proveedor no válido').nullable().optional().default(null),
   documento: z.string().trim().max(50, 'Máximo 50 caracteres').optional().default(''),
   observacion: z.string().trim().max(300, 'Máximo 300 caracteres').optional().default(''),
+  // Fecha de la compra (aaaa-mm-dd). Se aplica a la cabecera y, si el ítem no trae comprado, a cada lote.
+  fecha: z.iso.date('Fecha de compra no válida').optional(),
   items: z.array(itemSchema, { error: 'Agrega productos a la compra' }).min(1, 'Agrega al menos un producto').max(300),
 });
 export type CrearCompraDto = z.infer<typeof crearCompraSchema>;
@@ -58,3 +72,9 @@ export type AnularCompraDto = z.infer<typeof anularCompraSchema>;
 
 export const buscarSchema = z.object({ q: z.string().trim().max(100).optional().default('') });
 export type BuscarQuery = z.infer<typeof buscarSchema>;
+
+// Con proveedor: lo que ya se le compró va primero (y sin texto, se sugiere eso).
+export const buscarProductosCompraSchema = buscarSchema.extend({
+  proveedorId: z.coerce.number().int().min(1).optional(),
+});
+export type BuscarProductosCompraQuery = z.infer<typeof buscarProductosCompraSchema>;

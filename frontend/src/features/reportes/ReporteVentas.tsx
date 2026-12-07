@@ -56,11 +56,11 @@ export function ReporteVentas() {
       {filtros}
 
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={r && `Bs ${r.total}`} titulo="Total vendido" />
-        <Infobox color="blue" icono="shopping-cart" valor={r?.ventas} titulo="Ventas" />
-        <Infobox color="blue" icono="ticket" valor={r && `Bs ${r.ticketPromedio}`} titulo="Ticket promedio" />
-        <Infobox color="brown" icono="cubes" valor={r?.unidades} titulo="Unidades vendidas" />
-        <Infobox color="orange" icono="tag" valor={r && `Bs ${r.descuentos}`} titulo="Descuentos" />
+        <Infobox color="green" icono="money" valor={r && `Bs ${r.total}`} titulo="Total vendido" ayuda="Total cobrado en el período." />
+        <Infobox color="blue" icono="shopping-cart" valor={r?.ventas} titulo="Ventas" ayuda="Cantidad de ventas del período." />
+        <Infobox color="blue" icono="ticket" valor={r && `Bs ${r.ticketPromedio}`} titulo="Ticket promedio" ayuda="Promedio por venta." />
+        <Infobox color="brown" icono="cubes" valor={r?.unidades} titulo="Unidades vendidas" ayuda="Unidades de producto vendidas." />
+        <Infobox color="orange" icono="tag" valor={r && `Bs ${r.descuentos}`} titulo="Descuentos" ayuda="Descuentos dados en el período." />
       </div>
 
       <Widget

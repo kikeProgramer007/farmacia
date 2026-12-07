@@ -6,7 +6,7 @@ export const comprasKeys = {
   todas: ['compras'] as const,
   listado: (p: ParametrosCompras) => ['compras', 'listado', p] as const,
   detalle: (id: number) => ['compras', 'detalle', id] as const,
-  productos: (q: string) => ['compras', 'productos', q] as const,
+  productos: (q: string, proveedorId: number | null) => ['compras', 'productos', q, proveedorId] as const,
 };
 
 export function useCompras(params: ParametrosCompras) {
@@ -17,11 +17,11 @@ export function useCompra(id: number) {
   return useQuery({ queryKey: comprasKeys.detalle(id), queryFn: () => comprasApi.obtener(id) });
 }
 
-export function useBuscarProductosCompra(q: string) {
+export function useBuscarProductosCompra(q: string, proveedorId: number | null) {
   return useQuery({
-    queryKey: comprasKeys.productos(q),
-    queryFn: ({ signal }) => comprasApi.buscarProductos(q, signal),
-    enabled: q.length > 0,
+    queryKey: comprasKeys.productos(q, proveedorId),
+    queryFn: ({ signal }) => comprasApi.buscarProductos(q, proveedorId, signal),
+    enabled: q.length > 0 || proveedorId !== null,
     placeholderData: keepPreviousData,
   });
 }

@@ -86,7 +86,7 @@ export function HistorialVentasPage() {
     {
       titulo: 'Ver',
       className: 'col-acciones',
-      celda: (v) => <BotonIcono icono="eye" titulo={`Ver venta ${v.id}`} onClick={() => setDetalle(v.id)} />,
+      celda: (v) => <BotonIcono icono="eye" titulo="Ver venta" etiqueta={`Ver venta ${v.id}`} onClick={() => setDetalle(v.id)} />,
     },
   ];
 
@@ -95,8 +95,8 @@ export function HistorialVentasPage() {
   return (
     <>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={consulta.data ? `Bs ${consulta.data.totalVendido}` : undefined} titulo={`Vendido (${periodo})`} />
-        <Infobox color="blue" icono="shopping-cart" valor={consulta.data?.ventasValidas} titulo={`Ventas (${periodo})`} />
+        <Infobox color="green" icono="money" valor={consulta.data ? `Bs ${consulta.data.totalVendido}` : undefined} titulo={`Vendido (${periodo})`} ayuda="Total vendido en el período." />
+        <Infobox color="blue" icono="shopping-cart" valor={consulta.data?.ventasValidas} titulo={`Ventas (${periodo})`} ayuda="Cantidad de ventas del período." />
       </div>
 
       <Widget titulo="Historial de ventas" icono="history">

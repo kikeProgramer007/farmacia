@@ -44,6 +44,73 @@
 /* Indicadores (infobox) que también funcionan como filtros */
 .infobox-boton:focus-visible { outline: 3px solid #71bce4; outline-offset: 2px; }
 
+/* Tooltip Ace / Bootstrap 3 (se dibuja en <body>, sin jQuery) */
+.tooltip-ancla { display: inline-flex; vertical-align: middle; }
+.tooltip-ancla-bloque { display: block; width: 100%; }
+.tooltip-ancla-bloque > .infobox,
+.tooltip-ancla-bloque > .infobox-boton { width: 100%; }
+.tooltip.tooltip-ace {
+  position: fixed; z-index: 1070; display: block; opacity: .9;
+  font-family: inherit; font-size: 12px; line-height: 1.4;
+  pointer-events: none;
+}
+.tooltip.tooltip-ace.top,
+.tooltip.tooltip-ace.bottom { padding: 5px 0; }
+.tooltip.tooltip-ace.left,
+.tooltip.tooltip-ace.right { padding: 0 5px; }
+.tooltip.tooltip-ace .tooltip-inner {
+  max-width: 220px; padding: 3px 8px; color: #fff; text-align: center;
+  background-color: #333; border-radius: 0;
+}
+.tooltip.tooltip-ace .tooltip-arrow {
+  position: absolute; width: 0; height: 0;
+  border-color: transparent; border-style: solid;
+}
+/* Flecha pegada al globo (como Bootstrap 3 / Ace): vive en el padding, no fuera */
+.tooltip.tooltip-ace.top .tooltip-arrow {
+  bottom: 0; left: 50%; margin-left: -5px;
+  border-width: 5px 5px 0; border-top-color: #333;
+}
+.tooltip.tooltip-ace.bottom .tooltip-arrow {
+  top: 0; left: 50%; margin-left: -5px;
+  border-width: 0 5px 5px; border-bottom-color: #333;
+}
+.tooltip.tooltip-ace.left .tooltip-arrow {
+  right: 0; top: 50%; margin-top: -5px;
+  border-width: 5px 0 5px 5px; border-left-color: #333;
+}
+.tooltip.tooltip-ace.right .tooltip-arrow {
+  left: 0; top: 50%; margin-top: -5px;
+  border-width: 5px 5px 5px 0; border-right-color: #333;
+}
+/* Tonos Ace (error / warning / success / info) */
+.tooltip.tooltip-ace.tooltip-error .tooltip-inner { background-color: #c94d32; text-shadow: 1px 1px 0 rgba(100, 60, 20, .3); }
+.tooltip.tooltip-ace.tooltip-error.top .tooltip-arrow { border-top-color: #c94d32; }
+.tooltip.tooltip-ace.tooltip-error.bottom .tooltip-arrow { border-bottom-color: #c94d32; }
+.tooltip.tooltip-ace.tooltip-error.left .tooltip-arrow { border-left-color: #c94d32; }
+.tooltip.tooltip-ace.tooltip-error.right .tooltip-arrow { border-right-color: #c94d32; }
+.tooltip.tooltip-ace.tooltip-warning .tooltip-inner { background-color: #ed9421; text-shadow: 1px 1px 0 rgba(100, 90, 10, .3); }
+.tooltip.tooltip-ace.tooltip-warning.top .tooltip-arrow { border-top-color: #ed9421; }
+.tooltip.tooltip-ace.tooltip-warning.bottom .tooltip-arrow { border-bottom-color: #ed9421; }
+.tooltip.tooltip-ace.tooltip-warning.left .tooltip-arrow { border-left-color: #ed9421; }
+.tooltip.tooltip-ace.tooltip-warning.right .tooltip-arrow { border-right-color: #ed9421; }
+.tooltip.tooltip-ace.tooltip-success .tooltip-inner { background-color: #629b58; text-shadow: 1px 1px 0 rgba(60, 100, 20, .3); }
+.tooltip.tooltip-ace.tooltip-success.top .tooltip-arrow { border-top-color: #629b58; }
+.tooltip.tooltip-ace.tooltip-success.bottom .tooltip-arrow { border-bottom-color: #629b58; }
+.tooltip.tooltip-ace.tooltip-success.left .tooltip-arrow { border-left-color: #629b58; }
+.tooltip.tooltip-ace.tooltip-success.right .tooltip-arrow { border-right-color: #629b58; }
+.tooltip.tooltip-ace.tooltip-info .tooltip-inner { background-color: #4b89aa; text-shadow: 1px 1px 0 rgba(40, 50, 100, .3); }
+.tooltip.tooltip-ace.tooltip-info.top .tooltip-arrow { border-top-color: #4b89aa; }
+.tooltip.tooltip-ace.tooltip-info.bottom .tooltip-arrow { border-bottom-color: #4b89aa; }
+.tooltip.tooltip-ace.tooltip-info.left .tooltip-arrow { border-left-color: #4b89aa; }
+.tooltip.tooltip-ace.tooltip-info.right .tooltip-arrow { border-right-color: #4b89aa; }
+
+html.modo-oscuro .tooltip.tooltip-ace:not([class*='tooltip-error']):not([class*='tooltip-warning']):not([class*='tooltip-success']):not([class*='tooltip-info']) .tooltip-inner { background-color: #1a1f26; color: #e8eef4; }
+html.modo-oscuro .tooltip.tooltip-ace:not([class*='tooltip-error']):not([class*='tooltip-warning']):not([class*='tooltip-success']):not([class*='tooltip-info']).top .tooltip-arrow { border-top-color: #1a1f26; }
+html.modo-oscuro .tooltip.tooltip-ace:not([class*='tooltip-error']):not([class*='tooltip-warning']):not([class*='tooltip-success']):not([class*='tooltip-info']).bottom .tooltip-arrow { border-bottom-color: #1a1f26; }
+html.modo-oscuro .tooltip.tooltip-ace:not([class*='tooltip-error']):not([class*='tooltip-warning']):not([class*='tooltip-success']):not([class*='tooltip-info']).left .tooltip-arrow { border-left-color: #1a1f26; }
+html.modo-oscuro .tooltip.tooltip-ace:not([class*='tooltip-error']):not([class*='tooltip-warning']):not([class*='tooltip-success']):not([class*='tooltip-info']).right .tooltip-arrow { border-right-color: #1a1f26; }
+
 /* Botones de acción por fila */
 .action-buttons { display: inline-flex; gap: 10px; }
 .btn-icono { background: none; border: 0; padding: 0 2px; line-height: 1; }
@@ -238,9 +305,11 @@ html.modo-oscuro .popup-fecha .selector-hora { border-top-color: var(--o-borde);
 .miniatura-producto { flex: none; width: 34px; height: 34px; object-fit: cover; border-radius: 4px; border: 1px solid #e3e8ec; background: #fff; }
 .miniatura-venta { width: 44px; height: 44px; }
 .miniatura-boton { flex: none; padding: 0; border: 0; background: none; cursor: zoom-in; }
-.resultado-fila > .resultado-info { flex: 1; min-width: 0; }
+.resultado-fila > .resultado-info { min-width: 0; }
 .resultado-foto { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; overflow: hidden; border-radius: 4px; border: 1px solid #e3e8ec; background: #f7f9fa; color: #b5c2cc; font-size: 16px; }
 .resultado-foto img { width: 100%; height: 100%; object-fit: cover; }
+.resultado-foto.foto-chica { width: 32px; height: 32px; font-size: 13px; }
+.celda-producto { display: flex; align-items: center; gap: 8px; }
 .visor-imagen { text-align: center; }
 .visor-imagen img { max-width: 100%; max-height: 70vh; border-radius: 6px; }
 @media (max-width: 767px) { .col-foto-producto { display: flex; justify-content: center; } }
@@ -544,3 +613,42 @@ html.modo-oscuro .importar-tabla thead th { background: var(--o-superficie-2); }
 .aviso-caja-dia > div { flex: 1; min-width: 0; }
 .aviso-caja-dia .btn { flex: none; }
 @media (max-width: 575px) { .aviso-caja-dia { flex-wrap: wrap; } }
+
+/* Gritter Ace (toasts de notificaciones en vivo; ace.min.css aporta colores) */
+#gritter-notice-wrapper {
+  position: fixed; top: 52px; right: 16px; width: 320px; z-index: 9999;
+  pointer-events: none;
+}
+#gritter-notice-wrapper .gritter-item-wrapper { pointer-events: auto; }
+.gritter-item-wrapper {
+  position: relative; margin: 0 0 10px; border-radius: 3px; overflow: hidden;
+  opacity: 0; transform: translateX(24px); transition: opacity .25s ease, transform .25s ease;
+}
+.gritter-item-wrapper.gritter-visible { opacity: 1; transform: translateX(0); }
+.gritter-item-wrapper.gritter-saliendo { opacity: 0; transform: translateX(24px); }
+.gritter-top, .gritter-bottom { height: 0; }
+.gritter-item {
+  display: block; color: #eee; padding: 12px 28px 12px 12px; font-size: 12px; line-height: 1.45;
+}
+.gritter-title {
+  font-size: 14px; font-weight: 700; padding: 0 0 4px; display: block; color: #fff;
+}
+.gritter-item p { padding: 0; margin: 0; word-wrap: break-word; opacity: .92; }
+.gritter-close {
+  display: block; position: absolute; top: 6px; right: 6px; left: auto;
+  width: 18px; height: 18px; line-height: 17px; text-align: center;
+  border: 2px solid transparent; border-radius: 16px; cursor: pointer;
+  color: #ffea07; font-size: 0; text-indent: 0; background: none;
+}
+.gritter-close:before { font-family: FontAwesome; font-size: 14px; content: "\f00d"; }
+.gritter-close:hover { color: #fff !important; }
+.gritter-image.gritter-icono {
+  width: 42px; height: 42px; float: left; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, .15); color: #fff; font-size: 18px;
+}
+.gritter-with-image { width: calc(100% - 54px); float: right; padding-left: 4px; }
+.gritter-clear { clear: both; }
+@media (max-width: 480px) {
+  #gritter-notice-wrapper { left: 10px; right: 10px; width: auto; top: 48px; }
+}

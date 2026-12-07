@@ -70,7 +70,7 @@ export function AdminLayout() {
                   </div>
                   <ol className="breadcrumb page-bar-migas" aria-label="Ruta de navegación">
                     <li>
-                      <Link to="/">
+                      <Link to="/" replace>
                         <i className="ace-icon fa fa-home" aria-hidden="true" /> Inicio
                       </Link>
                     </li>

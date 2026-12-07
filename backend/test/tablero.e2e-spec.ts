@@ -14,8 +14,8 @@ describe('Tablero del inicio: flujo de la caja actual y otros períodos', () => 
     cajero = (await t.crearUsuario('cajero-tab', ['nueva_venta'])).token; // abre su caja
     const p = await t.crearProducto({ existencia: 20, precio: 1000 });
     const vender = (body: object) => t.http().post('/api/ventas').set('Authorization', `Bearer ${cajero}`).send(body).expect(201);
-    await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1 }] });
-    await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 2 }], pago: { metodo: 'qr' } });
+    await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1 }] });
+    await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 2 }], pago: { metodo: 'qr' } });
   });
   afterAll(() => t.cerrar());
 

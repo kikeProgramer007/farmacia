@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { useListado } from '@/shared/hooks/useListado';
 import { useFiltros } from '@/shared/hooks/useFiltros';
@@ -11,10 +11,13 @@ import { PERIODOS, textoPeriodo, type Periodo } from '@/shared/lib/periodos';
 import { Infobox } from '@/shared/ui/Infobox';
 import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { useProveedores } from '@/features/proveedores/api';
 import { DetalleCompraModal } from './DetalleCompraModal';
+import { IngresoStockModal } from './IngresoStock';
+import { NuevaCompraModal } from './NuevaCompra';
 import { useCompras } from './hooks';
 import { comprasApi } from './api';
 import type { CompraResumen } from './types';
@@ -31,6 +34,14 @@ export function ComprasPage() {
   const listado = useListado(10);
   const filtros = useFiltros<Filtros>({ estado: 'todas', proveedorIds: [], usuarioIds: [], periodo: PERIODOS.mes() }, listado.reiniciarPagina);
   const [detalle, setDetalle] = useState<number | null>(null);
+  const [nuevaCompra, setNuevaCompra] = useState(false);
+  const [ingresoStock, setIngresoStock] = useState(false);
+  // Al volver a tocar "Compras" en el menú se cierra el modal abierto.
+  const { key } = useLocation();
+  useEffect(() => {
+    setNuevaCompra(false);
+    setIngresoStock(false);
+  }, [key]);
   const proveedores = useProveedores();
   const usuarios = useQuery({ queryKey: ['compras', 'usuarios'], queryFn: comprasApi.usuarios, staleTime: 5 * 60_000 });
 
@@ -56,6 +67,16 @@ export function ComprasPage() {
         </>
       ),
     },
+    {
+      titulo: 'Tipo',
+      ocultarEnMovil: true,
+      celda: (c) =>
+        c.ingresoStock ? (
+          <span className="label label-info label-sm">Ingreso de stock</span>
+        ) : (
+          <span className="label label-success label-sm">Compra</span>
+        ),
+    },
     { titulo: 'Proveedor', celda: (c) => c.proveedor || <span className="text-muted">—</span> },
     { titulo: 'Factura', ocultarEnMovil: true, celda: (c) => c.documento || <span className="text-muted">—</span> },
     { titulo: 'Registró', ocultarEnMovil: true, celda: (c) => c.usuario },
@@ -70,7 +91,18 @@ export function ComprasPage() {
           <strong>{c.total}</strong>
         ),
     },
-    { titulo: 'Ver', className: 'col-acciones', celda: (c) => <BotonIcono icono="eye" titulo={`Ver compra ${c.id}`} onClick={() => setDetalle(c.id)} /> },
+    {
+      titulo: 'Ver',
+      className: 'col-acciones',
+      celda: (c) => (
+        <BotonIcono
+          icono="eye"
+          titulo={c.ingresoStock ? 'Ver ingreso' : 'Ver compra'}
+          etiqueta={`${c.ingresoStock ? 'Ver ingreso' : 'Ver compra'} ${c.id}`}
+          onClick={() => setDetalle(c.id)}
+        />
+      ),
+    },
   ];
 
   const periodo = textoPeriodo(f.periodo).toLowerCase();
@@ -78,16 +110,25 @@ export function ComprasPage() {
   return (
     <>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="blue" icono="truck" valor={consulta.data ? `Bs ${consulta.data.totalComprado}` : undefined} titulo={`Comprado (${periodo})`} />
-        <Infobox color="grey" icono="list" valor={consulta.data?.total} titulo={`Compras (${periodo})`} />
+        <Infobox color="blue" icono="truck" valor={consulta.data ? `Bs ${consulta.data.totalComprado}` : undefined} titulo={`Comprado (${periodo})`} ayuda="Total comprado en el período." />
+        <Infobox color="grey" icono="list" valor={consulta.data?.total} titulo={`Compras (${periodo})`} ayuda="Cantidad de compras del período." />
       </div>
       <Widget
         titulo="Compras"
         icono="truck"
         acciones={
-          <Link to="/compras/nueva" className="btn btn-sm btn-primary btn-accion">
-            <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nueva compra
-          </Link>
+          <>
+            <Tooltip texto="Mercadería que llegó: cantidad, costo y fechas (vence, fabricado, comprado)">
+              <button type="button" className="btn btn-sm btn-white btn-success btn-accion" onClick={() => setIngresoStock(true)}>
+                <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Ingreso de stock
+              </button>
+            </Tooltip>{' '}
+            <Tooltip texto="Compra con proveedor; también registra lotes con fechas">
+              <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevaCompra(true)}>
+                <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nueva compra
+              </button>
+            </Tooltip>
+          </>
         }
       >
         <BarraFiltros
@@ -143,6 +184,8 @@ export function ComprasPage() {
         />
       </Widget>
       {detalle !== null && <DetalleCompraModal compraId={detalle} onCerrar={() => setDetalle(null)} />}
+      {ingresoStock && <IngresoStockModal onCerrar={() => setIngresoStock(false)} />}
+      {nuevaCompra && <NuevaCompraModal onCerrar={() => setNuevaCompra(false)} />}
     </>
   );
 }

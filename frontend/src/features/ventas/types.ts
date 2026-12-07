@@ -1,15 +1,3 @@
-export type EstadoLote = 'vencido' | 'por_vencer' | 'ok';
-
-// Lote con stock de un producto (el buscador los manda del que vence primero al último).
-export interface LoteVenta {
-  id: number;
-  numero: string;
-  vencimiento: string | null;
-  existencia: number;
-  estado: EstadoLote;
-}
-
-// Producto tal como lo devuelve el buscador de la caja.
 export interface ProductoVenta {
   id: number;
   codigo: string;
@@ -18,16 +6,13 @@ export interface ProductoVenta {
   laboratorio: string;
   precio: string;
   precioCentavos: number;
-  /** Unidades que trae el envase (el stock de los lotes está en unidades) */
-  unidadesPorEnvase: number;
-  /** Precio por unidad suelta; null = no se vende suelto */
-  precioUnidad: string | null;
-  precioUnidadCentavos: number | null;
+  unidadesPorTira: number;
+  precioTira: string | null;
+  precioTiraCentavos: number | null;
+  empaque: string;
   existencia: number;
-  /** URL de la foto (null si no tiene). */
   imagen: string | null;
   coincidenciaExacta: boolean;
-  lotes: LoteVenta[];
 }
 
 export type MetodoPago = 'efectivo' | 'qr' | 'mixto';
@@ -39,7 +24,7 @@ export interface ClienteVenta {
 }
 
 export type ItemVentaPayload =
-  | { tipo: 'producto'; loteId: number; cantidad: number; fraccion: boolean; descuento: string; precioEsperado: string }
+  | { tipo: 'producto'; productoId: number; cantidad: number; porTira: boolean; descuento: string; precioEsperado: string }
   | { tipo: 'servicio'; servicioId: number; cantidad: number; precio: string; descuento: string };
 
 export interface VentaPayload {
@@ -65,7 +50,7 @@ export interface VentaRegistrada {
     tipo: 'producto' | 'servicio';
     descripcion: string;
     codigo: string;
-    lote: { id: number; numero: string; vencimiento: string | null } | null;
+    porTira: boolean;
     fraccion: boolean;
     cantidad: number;
     precio: string;

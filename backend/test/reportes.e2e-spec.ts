@@ -15,8 +15,8 @@ describe('Reportes', () => {
   afterAll(() => t.cerrar());
 
   const get = (ruta: string, token = admin) => t.http().get(ruta).set('Authorization', `Bearer ${token}`);
-  const vender = (loteId: number, cantidad: number) =>
-    t.http().post('/api/ventas').set('Authorization', `Bearer ${admin}`).send({ items: [{ tipo: 'producto', loteId, cantidad }] }).expect(201);
+  const vender = (productoId: number, cantidad: number) =>
+    t.http().post('/api/ventas').set('Authorization', `Bearer ${admin}`).send({ items: [{ tipo: 'producto', productoId, cantidad }] }).expect(201);
 
   it('hora pico: agrupa por hora y por día de la semana', async () => {
     const p = await t.crearProducto({ existencia: 100 });
@@ -60,9 +60,7 @@ describe('Reportes', () => {
     await get(`/api/reportes/mensual/pdf?anio=${anio}`).expect(200).expect('Content-Type', 'application/pdf');
   });
 
-  it('vencimientos en Excel: vencidos en rojo y por vencer en naranja', async () => {
-    await t.crearProducto({ existencia: 4, vencimiento: diasDesdeHoy(-2), codigo: 'XL-VENCIDO' });
-    await t.crearProducto({ existencia: 6, vencimiento: diasDesdeHoy(20), codigo: 'XL-PORVENCER' });
+  it('vencimientos en Excel ya no lista lotes', async () => {
     const res = await get('/api/reportes/vencimientos/excel')
       .buffer(true)
       .parse((r, cb) => {
@@ -74,13 +72,7 @@ describe('Reportes', () => {
     const libro = new ExcelJS.Workbook();
     const datos = res.body as Buffer;
     await libro.xlsx.load(datos.buffer.slice(datos.byteOffset, datos.byteOffset + datos.byteLength) as ArrayBuffer);
-    const hoja = libro.getWorksheet('Vencimientos')!;
-    const filas: Record<string, { estado: string; color?: string }> = {};
-    hoja.eachRow((fila, n) => {
-      if (n > 3) filas[String(fila.getCell(1).value)] = { estado: String(fila.getCell(8).value), color: (fila.getCell(1).fill as ExcelJS.FillPattern)?.fgColor?.argb };
-    });
-    expect(filas['XL-VENCIDO']).toEqual({ estado: 'VENCIDO', color: 'FFF8D7DA' });
-    expect(filas['XL-PORVENCER']).toEqual({ estado: 'Por vencer', color: 'FFFDEBD9' });
+    expect(libro.getWorksheet('Vencimientos')).toBeDefined();
     expect(libro.getWorksheet('Agotados y stock bajo')).toBeDefined();
   });
 });

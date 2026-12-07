@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { aMonto } from '../common/dinero.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
-import { estadoLote, loteConStock, ordenLotes, referenciaVencimiento } from '../inventario/inventario.js';
+import { estadoLote, fechaCorta, loteConStock, referenciaVencimiento } from '../inventario/inventario.js';
 import type { AnioQuery, PeriodoQuery, RotacionQuery } from './reportes.schemas.js';
 
 @Injectable()
@@ -106,32 +106,28 @@ export class ReportesService {
   /** Estado actual del inventario: valor (a precio de venta y a costo), alertas y desglose por tipo. */
   async inventario() {
     const dias = await this.configuracion.diasPorVencer();
-    const ref = referenciaVencimiento(dias);
     const productos = await this.prisma.producto.findMany({
       where: { activo: true },
       select: {
         existencia: true,
         stockMinimo: true,
         precioCentavos: true,
-        unidadesPorEnvase: true,
+        precioCompraCentavos: true,
         tipo: { select: { id: true, nombre: true } },
-        lotes: { where: loteConStock, select: { existencia: true, costoCentavos: true, vencimiento: true } },
       },
     });
 
     const porTipo = new Map<number, { tipo: string; productos: number; unidades: number; valor: number }>();
-    let valor = 0, costo = 0, unidades = 0, stockBajo = 0, sinStock = 0, porVencer = 0, vencidos = 0;
+    let valor = 0, costo = 0, unidades = 0, stockBajo = 0, sinStock = 0;
+    const porVencer = 0;
+    const vencidos = 0;
     for (const p of productos) {
-      // El precio es por envase y el stock está en unidades
-      const valorProducto = Math.round((p.existencia * p.precioCentavos) / p.unidadesPorEnvase);
+      const valorProducto = p.existencia * p.precioCentavos;
       valor += valorProducto;
-      costo += p.lotes.reduce((s, l) => s + l.existencia * l.costoCentavos, 0);
+      costo += p.existencia * p.precioCompraCentavos;
       unidades += p.existencia;
       if (p.existencia === 0) sinStock++;
       else if (p.existencia <= p.stockMinimo) stockBajo++;
-      const estados = p.lotes.map((l) => estadoLote(l.vencimiento, ref));
-      if (estados.includes('vencido')) vencidos++;
-      if (estados.includes('por_vencer')) porVencer++;
       const t = porTipo.get(p.tipo.id) ?? { tipo: p.tipo.nombre, productos: 0, unidades: 0, valor: 0 };
       t.productos++;
       t.unidades += p.existencia;
@@ -155,28 +151,38 @@ export class ReportesService {
     const dias = await this.configuracion.diasPorVencer();
     const ref = referenciaVencimiento(dias);
     const lotes = await this.prisma.lote.findMany({
-      where: { ...loteConStock, producto: { activo: true }, vencimiento: { lte: ref.limite } },
-      orderBy: ordenLotes,
+      where: { ...loteConStock, vencimiento: { not: null, lte: ref.limite } },
       include: {
         producto: {
-          select: { codigo: true, descripcion: true, presentacion: { select: { nombreCorto: true } }, laboratorio: { select: { nombre: true } } },
+          select: {
+            codigo: true,
+            descripcion: true,
+            laboratorio: { select: { nombre: true } },
+            presentacion: { select: { nombreCorto: true } },
+          },
         },
       },
+      orderBy: [{ vencimiento: 'asc' }, { id: 'asc' }],
       take: 2000,
     });
     return {
       diasPorVencer: dias,
-      lotes: lotes.map((l) => ({
-        loteId: l.id,
-        codigo: l.producto.codigo,
-        descripcion: `${l.producto.descripcion} ${l.producto.presentacion.nombreCorto}`.trim(),
-        laboratorio: l.producto.laboratorio.nombre,
-        numero: l.numero,
-        vencimiento: l.vencimiento!.toISOString().slice(0, 10),
-        diasRestantes: Math.round((l.vencimiento!.getTime() - ref.hoy.getTime()) / 86_400_000),
-        existencia: l.existencia,
-        estado: estadoLote(l.vencimiento, ref),
-      })),
+      lotes: lotes.map((l) => {
+        const estado = estadoLote(l.vencimiento, ref);
+        const vence = l.vencimiento!;
+        const diasRestantes = Math.ceil((vence.getTime() - ref.hoy.getTime()) / 86_400_000);
+        return {
+          loteId: l.id,
+          codigo: l.producto.codigo,
+          descripcion: `${l.producto.descripcion} ${l.producto.presentacion.nombreCorto}`.trim(),
+          laboratorio: l.producto.laboratorio.nombre,
+          numero: l.numero,
+          vencimiento: fechaCorta(l.vencimiento)!,
+          diasRestantes,
+          existencia: l.existencia,
+          estado: estado === 'ok' ? ('por_vencer' as const) : (estado as 'vencido' | 'por_vencer'),
+        };
+      }).filter((l) => l.estado === 'vencido' || l.estado === 'por_vencer'),
     };
   }
 

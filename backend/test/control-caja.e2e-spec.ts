@@ -17,7 +17,7 @@ describe('Caja olvidada abierta', () => {
   afterAll(() => t.cerrar());
 
   const auth = (token = admin) => ({ Authorization: `Bearer ${token}` });
-  const vender = () => t.http().post('/api/ventas').set(auth(cajero.token)).send({ items: [{ tipo: 'producto', loteId, cantidad: 1 }] });
+  const vender = () => t.http().post('/api/ventas').set(auth(cajero.token)).send({ items: [{ tipo: 'producto', productoId: loteId, cantidad: 1 }] });
   const configurar = async (cambios: object) => {
     const base = (await t.http().get('/api/configuracion').set(auth()).expect(200)).body;
     const { logo: _logo, ...datos } = base;

@@ -130,7 +130,7 @@ export function SonidosWidget() {
                       </td>
                       <td className="col-acciones">
                         <BotonesFila nombre={nombre}>
-                          <BotonIcono icono="play-circle" titulo={`Escuchar ${nombre}`} onClick={() => void escuchar(form.eventos[evento])} deshabilitado={!form.activos || !form.eventos[evento]} />
+                          <BotonIcono icono="play-circle" titulo="Escuchar" etiqueta={`Escuchar ${nombre}`} onClick={() => void escuchar(form.eventos[evento])} deshabilitado={!form.activos || !form.eventos[evento]} />
                         </BotonesFila>
                       </td>
                     </tr>
@@ -293,7 +293,7 @@ function BibliotecaSonidos({ sonidos, cargando, error, form, onEscuchar }: Props
                   </td>
                   <td className="col-acciones">
                     <BotonesFila nombre={s.nombre} onEliminar={() => void borrar(s)} deshabilitado={eliminar.isPending}>
-                      <BotonIcono icono="play-circle" titulo={`Escuchar ${s.nombre}`} onClick={() => onEscuchar(s.id)} />
+                      <BotonIcono icono="play-circle" titulo="Escuchar" etiqueta={`Escuchar ${s.nombre}`} onClick={() => onEscuchar(s.id)} />
                     </BotonesFila>
                   </td>
                 </tr>

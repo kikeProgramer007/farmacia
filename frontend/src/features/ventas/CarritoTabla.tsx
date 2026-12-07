@@ -1,7 +1,9 @@
 import { useState, type Dispatch } from 'react';
-import { formatearFecha } from '@/features/productos/fechas';
 import { ControlCantidad } from '@/shared/ui/ControlCantidad';
-import { calcularLinea, fraccionable, maximoLinea, precioLinea, type AccionCarrito, type LineaCarrito, type LineaProducto } from './carrito';
+import { InputMonto } from '@/shared/ui/InputMonto';
+import { nombreEmpaque } from '@/features/productos/empaques';
+import { Tooltip } from '@/shared/ui/Tooltip';
+import { calcularLinea, calcularTotales, maximoLinea, precioLinea, vendePorTira, type AccionCarrito, type LineaCarrito, type LineaProducto } from './carrito';
 import { aMonto } from './dinero';
 import { VisorImagen } from '@/shared/ui/VisorImagen';
 
@@ -21,6 +23,8 @@ export function CarritoTabla({ lineas, despachar }: Props) {
       </div>
     );
   }
+
+  const totales = calcularTotales(lineas);
 
   return (
     <div className="table-responsive">
@@ -44,7 +48,7 @@ export function CarritoTabla({ lineas, despachar }: Props) {
             const errorPrecio = calculo.error === 'Ingresa el precio' || calculo.error === 'Precio no válido' ? calculo.error : null;
             const errorDescuento = errorPrecio ? null : calculo.error;
             return (
-              <tr key={l.clave} className={l.tipo === 'producto' && l.lote.estado === 'por_vencer' ? 'linea-por-vencer' : undefined}>
+              <tr key={l.clave}>
                 <td>
                   {l.tipo === 'producto' ? (
                     <div className="producto-con-foto">
@@ -56,8 +60,7 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                       <div>
                         <strong className="producto-nombre">{l.producto.descripcion}</strong>
                         <small className="producto-sub">{l.producto.presentacion}</small>
-                        <SelectorFraccion linea={l} despachar={despachar} />
-                        <SelectorLote linea={l} despachar={despachar} />
+                        <SelectorTira linea={l} despachar={despachar} />
                       </div>
                     </div>
                   ) : (
@@ -71,9 +74,8 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                   {l.tipo === 'producto' ? (
                     aMonto(precioLinea(l))
                   ) : (
-                    <input
+                    <InputMonto
                       className="form-control input-sm text-right input-descuento"
-                      inputMode="decimal"
                       placeholder="0.00"
                       aria-label={`Precio de ${nombre}`}
                       value={l.precio}
@@ -90,15 +92,14 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                     etiqueta={`Cantidad de ${nombre}`}
                     onCambiar={(v) => v !== '' && despachar({ tipo: 'cantidad', clave: l.clave, cantidad: v })}
                   />
-                  {l.tipo === 'producto' && l.cantidad >= max && <small className="text-muted">Máx. de este lote</small>}
-                  {l.tipo === 'producto' && !l.fraccion && l.producto.unidadesPorEnvase > 1 && (
-                    <small className="text-muted equivalencia">= {l.cantidad * l.producto.unidadesPorEnvase} unid.</small>
+                  {l.tipo === 'producto' && l.cantidad >= max && <small className="text-muted">Máximo en stock</small>}
+                  {l.tipo === 'producto' && l.porTira && (
+                    <small className="text-muted equivalencia">= {l.cantidad * l.producto.unidadesPorTira} unid.</small>
                   )}
                 </td>
                 <td className={`text-right${errorDescuento ? ' has-error' : ''}`}>
-                  <input
+                  <InputMonto
                     className="form-control input-sm text-right input-descuento"
-                    inputMode="decimal"
                     placeholder="0.00"
                     aria-label={`Descuento de ${nombre}`}
                     value={l.descuento}
@@ -108,61 +109,46 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                 </td>
                 <td className="text-right importe-linea">{aMonto(calculo.total)}</td>
                 <td className="text-center">
-                  <button type="button" className="btn-icono red" title="Quitar" aria-label={`Quitar ${nombre}`}
-                    onClick={() => despachar({ tipo: 'quitar', clave: l.clave })}>
-                    <i className="ace-icon fa fa-times bigger-130" aria-hidden="true" />
-                  </button>
+                  <Tooltip texto={`Quitar ${nombre}`} posicion="left" tono="error">
+                    <button type="button" className="btn-icono red" aria-label={`Quitar ${nombre}`}
+                      onClick={() => despachar({ tipo: 'quitar', clave: l.clave })}>
+                      <i className="ace-icon fa fa-times bigger-130" aria-hidden="true" />
+                    </button>
+                  </Tooltip>
                 </td>
               </tr>
             );
           })}
         </tbody>
+        <tfoot>
+          <tr className="fila-total">
+            <td colSpan={3} className="text-right">Totales</td>
+            <td className="text-right">{totales.descuentos > 0 ? `− ${aMonto(totales.descuentos)}` : '—'}</td>
+            <td className="text-right">Bs {aMonto(totales.total)}</td>
+            <td />
+          </tr>
+        </tfoot>
       </table>
     </div>
   );
 }
 
-// Envase completo o unidad suelta (solo si el producto se vende suelto).
-function SelectorFraccion({ linea, despachar }: { linea: LineaProducto; despachar: Dispatch<AccionCarrito> }) {
-  if (!fraccionable(linea.producto)) return null;
-  const opcion = (fraccion: boolean, texto: string) => (
+function SelectorTira({ linea, despachar }: { linea: LineaProducto; despachar: Dispatch<AccionCarrito> }) {
+  if (!vendePorTira(linea.producto)) return null;
+  const opcion = (porTira: boolean, texto: string) => (
     <button
       type="button"
-      className={`btn btn-minier ${linea.fraccion === fraccion ? 'btn-primary' : 'btn-white'}`}
-      aria-pressed={linea.fraccion === fraccion}
-      onClick={() => despachar({ tipo: 'cambiarFraccion', clave: linea.clave, fraccion })}
+      className={`btn btn-minier ${linea.porTira === porTira ? 'btn-primary' : 'btn-white'}`}
+      aria-pressed={linea.porTira === porTira}
+      onClick={() => despachar({ tipo: 'cambiarTira', clave: linea.clave, porTira })}
     >
       {texto}
     </button>
   );
   return (
     <span className="btn-group selector-fraccion" role="group" aria-label={`Vender ${linea.producto.descripcion} por`}>
-      {opcion(false, `${linea.producto.presentacion} x${linea.producto.unidadesPorEnvase}`)}
-      {opcion(true, 'Unidad')}
+      {opcion(false, 'Unidad')}
+      {opcion(true, `${nombreEmpaque(linea.producto.empaque)} x${linea.producto.unidadesPorTira}`)}
     </span>
-  );
-}
-
-// Vencimiento del lote de la línea; si el producto tiene varios lotes, se puede cambiar.
-function SelectorLote({ linea, despachar }: { linea: Extract<LineaCarrito, { tipo: 'producto' }>; despachar: Dispatch<AccionCarrito> }) {
-  const vendibles = linea.producto.lotes.filter((l) => l.estado !== 'vencido');
-  const texto = (v: string | null) => (v ? `Vence ${formatearFecha(v)}` : 'No vence');
-  const clase = `lote-linea lote-${linea.lote.estado}`;
-  if (vendibles.length <= 1) {
-    return <span className={clase}>{texto(linea.lote.vencimiento)}{linea.lote.estado === 'por_vencer' && ' · por vencer'}</span>;
-  }
-  return (
-    <select
-      className={`${clase} form-control input-sm`}
-      aria-label={`Lote de ${linea.producto.descripcion}`}
-      value={linea.lote.id}
-      onChange={(e) => despachar({ tipo: 'cambiarLote', clave: linea.clave, loteId: Number(e.target.value) })}
-    >
-      {vendibles.map((l) => (
-        <option key={l.id} value={l.id}>
-          {texto(l.vencimiento)} · {l.existencia} unid.{l.estado === 'por_vencer' ? ' · por vencer' : ''}
-        </option>
-      ))}
-    </select>
   );
 }

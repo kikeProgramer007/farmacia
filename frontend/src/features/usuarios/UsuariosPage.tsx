@@ -9,6 +9,7 @@ import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { useDesactivarUsuario, usePermisos, useUsuarios } from './hooks';
 import { UsuarioModal } from './UsuarioModal';
@@ -86,7 +87,7 @@ export function UsuariosPage() {
           onEliminar={u.id === sesion?.id ? undefined : () => eliminar(u)}
           deshabilitado={desactivar.isPending}
         >
-          <BotonIcono icono="key" color="orange" titulo={`Restablecer contraseña de ${u.nombre}`} onClick={() => setDialogo({ tipo: 'clave', usuario: u })} />
+          <BotonIcono icono="key" color="orange" titulo="Restablecer clave" etiqueta={`Restablecer contraseña de ${u.nombre}`} onClick={() => setDialogo({ tipo: 'clave', usuario: u })} />
         </BotonesFila>
       ),
     },
@@ -98,9 +99,11 @@ export function UsuariosPage() {
         titulo="Usuarios del sistema"
         icono="user"
         acciones={
-          <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setDialogo({ tipo: 'editar', usuario: null })}>
-            <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo usuario
-          </button>
+          <Tooltip texto="Nuevo usuario">
+            <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setDialogo({ tipo: 'editar', usuario: null })}>
+              <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo usuario
+            </button>
+          </Tooltip>
         }
       >
         <BarraFiltros

@@ -48,7 +48,7 @@ export function ClienteModal({ cliente, onCerrar }: { cliente: Cliente | null; o
           <input id="cliente-nombre" className="form-control" placeholder="Ej: Juan Pérez" {...register('nombre')} />
         </Campo>
         <div className="row">
-          <div className="col-sm-5">
+          <div className="col-sm-6">
             <Campo id="cliente-telefono" etiqueta="Teléfono (opcional)" error={errors.telefono?.message}>
               <span className="input-icon input-icon-right block">
                 <input id="cliente-telefono" className="form-control" inputMode="tel" placeholder="Ej: 70012345" {...register('telefono')} />
@@ -56,7 +56,7 @@ export function ClienteModal({ cliente, onCerrar }: { cliente: Cliente | null; o
               </span>
             </Campo>
           </div>
-          <div className="col-sm-7">
+          <div className="col-sm-6">
             <Campo id="cliente-direccion" etiqueta="Dirección (opcional)" error={errors.direccion?.message}>
               <input id="cliente-direccion" className="form-control" placeholder="Ej: Av. Busch 123" {...register('direccion')} />
             </Campo>

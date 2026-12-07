@@ -14,6 +14,8 @@ import { AlertaError } from '@/shared/ui/AlertaError';
 import { CampoFecha } from '@/shared/ui/CampoFecha';
 import { Arbol, type NodoArbol } from '@/shared/ui/Arbol';
 import { LineasEsqueleto } from '@/shared/ui/Cargando';
+import { Tooltip } from '@/shared/ui/Tooltip';
+import { InputMonto } from '@/shared/ui/InputMonto';
 import type { Arqueo } from './api';
 
 const ayerISO = () => {
@@ -85,21 +87,21 @@ export function ArqueoPage() {
       {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={a && `Bs ${a.total}`} titulo="Total vendido" />
-        <Infobox color="blue2" icono="line-chart" valor={a && `Bs ${a.ganancia}`} titulo={a ? `Ganancia (${a.margen} %)` : 'Ganancia'} />
-        <Infobox color="orange" icono="plus-circle" valor={a && `Bs ${a.otrosIngresos.total}`} titulo={a?.otrosIngresos.cantidad ? `Otros ingresos (${a.otrosIngresos.cantidad})` : 'Otros ingresos'} />
-        <Infobox color="red" icono="credit-card" valor={a && `Bs ${a.gastos.total}`} titulo={a?.gastos.cantidad ? `Gastos (${a.gastos.cantidad})` : 'Gastos'} />
-        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivoEnCaja}`} titulo="Efectivo en caja" />
-        <Infobox color="purple" icono="qrcode" valor={a && `Bs ${a.qr}`} titulo="Cobrado por QR" />
-        <Infobox color="pink" icono="stethoscope" valor={a && `Bs ${a.servicios}`} titulo="Servicios" />
-        <Infobox color="blue" icono="shopping-cart" valor={a?.ventas} titulo="Ventas" />
-        <Infobox color="red" icono="ban" valor={a?.anuladas.cantidad} titulo={a?.anuladas.cantidad ? `Anuladas · Bs ${a.anuladas.total}` : 'Anuladas'} />
+        <Infobox color="green" icono="money" valor={a && `Bs ${a.total}`} titulo="Total vendido" ayuda="Ventas del día (productos y servicios)." />
+        <Infobox color="blue2" icono="line-chart" valor={a && `Bs ${a.ganancia}`} titulo={a ? `Ganancia (${a.margen} %)` : 'Ganancia'} ayuda="Ganancia solo de productos (sin servicios)." />
+        <Infobox color="orange" icono="plus-circle" valor={a && `Bs ${a.otrosIngresos.total}`} titulo={a?.otrosIngresos.cantidad ? `Otros ingresos (${a.otrosIngresos.cantidad})` : 'Otros ingresos'} ayuda="Dinero que entró sin ser una venta." />
+        <Infobox color="red" icono="credit-card" valor={a && `Bs ${a.gastos.total}`} titulo={a?.gastos.cantidad ? `Gastos (${a.gastos.cantidad})` : 'Gastos'} ayuda="Pagos registrados hoy." />
+        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivoEnCaja}`} titulo="Efectivo en caja" ayuda="Lo que debe haber en el cajón." />
+        <Infobox color="purple" icono="qrcode" valor={a && `Bs ${a.qr}`} titulo="Cobrado por QR" ayuda="Ventas cobradas por QR." />
+        <Infobox color="pink" icono="stethoscope" valor={a && `Bs ${a.servicios}`} titulo="Servicios" ayuda="Cobrado por servicios (no entra en ganancia)." />
+        <Infobox color="blue" icono="shopping-cart" valor={a?.ventas} titulo="Ventas" ayuda="Cantidad de ventas del día." />
+        <Infobox color="red" icono="ban" valor={a?.anuladas.cantidad} titulo={a?.anuladas.cantidad ? `Anuladas · Bs ${a.anuladas.total}` : 'Anuladas'} ayuda="Ventas anuladas (no suman)." />
       </div>
 
       {a && a.lineasSinCosto > 0 && (
         <div className="alert alert-warning alerta-compacta">
-          <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> {a.lineasSinCosto} producto(s) vendido(s) salieron de lotes
-          <strong> sin costo cargado</strong>: la ganancia real es menor a la mostrada. Carga el costo en las compras.
+          <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> {a.lineasSinCosto} producto(s) vendido(s) no tienen precio de compra:
+          la ganancia real es menor a la mostrada. Carga el costo en el producto o en una compra.
         </div>
       )}
 
@@ -118,7 +120,7 @@ export function ArqueoPage() {
                 <label htmlFor="contado" className="no-margin"><span>Efectivo contado en caja</span></label>
                 <div className={`input-group input-group-sm${contado.trim() && contadoCentavos === null ? ' has-error' : ''}`}>
                   <span className="input-group-addon">Bs</span>
-                  <input id="contado" className="form-control text-right" inputMode="decimal" placeholder="0.00" value={contado} onChange={(e) => setContado(e.target.value)} />
+                  <InputMonto id="contado" className="form-control text-right" placeholder="0.00" value={contado} onChange={(e) => setContado(e.target.value)} />
                 </div>
               </div>
               <div className={`vs-fila vs-diferencia ${diferencia === null ? '' : diferencia === 0 ? 'cuadra' : diferencia > 0 ? 'sobra' : 'falta'}`}>
@@ -144,12 +146,12 @@ export function ArqueoPage() {
               <tbody>
                 <tr><td>Productos vendidos ({a?.unidades ?? 0} unidades)</td><td className="text-right">{a?.productos}</td></tr>
                 <tr><td>Costo de los productos</td><td className="text-right text-muted">{a && (a.costo === '0.00' ? '0.00' : `-${a.costo}`)}</td></tr>
-                <tr className="fila-subtotal"><td>Ganancia en productos</td><td className="text-right">{a?.gananciaProductos}</td></tr>
-                <tr><td>Servicios</td><td className="text-right">{a?.servicios}</td></tr>
+                <tr className="fila-subtotal"><td>Ganancia (solo productos)</td><td className="text-right">{a?.gananciaProductos}</td></tr>
+                <tr><td className="text-muted">Servicios (no cuentan en la ganancia)</td><td className="text-right text-muted">{a?.servicios}</td></tr>
                 <tr><td className="text-muted">Descuentos otorgados (ya restados)</td><td className="text-right text-muted">{a?.descuentos}</td></tr>
               </tbody>
               <tfoot>
-                <tr className={a?.gastos.cantidad ? 'fila-subtotal' : 'fila-total'}><td>Ganancia total</td><td className="text-right">Bs {a?.ganancia}</td></tr>
+                <tr className={a?.gastos.cantidad ? 'fila-subtotal' : 'fila-total'}><td>Ganancia</td><td className="text-right">Bs {a?.ganancia}</td></tr>
                 {a && a.gastos.cantidad > 0 && (
                   <>
                     {a.gastos.porCategoria.map((c) => (
@@ -235,10 +237,12 @@ export function ArqueoPage() {
                         {t.observacion && <> <i className="ace-icon fa fa-comment-o light-grey" title={t.observacion} aria-hidden="true" /></>}
                       </td>
                       <td className="text-center">
-                        <button type="button" className="btn-icono blue" title={t.abierta ? 'Ticket de caja (datos actuales, sin cerrar)' : 'Ticket del cierre de caja'}
-                          aria-label={`Ticket de la caja de ${t.usuario.nombre}`} onClick={() => setTicketTurno(t)}>
-                          <i className="ace-icon fa fa-print bigger-120" aria-hidden="true" />
-                        </button>
+                        <Tooltip texto={t.abierta ? 'Ticket de caja (datos actuales, sin cerrar)' : 'Ticket del cierre de caja'}>
+                          <button type="button" className="btn-icono blue"
+                            aria-label={`Ticket de la caja de ${t.usuario.nombre}`} onClick={() => setTicketTurno(t)}>
+                            <i className="ace-icon fa fa-print bigger-120" aria-hidden="true" />
+                          </button>
+                        </Tooltip>
                       </td>
                     </tr>
                   );
@@ -279,7 +283,7 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
       hijos: [
         {
           ...hoja('fondo', `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`, r.ingresos.fondo.total, 'inbox'),
-          ayuda: 'Efectivo con el que se abrió la caja (cambio).',
+          ayuda: 'Cambio con el que se abrió la caja.',
         },
         {
           id: 'ventas',
@@ -303,13 +307,13 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
                 etiqueta: `Otros ingresos (${a.otrosIngresos.cantidad})`,
                 valor: r.ingresos.otros.total,
                 hijos: [
-                  { ...hoja('o-efectivo', 'Efectivo (a la caja)', r.ingresos.otros.efectivo, 'money'), ayuda: 'Entró al cajón: se suma al efectivo esperado.' },
+                  { ...hoja('o-efectivo', 'Efectivo (a la caja)', r.ingresos.otros.efectivo, 'money'), ayuda: 'Entró al cajón.' },
                   hoja('o-qr', 'QR', r.ingresos.otros.qr, 'qrcode'),
                 ],
               },
             ]
           : []),
-        { ...hoja('descuentos', 'Descuentos otorgados (referencia)', r.ingresos.descuentos, 'tag'), tono: 'referencia', ayuda: 'Ya están restados de las ventas: no suman.' },
+        { ...hoja('descuentos', 'Descuentos otorgados (referencia)', r.ingresos.descuentos, 'tag'), tono: 'referencia', ayuda: 'Ya descontados de las ventas.' },
       ],
     },
     {
@@ -323,7 +327,7 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
           etiqueta: `Gastos (${a.gastos.cantidad})`,
           valor: g.total,
           hijos: [
-            { ...hoja('g-efectivo', 'Efectivo (de la caja)', g.efectivo, 'money'), ayuda: 'Salió del cajón: se resta del efectivo esperado.' },
+            { ...hoja('g-efectivo', 'Efectivo (de la caja)', g.efectivo, 'money'), ayuda: 'Salió del cajón.' },
             hoja('g-qr', 'QR', g.qr, 'qrcode'),
             ...(a.gastos.porCategoria.length
               ? [{ id: 'g-categorias', etiqueta: 'Por categoría', plegado: true, hijos: a.gastos.porCategoria.map((c) => hoja(`g-${c.nombre}`, `${c.nombre} (${c.cantidad})`, c.total, 'folder-open-o')) }]
@@ -331,7 +335,7 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
           ],
         },
         ...(a.compras.cantidad
-          ? [{ ...hoja('compras', `Compras de mercadería (${a.compras.cantidad})`, a.compras.total, 'truck'), tono: 'referencia' as const, ayuda: 'Informativo: las compras no se pagan con el efectivo de la caja.' }]
+          ? [{ ...hoja('compras', `Compras de mercadería (${a.compras.cantidad})`, a.compras.total, 'truck'), tono: 'referencia' as const, ayuda: 'Solo referencia: no sale de la caja.' }]
           : []),
       ],
     },

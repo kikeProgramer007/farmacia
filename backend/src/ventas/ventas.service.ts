@@ -3,11 +3,11 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { urlImagen } from '../productos/producto-imagen.service.js';
-import { ConfiguracionService } from '../configuracion/configuracion.service.js';
+import { nombreEmpaque } from '../productos/empaques.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
 import { paginar } from '../common/paginacion.js';
-import { estadoLote, fechaCorta, loteConStock, ordenLotes, referenciaVencimiento } from '../inventario/inventario.js';
+import { descontarFefo, sincronizarExistencia } from '../inventario/inventario.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { ClienteDto } from '../clientes/clientes.schemas.js';
 import type { AnularVentaDto, BuscarQuery, CrearVentaDto, ExportarVentasQuery, ListadoVentasQuery } from './ventas.schemas.js';
@@ -21,7 +21,6 @@ const detalleVenta = {
   detalles: {
     include: {
       producto: { select: { id: true, codigo: true } },
-      lote: { select: { id: true, numero: true, vencimiento: true } },
       servicio: { select: { id: true } },
     },
     orderBy: { id: 'asc' },
@@ -35,17 +34,12 @@ export class VentasService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventos: EventosGateway,
-    private readonly configuracion: ConfiguracionService,
     private readonly notificaciones: NotificacionesService,
   ) {}
 
-  /**
-   * Buscador de la caja: cada producto con sus lotes con stock, el que vence primero
-   * adelante y marcado (por_vencer / vencido) para venderlo antes.
-   */
+  /** Buscador de la caja: productos por código o nombre, con precio de unidad y de empaque. */
   async buscarProductos({ q }: BuscarQuery) {
     if (!q) return [];
-    const ref = referenciaVencimiento(await this.configuracion.diasPorVencer());
     const productos = await this.prisma.producto.findMany({
       where: {
         activo: true,
@@ -54,7 +48,6 @@ export class VentasService {
       include: {
         presentacion: { select: { nombreCorto: true } },
         laboratorio: { select: { nombre: true } },
-        lotes: { where: loteConStock, orderBy: ordenLotes, select: { id: true, numero: true, vencimiento: true, existencia: true } },
       },
       orderBy: { descripcion: 'asc' },
       take: 15,
@@ -68,20 +61,13 @@ export class VentasService {
         laboratorio: p.laboratorio.nombre,
         precio: aMonto(p.precioCentavos),
         precioCentavos: p.precioCentavos,
-        unidadesPorEnvase: p.unidadesPorEnvase,
-        // null = no se vende suelto
-        precioUnidad: p.precioUnidadCentavos === null ? null : aMonto(p.precioUnidadCentavos),
-        precioUnidadCentavos: p.precioUnidadCentavos,
+        unidadesPorTira: p.unidadesPorTira,
+        precioTira: p.precioTiraCentavos === null ? null : aMonto(p.precioTiraCentavos),
+        precioTiraCentavos: p.precioTiraCentavos,
+        empaque: p.empaque,
         existencia: p.existencia,
         imagen: urlImagen(p.id, p.imagenVersion),
         coincidenciaExacta: p.codigo === q,
-        lotes: p.lotes.map((l) => ({
-          id: l.id,
-          numero: l.numero,
-          vencimiento: fechaCorta(l.vencimiento),
-          existencia: l.existencia,
-          estado: estadoLote(l.vencimiento, ref),
-        })),
       }))
       .sort((a, b) => Number(b.coincidenciaExacta) - Number(a.coincidenciaExacta));
   }
@@ -103,10 +89,9 @@ export class VentasService {
   async registrar(dto: CrearVentaDto, usuario: UsuarioSesion) {
     const itemsProducto = dto.items.filter((i) => i.tipo === 'producto');
     const itemsServicio = dto.items.filter((i) => i.tipo === 'servicio');
-    const loteIds = itemsProducto.map((i) => i.loteId);
-    const claves = itemsProducto.map((i) => `${i.loteId}-${i.fraccion}`);
+    const claves = itemsProducto.map((i) => `${i.productoId}-${i.porTira}`);
     if (new Set(claves).size !== claves.length) {
-      throw new BadRequestException('Hay un lote repetido en la venta: suma las cantidades en una sola línea.');
+      throw new BadRequestException('Hay un producto repetido en la venta: suma las cantidades en una sola línea.');
     }
 
     const venta = await this.prisma.$transaction(async (tx) => {
@@ -118,51 +103,59 @@ export class VentasService {
       const cliente = await tx.cliente.findFirst({ where: { id: dto.clienteId, activo: true } });
       if (!cliente) throw new BadRequestException('El cliente seleccionado no existe.');
 
-      const [lotes, servicios] = await Promise.all([
-        tx.lote.findMany({
-          where: { id: { in: loteIds }, activo: true, producto: { activo: true } },
-          include: { producto: { include: { presentacion: { select: { nombreCorto: true } } } } },
+      const [productos, servicios] = await Promise.all([
+        tx.producto.findMany({
+          where: { id: { in: itemsProducto.map((i) => i.productoId) }, activo: true },
+          include: { presentacion: { select: { nombreCorto: true } } },
         }),
         tx.servicio.findMany({ where: { id: { in: itemsServicio.map((i) => i.servicioId) }, activo: true } }),
       ]);
-      const lotePorId = new Map(lotes.map((l) => [l.id, l]));
+      const productoPorId = new Map(productos.map((p) => [p.id, p]));
       const servicioPorId = new Map(servicios.map((s) => [s.id, s]));
-      const ref = referenciaVencimiento(0);
 
       // 1) Calcular cada línea con los precios de la base (nunca los del navegador, salvo el precio de un servicio).
-      const lineas = dto.items.map((item) => {
+      //    Productos: se descuenta FEFO (vence primero) y se anota el lote principal en el detalle.
+      const lineas: ReturnType<typeof linea>[] = [];
+      for (const item of dto.items) {
         if (item.tipo === 'producto') {
-          const lote = lotePorId.get(item.loteId);
-          if (!lote) throw new BadRequestException('Uno de los productos ya no está disponible. Recarga la venta.');
-          const nombre = `${lote.producto.descripcion} ${lote.producto.presentacion.nombreCorto}`.trim();
-          if (estadoLote(lote.vencimiento, ref) === 'vencido') {
-            throw new ConflictException(`El lote de "${nombre}" está vencido y no se puede vender.`);
+          const producto = productoPorId.get(item.productoId);
+          if (!producto) throw new BadRequestException('Uno de los productos ya no está disponible. Recarga la venta.');
+          const nombre = `${producto.descripcion} ${producto.presentacion.nombreCorto}`.trim();
+          if (item.porTira && (producto.unidadesPorTira <= 1 || producto.precioTiraCentavos === null)) {
+            throw new BadRequestException(`"${nombre}" no se vende por empaque.`);
           }
-          // Envase completo o unidad suelta
-          const porEnvase = lote.producto.unidadesPorEnvase;
-          if (item.fraccion && (porEnvase <= 1 || lote.producto.precioUnidadCentavos === null)) {
-            throw new BadRequestException(`"${nombre}" no se vende por unidad suelta.`);
-          }
-          const precio = item.fraccion ? lote.producto.precioUnidadCentavos! : lote.producto.precioCentavos;
-          const unidadesPorItem = item.fraccion ? 1 : porEnvase;
+          const precio = item.porTira ? producto.precioTiraCentavos! : producto.precioCentavos;
+          const unidadesPorItem = item.porTira ? producto.unidadesPorTira : 1;
+          const unidades = item.cantidad * unidadesPorItem;
           if (item.precioEsperado !== undefined && item.precioEsperado !== precio) {
             throw new ConflictException({
               message: `El precio de "${nombre}" cambió a Bs ${aMonto(precio)}. Se actualizó en la venta: revisa el total y vuelve a cobrar.`,
               codigo: 'PRECIO_CAMBIO',
             });
           }
-          return linea(item, precio, item.fraccion ? `${lote.producto.descripcion} (unidad suelta)` : nombre, {
-            productoId: lote.productoId,
-            loteId: lote.id,
-            fraccion: item.fraccion,
-            unidades: item.cantidad * unidadesPorItem,
-            costoCentavos: lote.costoCentavos * unidadesPorItem,
-          });
+          let partes;
+          try {
+            partes = await descontarFefo(tx, producto.id, unidades, nombre);
+          } catch (e) {
+            throw new ConflictException(e instanceof Error ? e.message : `Stock insuficiente de "${nombre}".`);
+          }
+          const costoTotal = partes.reduce((s, p) => s + p.unidades * p.costoCentavos, 0);
+          const costoPorCantidad = Math.round(costoTotal / item.cantidad);
+          lineas.push(
+            linea(item, precio, item.porTira ? `${producto.descripcion} (${nombreEmpaque(producto.empaque)} x${producto.unidadesPorTira})` : nombre, {
+              productoId: producto.id,
+              loteId: partes[0]?.loteId,
+              porTira: item.porTira,
+              unidades,
+              costoCentavos: costoPorCantidad,
+            }),
+          );
+          continue;
         }
         const servicio = servicioPorId.get(item.servicioId);
         if (!servicio) throw new BadRequestException('Uno de los servicios ya no está disponible. Recarga la venta.');
-        return linea(item, item.precio, servicio.nombre, { servicioId: servicio.id, costoCentavos: 0 });
-      });
+        lineas.push(linea(item, item.precio, servicio.nombre, { servicioId: servicio.id, costoCentavos: 0 }));
+      }
 
       // 2) Forma de pago: efectivo + QR = total.
       const total = lineas.reduce((suma, l) => suma + l.totalCentavos, 0);
@@ -176,22 +169,7 @@ export class VentasService {
         throw new BadRequestException(`El efectivo recibido (Bs ${aMonto(recibido)}) es menor a lo que se paga en efectivo (Bs ${aMonto(pagoEfectivo)}).`);
       }
 
-      // 3) Descontar stock del lote de forma atómica: solo si todavía alcanza.
-      //    Si otra caja vendió esas unidades un instante antes, falla y se revierte todo.
-      for (const l of lineas) {
-        if (!l.loteId || !l.productoId) continue;
-        const { count } = await tx.lote.updateMany({
-          where: { id: l.loteId, activo: true, existencia: { gte: l.unidades } },
-          data: { existencia: { decrement: l.unidades } },
-        });
-        if (count === 0) {
-          const actual = await tx.lote.findUnique({ where: { id: l.loteId }, select: { existencia: true } });
-          throw new ConflictException(`Stock insuficiente de "${l.descripcion}" en ese lote: quedan ${actual?.existencia ?? 0} unidades.`);
-        }
-        await tx.producto.update({ where: { id: l.productoId }, data: { existencia: { decrement: l.unidades } } });
-      }
-
-      // 4) Guardar la venta con su detalle.
+      // 3) Guardar la venta (el stock de lotes ya se descontó arriba).
       return tx.venta.create({
         data: {
           clienteId: cliente.id,
@@ -223,8 +201,7 @@ export class VentasService {
 
   /**
    * Anula una venta: la marca (no se borra) y deja registrado quién, cuándo y por qué.
-   * Si devolverStock es true, las unidades vuelven al MISMO lote del que salieron; si el
-   * producto volvió dañado o abierto, no se tocan los lotes. Todo en una sola transacción.
+   * Si devolverStock es true, las unidades vuelven al mismo lote (o a uno del producto).
    */
   async anular(id: number, dto: AnularVentaDto, usuario: UsuarioSesion) {
     const venta = await this.prisma.$transaction(async (tx) => {
@@ -243,12 +220,14 @@ export class VentasService {
       const detalles = dto.devolverStock
         ? await tx.detalleVenta.findMany({ where: { ventaId: id, productoId: { not: null } } })
         : [];
+      const productosDevueltos = new Set<number>();
       for (const d of detalles) {
-        const loteId = d.loteId ?? (await loteParaDevolucion(tx, d.productoId!));
         const unidades = d.unidades || d.cantidad;
+        const loteId = d.loteId ?? (await loteParaDevolucion(tx, d.productoId!));
         await tx.lote.update({ where: { id: loteId }, data: { existencia: { increment: unidades }, activo: true } });
-        await tx.producto.update({ where: { id: d.productoId! }, data: { existencia: { increment: unidades } } });
+        productosDevueltos.add(d.productoId!);
       }
+      if (productosDevueltos.size) await sincronizarExistencia(tx, productosDevueltos);
       return tx.venta.findUniqueOrThrow({ where: { id }, include: detalleVenta });
     });
 
@@ -413,7 +392,22 @@ export class VentasService {
   }
 }
 
-type DatosLinea = { productoId?: number; loteId?: number; servicioId?: number; fraccion?: boolean; unidades?: number; costoCentavos: number };
+type DatosLinea = {
+  productoId?: number;
+  loteId?: number;
+  servicioId?: number;
+  porTira?: boolean;
+  unidades?: number;
+  costoCentavos: number;
+};
+
+/** Ventas sin lote: se devuelven al lote más reciente del producto (o a uno nuevo). */
+async function loteParaDevolucion(tx: Prisma.TransactionClient, productoId: number): Promise<number> {
+  const lote = await tx.lote.findFirst({ where: { productoId, activo: true }, orderBy: { id: 'desc' } });
+  if (lote) return lote.id;
+  const nuevo = await tx.lote.create({ data: { productoId, cantidadInicial: 0, existencia: 0, costoCentavos: 0 } });
+  return nuevo.id;
+}
 
 function linea(item: { cantidad: number; descuento: number }, precio: number, descripcion: string, datos: DatosLinea) {
   const subtotal = precio * item.cantidad;
@@ -429,17 +423,6 @@ function linea(item: { cantidad: number; descuento: number }, precio: number, de
     descuentoCentavos: item.descuento,
     totalCentavos: subtotal - item.descuento,
   };
-}
-
-/**
- * Ventas registradas antes de los lotes no saben de qué lote salieron:
- * se devuelven al lote más reciente del producto (o a uno nuevo si no tiene).
- */
-async function loteParaDevolucion(tx: Prisma.TransactionClient, productoId: number): Promise<number> {
-  const lote = await tx.lote.findFirst({ where: { productoId, activo: true }, orderBy: { id: 'desc' } });
-  if (lote) return lote.id;
-  const nuevo = await tx.lote.create({ data: { productoId, cantidadInicial: 0, existencia: 0, costoCentavos: 0 } });
-  return nuevo.id;
 }
 
 export function metodoPago(v: { pagoEfectivoCentavos: number; pagoQrCentavos: number }): 'efectivo' | 'qr' | 'mixto' {
@@ -466,7 +449,7 @@ function formatearVenta(v: VentaCompleta) {
       tipo: d.servicioId ? ('servicio' as const) : ('producto' as const),
       descripcion: d.descripcion,
       codigo: d.producto?.codigo ?? '',
-      lote: d.lote ? { id: d.lote.id, numero: d.lote.numero, vencimiento: fechaCorta(d.lote.vencimiento) } : null,
+      porTira: d.porTira,
       fraccion: d.fraccion,
       cantidad: d.cantidad,
       precio: aMonto(d.precioCentavos),

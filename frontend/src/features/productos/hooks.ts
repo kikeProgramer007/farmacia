@@ -6,7 +6,6 @@ export const productosKeys = {
   todos: ['productos'] as const,
   listado: (params: ParametrosProductos) => ['productos', 'listado', params] as const,
   resumen: ['productos', 'resumen'] as const,
-  lotes: (id: number) => ['productos', 'lotes', id] as const,
 };
 
 export function useProductos(params: ParametrosProductos) {
@@ -22,11 +21,7 @@ export function useResumenProductos(habilitado = true) {
   return useQuery({ queryKey: productosKeys.resumen, queryFn: productosApi.resumen, enabled: habilitado });
 }
 
-export function useLotes(id: number) {
-  return useQuery({ queryKey: productosKeys.lotes(id), queryFn: () => productosApi.lotes(id) });
-}
-
-// Guardar, desactivar y ajustar refrescan todo lo de productos (listado, indicadores, lotes).
+// Guardar, desactivar y ajustar refrescan todo lo de productos.
 export function useGuardarProducto() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -44,11 +39,10 @@ export function useDesactivarProducto() {
   });
 }
 
-export function useAjustarLote(productoId: number) {
+export function useAjustarStock(productoId: number) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ loteId, cantidad, motivo }: { loteId: number; cantidad: number; motivo: string }) =>
-      productosApi.ajustar(productoId, loteId, cantidad, motivo),
+    mutationFn: ({ cantidad, motivo }: { cantidad: number; motivo: string }) => productosApi.ajustar(productoId, cantidad, motivo),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: productosKeys.todos }),
   });
 }

@@ -10,7 +10,7 @@ export interface SeccionMenu {
   grupo: GrupoMenu;
   permiso?: string; // sin permiso = visible para cualquier usuario con sesión
   disponible: boolean; // false = todavía no migrada al sistema nuevo
-  /** true = tiene ruta y título, pero no aparece en el menú (ej: "Nueva compra"). */
+  /** true = tiene ruta y título, pero no aparece en el menú (ej: "Notificaciones"). */
   oculta?: boolean;
   /** Va dentro de un submenú desplegable (ej: "Catálogos"). */
   submenu?: { titulo: string; icono: string };
@@ -32,9 +32,8 @@ export const SECCIONES: SeccionMenu[] = [
   { ruta: '/clientes', titulo: 'Clientes', descripcion: 'Registro de clientes', icono: 'users', grupo: 'Ventas', permiso: 'clientes', disponible: true },
   { ruta: '/servicios', titulo: 'Servicios', descripcion: 'Consulta, inyectable, curación y otros', icono: 'stethoscope', grupo: 'Ventas', permiso: 'servicios', disponible: true },
 
-  { ruta: '/productos', titulo: 'Productos', descripcion: 'Catálogo, existencias y vencimientos', icono: 'medkit', grupo: 'Inventario', permiso: 'productos', disponible: true },
-  { ruta: '/compras', titulo: 'Compras', descripcion: 'Ingreso de mercadería por lotes', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true },
-  { ruta: '/compras/nueva', titulo: 'Nueva compra', descripcion: 'Registra la mercadería que llegó', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true, oculta: true },
+  { ruta: '/productos', titulo: 'Productos', descripcion: 'Catálogo y existencias', icono: 'medkit', grupo: 'Inventario', permiso: 'productos', disponible: true },
+  { ruta: '/compras', titulo: 'Compras', descripcion: 'Ingreso de mercadería', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true },
   { ruta: '/proveedores', titulo: 'Proveedores', descripcion: 'Droguerías y distribuidoras', icono: 'building-o', grupo: 'Inventario', permiso: 'compras', disponible: true },
 
   { ruta: '/reportes', titulo: 'Reportes', descripcion: 'Ventas, productos e inventario', icono: 'bar-chart', grupo: 'Reportes', permiso: 'ventas', disponible: true },

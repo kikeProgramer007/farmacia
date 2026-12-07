@@ -95,7 +95,7 @@ export function AnularVentaModal({ venta, onCerrar }: { venta: VentaRegistrada; 
             <div className="radio">
               <label>
                 <input type="radio" className="ace" value="si" {...register('devolverStock')} />
-                <span className="lbl"> Sí, están en buen estado (vuelven al mismo lote)</span>
+                <span className="lbl"> Sí, están en buen estado (vuelven al stock)</span>
               </label>
             </div>
             <div className="radio">
@@ -105,7 +105,7 @@ export function AnularVentaModal({ venta, onCerrar }: { venta: VentaRegistrada; 
               </label>
             </div>
             {!devolver && (
-              <span className="help-block">El stock no cambia. Si luego quieres reingresar algo, hazlo con un ajuste del lote.</span>
+              <span className="help-block">El stock no cambia. Si luego quieres reingresar algo, hazlo con un ajuste de stock.</span>
             )}
           </div>
         )}

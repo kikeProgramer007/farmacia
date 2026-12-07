@@ -56,7 +56,7 @@ export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
           <span className="icon-bar" />
         </button>
         <div className="navbar-header pull-left">
-          <Link to="/" className="navbar-brand">
+          <Link to="/" replace className="navbar-brand">
             {farmacia?.logo ? (
               <img className="logo-navbar" src={farmacia.logo} alt="" />
             ) : (

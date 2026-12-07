@@ -7,8 +7,8 @@ import type { ArqueoQuery } from './caja.schemas.js';
 /**
  * Arqueo de caja de un día: cuánto se vendió, cuánto se ganó y cómo se cobró.
  *
- * - Ganancia de productos = importe vendido (ya con descuento) − cantidad × costo del lote.
- * - Los servicios no tienen costo: su importe es ganancia completa.
+ * - Ganancia = solo productos: importe vendido (ya con descuento) − cantidad × costo.
+ * - Los servicios se informan aparte; no entran en la ganancia.
  * - Efectivo = lo que debe quedar en caja (el cambio ya está descontado).
  * - Las ventas anuladas no suman; se informan aparte.
  */
@@ -122,9 +122,10 @@ export class CajaService {
       qr: aMonto(qr),
       costo: aMonto(costo),
       gananciaProductos: aMonto(gananciaProductos),
-      ganancia: aMonto(gananciaProductos + servicios),
-      // % de ganancia sobre lo vendido
-      margen: total > 0 ? Math.round(((gananciaProductos + servicios) / total) * 1000) / 10 : 0,
+      // Solo productos; los servicios no suman.
+      ganancia: aMonto(gananciaProductos),
+      // % de ganancia sobre lo vendido en productos
+      margen: productos > 0 ? Math.round((gananciaProductos / productos) * 1000) / 10 : 0,
       // Líneas de productos vendidas de lotes sin costo cargado: su ganancia sale inflada.
       lineasSinCosto,
       anuladas: { cantidad: anuladas._count, total: aMonto(anuladas._sum.totalCentavos ?? 0) },
@@ -139,8 +140,8 @@ export class CajaService {
       },
       // Efectivo que debe haber de lo vendido hoy, ya descontados los gastos pagados con efectivo.
       efectivoNeto: aMonto(efectivo - gastosEfectivo),
-      // Ganancia después de gastos.
-      gananciaNeta: aMonto(gananciaProductos + servicios - gastosTotal),
+      // Ganancia de productos después de gastos (servicios no entran).
+      gananciaNeta: aMonto(gananciaProductos - gastosTotal),
       // Otros ingresos del día (los de efectivo entraron a la caja).
       otrosIngresos: { cantidad: ingresosCantidad, total: aMonto(ingresosTotal), efectivo: aMonto(ingresosEfectivo) },
       // Efectivo que debe haber en el cajón: fondo + cobrado en efectivo + otros ingresos en efectivo − gastos en efectivo.

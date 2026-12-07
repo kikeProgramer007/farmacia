@@ -59,6 +59,75 @@ export async function sincronizarExistencia(tx: Prisma.TransactionClient, produc
   }
 }
 
+/**
+ * Si el producto tiene stock en `existencia` pero no hay lotes que lo cubran
+ * (stock cargado antes de reactivar lotes), crea un lote "legacy" sin vencimiento.
+ */
+export async function asegurarCoberturaLotes(tx: Prisma.TransactionClient, productoId: number) {
+  const producto = await tx.producto.findUniqueOrThrow({
+    where: { id: productoId },
+    select: { existencia: true, precioCompraCentavos: true },
+  });
+  const suma = await tx.lote.aggregate({ where: { productoId, activo: true }, _sum: { existencia: true } });
+  const enLotes = suma._sum.existencia ?? 0;
+  const faltante = producto.existencia - enLotes;
+  if (faltante > 0) {
+    await tx.lote.create({
+      data: {
+        productoId,
+        numero: '',
+        vencimiento: null,
+        cantidadInicial: faltante,
+        existencia: faltante,
+        costoCentavos: producto.precioCompraCentavos,
+      },
+    });
+  }
+}
+
+export type ParteFefo = { loteId: number; unidades: number; costoCentavos: number };
+
+/**
+ * Descuenta unidades FEFO (vence primero; sin fecha al final). No vende lotes vencidos.
+ * Devuelve las partes tomadas de cada lote para registrarlas en el detalle de venta.
+ */
+export async function descontarFefo(
+  tx: Prisma.TransactionClient,
+  productoId: number,
+  unidades: number,
+  descripcion: string,
+): Promise<ParteFefo[]> {
+  if (unidades <= 0) return [];
+  await asegurarCoberturaLotes(tx, productoId);
+  const hoy = fechaADate(hoyLocal());
+  const lotes = await tx.lote.findMany({
+    where: { productoId, activo: true, existencia: { gt: 0 }, OR: [{ vencimiento: null }, { vencimiento: { gte: hoy } }] },
+    orderBy: ordenLotes,
+    select: { id: true, existencia: true, costoCentavos: true },
+  });
+  let restante = unidades;
+  const partes: ParteFefo[] = [];
+  for (const lote of lotes) {
+    if (restante <= 0) break;
+    const tomado = Math.min(lote.existencia, restante);
+    const { count } = await tx.lote.updateMany({
+      where: { id: lote.id, activo: true, existencia: { gte: tomado } },
+      data: { existencia: { decrement: tomado } },
+    });
+    if (count === 0) continue;
+    partes.push({ loteId: lote.id, unidades: tomado, costoCentavos: lote.costoCentavos });
+    restante -= tomado;
+  }
+  if (restante > 0) {
+    const actual = await tx.producto.findUnique({ where: { id: productoId }, select: { existencia: true } });
+    throw Object.assign(new Error(`Stock insuficiente de "${descripcion}": quedan ${actual?.existencia ?? 0} unidades.`), {
+      codigo: 'STOCK',
+    });
+  }
+  await sincronizarExistencia(tx, [productoId]);
+  return partes;
+}
+
 /** "aaaa-mm-dd" o null. */
 export function fechaCorta(fecha: Date | null): string | null {
   return fecha ? fecha.toISOString().slice(0, 10) : null;

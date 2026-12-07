@@ -1,19 +1,15 @@
 import { aCentavos, aMonto } from './dinero';
-import type { ItemVentaPayload, LoteVenta, MetodoPago, ProductoVenta, VentaPayload } from './types';
+import type { ItemVentaPayload, MetodoPago, ProductoVenta, VentaPayload } from './types';
 
-// Estado del carrito de la caja como reducer puro: fácil de seguir y de probar.
-// Una línea es un producto DE UN LOTE, por envase o por unidad suelta (clave "L<loteId>E" / "L<loteId>U"),
-// o un servicio (clave "S<n>"). El stock de los lotes está en UNIDADES.
+// Una línea es un producto por unidad o por tira (clave "P<id>U" / "P<id>T"), o un servicio ("S<n>").
+// El stock del producto está en UNIDADES.
 
 export interface LineaProducto {
   clave: string;
   tipo: 'producto';
   producto: ProductoVenta;
-  lote: LoteVenta;
-  /** true = unidades sueltas; false = envases completos */
-  fraccion: boolean;
+  porTira: boolean;
   cantidad: number;
-  /** Descuento en Bs para toda la línea, como texto del input ("2.50"). */
   descuento: string;
 }
 
@@ -21,7 +17,6 @@ export interface LineaServicio {
   clave: string;
   tipo: 'servicio';
   servicio: { id: number; nombre: string };
-  /** Precio unitario como texto (se puede cambiar al cobrar). */
   precio: string;
   cantidad: number;
   descuento: string;
@@ -30,36 +25,31 @@ export interface LineaServicio {
 export type LineaCarrito = LineaProducto | LineaServicio;
 
 export type AccionCarrito =
-  | { tipo: 'agregarLote'; producto: ProductoVenta; lote: LoteVenta; fraccion?: boolean }
+  | { tipo: 'agregarProducto'; producto: ProductoVenta; porTira?: boolean }
   | { tipo: 'agregarServicio'; servicio: { id: number; nombre: string }; precio: string }
   | { tipo: 'cantidad'; clave: string; cantidad: number }
-  | { tipo: 'cambiarLote'; clave: string; loteId: number }
-  | { tipo: 'cambiarFraccion'; clave: string; fraccion: boolean }
+  | { tipo: 'cambiarTira'; clave: string; porTira: boolean }
   | { tipo: 'descuento'; clave: string; descuento: string }
   | { tipo: 'precio'; clave: string; precio: string }
   | { tipo: 'quitar'; clave: string }
-  /** Datos frescos del servidor (ej: cambió un precio): actualiza las líneas de esos productos. */
   | { tipo: 'actualizarProductos'; productos: ProductoVenta[] }
   | { tipo: 'vaciar' };
 
 const MAX_SERVICIO = 100;
-const claveLote = (loteId: number, fraccion: boolean) => `L${loteId}${fraccion ? 'U' : 'E'}`;
+const claveProducto = (id: number, porTira: boolean) => `P${id}${porTira ? 'T' : 'U'}`;
 
-/** Unidades del lote que descuenta cada "1" de la línea. */
-export const factor = (l: LineaProducto) => (l.fraccion ? 1 : l.producto.unidadesPorEnvase);
+export const vendePorTira = (p: ProductoVenta) => p.unidadesPorTira > 1 && p.precioTiraCentavos !== null;
 
-/** ¿El producto se puede vender por unidad suelta? */
-export const fraccionable = (p: ProductoVenta) => p.unidadesPorEnvase > 1 && p.precioUnidadCentavos !== null;
+/** Unidades de stock que descuenta cada "1" de la línea. */
+export const factor = (l: LineaProducto) => (l.porTira ? l.producto.unidadesPorTira : 1);
 
-/** Unidades de un lote ya ocupadas en el carrito (sin contar la línea `excepto`). */
-function unidadesUsadas(lineas: LineaCarrito[], loteId: number, excepto?: string) {
-  return lineas.reduce((s, l) => (l.tipo === 'producto' && l.lote.id === loteId && l.clave !== excepto ? s + l.cantidad * factor(l) : s), 0);
+function unidadesUsadas(lineas: LineaCarrito[], productoId: number, excepto?: string) {
+  return lineas.reduce((s, l) => (l.tipo === 'producto' && l.producto.id === productoId && l.clave !== excepto ? s + l.cantidad * factor(l) : s), 0);
 }
 
-/** Cantidad máxima de la línea según lo que queda del lote. */
 export function maximoLinea(l: LineaCarrito, lineas: LineaCarrito[]) {
   if (l.tipo === 'servicio') return MAX_SERVICIO;
-  return Math.floor((l.lote.existencia - unidadesUsadas(lineas, l.lote.id, l.clave)) / factor(l));
+  return Math.floor((l.producto.existencia - unidadesUsadas(lineas, l.producto.id, l.clave)) / factor(l));
 }
 
 function acotar(l: LineaCarrito, lineas: LineaCarrito[], cantidad: number): LineaCarrito {
@@ -68,13 +58,12 @@ function acotar(l: LineaCarrito, lineas: LineaCarrito[], cantidad: number): Line
 
 export function carritoReducer(lineas: LineaCarrito[], accion: AccionCarrito): LineaCarrito[] {
   switch (accion.tipo) {
-    case 'agregarLote': {
-      const fraccion = Boolean(accion.fraccion);
-      const clave = claveLote(accion.lote.id, fraccion);
+    case 'agregarProducto': {
+      const porTira = Boolean(accion.porTira) && vendePorTira(accion.producto);
+      const clave = claveProducto(accion.producto.id, porTira);
       const existente = lineas.find((l) => l.clave === clave);
-      // Agregar otra vez el mismo lote suma uno (sin pasar su saldo).
       if (existente) return lineas.map((l) => (l === existente ? acotar(l, lineas, l.cantidad + 1) : l));
-      const nueva: LineaProducto = { clave, tipo: 'producto', producto: accion.producto, lote: accion.lote, fraccion, cantidad: 1, descuento: '' };
+      const nueva: LineaProducto = { clave, tipo: 'producto', producto: accion.producto, porTira, cantidad: 1, descuento: '' };
       if (maximoLinea(nueva, lineas) < 1) return lineas;
       return [...lineas, nueva];
     }
@@ -84,26 +73,20 @@ export function carritoReducer(lineas: LineaCarrito[], accion: AccionCarrito): L
     }
     case 'cantidad':
       return lineas.map((l) => (l.clave === accion.clave ? acotar(l, lineas, accion.cantidad) : l));
-    case 'cambiarLote':
-    case 'cambiarFraccion': {
+    case 'cambiarTira': {
       const linea = lineas.find((l) => l.clave === accion.clave);
       if (!linea || linea.tipo !== 'producto') return lineas;
-      const lote = accion.tipo === 'cambiarLote' ? linea.producto.lotes.find((x) => x.id === accion.loteId) : linea.lote;
-      const fraccion = accion.tipo === 'cambiarFraccion' ? accion.fraccion && fraccionable(linea.producto) : linea.fraccion;
-      if (!lote || lote.estado === 'vencido') return lineas;
-      const clave = claveLote(lote.id, fraccion);
+      const porTira = accion.porTira && vendePorTira(linea.producto);
+      const clave = claveProducto(linea.producto.id, porTira);
       const resto = lineas.filter((l) => l !== linea);
-      // Al pasar de envase a unidades se conserva la cantidad de unidades (2 cajas de 10 -> 20 unid.).
-      const cantidad =
-        accion.tipo === 'cambiarFraccion' && fraccion !== linea.fraccion
-          ? fraccion
-            ? linea.cantidad * linea.producto.unidadesPorEnvase
-            : Math.max(1, Math.floor(linea.cantidad / linea.producto.unidadesPorEnvase))
-          : linea.cantidad;
+      const cantidad = porTira !== linea.porTira
+        ? porTira
+          ? Math.max(1, Math.floor((linea.cantidad) / linea.producto.unidadesPorTira))
+          : linea.cantidad * linea.producto.unidadesPorTira
+        : linea.cantidad;
       const destino = resto.find((l) => l.clave === clave);
-      // Si ya hay una línea igual en el carrito, se juntan las cantidades.
       if (destino) return resto.map((l) => (l === destino ? acotar(l, resto, l.cantidad + cantidad) : l));
-      const nueva: LineaProducto = { ...linea, clave, lote, fraccion, cantidad };
+      const nueva: LineaProducto = { ...linea, clave, porTira, cantidad };
       return lineas.map((l) => (l === linea ? acotar(nueva, resto, cantidad) : l));
     }
     case 'descuento':
@@ -118,9 +101,8 @@ export function carritoReducer(lineas: LineaCarrito[], accion: AccionCarrito): L
         if (l.tipo !== 'producto') return l;
         const fresco = porId.get(l.producto.id);
         if (!fresco) return l;
-        const lote = fresco.lotes.find((x) => x.id === l.lote.id) ?? l.lote;
-        const fraccion = l.fraccion && fraccionable(fresco);
-        return acotar({ ...l, producto: fresco, lote, fraccion }, lineas, l.cantidad);
+        const porTira = l.porTira && vendePorTira(fresco);
+        return acotar({ ...l, producto: fresco, porTira }, lineas, l.cantidad);
       });
     }
     case 'vaciar':
@@ -128,22 +110,13 @@ export function carritoReducer(lineas: LineaCarrito[], accion: AccionCarrito): L
   }
 }
 
-/**
- * Lote a usar al agregar un producto: el que vence primero y todavía tiene saldo
- * (descontando lo que ya está en el carrito). null si no queda nada vendible.
- */
-export function loteSugerido(producto: ProductoVenta, lineas: LineaCarrito[], fraccion = false): LoteVenta | null {
-  const necesita = fraccion ? 1 : producto.unidadesPorEnvase;
-  for (const lote of producto.lotes) {
-    if (lote.estado === 'vencido') continue;
-    if (lote.existencia - unidadesUsadas(lineas, lote.id) >= necesita) return lote;
-  }
-  return null;
+export function alcanza(producto: ProductoVenta, lineas: LineaCarrito[], porTira = false): boolean {
+  const necesita = porTira ? producto.unidadesPorTira : 1;
+  return producto.existencia - unidadesUsadas(lineas, producto.id) >= necesita;
 }
 
-/** Precio por cada "1" de la línea (envase o unidad suelta). */
 export function precioLinea(l: LineaProducto): number {
-  return l.fraccion ? (l.producto.precioUnidadCentavos ?? 0) : l.producto.precioCentavos;
+  return l.porTira ? (l.producto.precioTiraCentavos ?? 0) : l.producto.precioCentavos;
 }
 
 export interface CalculoLinea {
@@ -194,9 +167,7 @@ export function calcularTotales(lineas: LineaCarrito[]): Totales {
 
 export interface Pago {
   metodo: MetodoPago;
-  /** Solo en mixto: monto por QR en centavos. */
   qr: number;
-  /** Efectivo entregado por el cliente (para el cambio), en centavos. */
   recibido: number | null;
 }
 
@@ -204,7 +175,7 @@ export function aPayload(lineas: LineaCarrito[], clienteId: number, pago: Pago):
   const items: ItemVentaPayload[] = lineas.map((l) => {
     const c = calcularLinea(l);
     return l.tipo === 'producto'
-      ? { tipo: 'producto', loteId: l.lote.id, cantidad: l.cantidad, fraccion: l.fraccion, descuento: aMonto(c.descuento), precioEsperado: aMonto(precioLinea(l)) }
+      ? { tipo: 'producto', productoId: l.producto.id, cantidad: l.cantidad, porTira: l.porTira, descuento: aMonto(c.descuento), precioEsperado: aMonto(precioLinea(l)) }
       : { tipo: 'servicio', servicioId: l.servicio.id, cantidad: l.cantidad, precio: aMonto(c.precio), descuento: aMonto(c.descuento) };
   });
   return {
@@ -215,7 +186,6 @@ export function aPayload(lineas: LineaCarrito[], clienteId: number, pago: Pago):
   };
 }
 
-/** Cuánto se paga en efectivo y por QR según el método; con error si el monto QR no es válido. */
 export function repartirPago(total: number, metodo: MetodoPago, montoQr: string): { efectivo: number; qr: number; error: string | null } {
   if (metodo === 'efectivo') return { efectivo: total, qr: 0, error: null };
   if (metodo === 'qr') return { efectivo: 0, qr: total, error: null };

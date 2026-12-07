@@ -12,7 +12,8 @@ export interface ParametrosCompras extends ParametrosListado {
 }
 
 export const comprasApi = {
-  buscarProductos: (q: string, signal?: AbortSignal) => http<ProductoCompra[]>('/compras/productos', { query: { q }, signal }),
+  buscarProductos: (q: string, proveedorId: number | null, signal?: AbortSignal) =>
+    http<ProductoCompra[]>('/compras/productos', { query: { q, proveedorId: proveedorId ?? undefined }, signal }),
   listar: (params: ParametrosCompras, signal?: AbortSignal) =>
     http<Paginado<CompraResumen> & { totalComprado: string }>('/compras', { query: { ...params }, signal }),
   obtener: (id: number) => http<Compra>(`/compras/${id}`),

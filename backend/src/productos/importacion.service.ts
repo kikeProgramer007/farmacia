@@ -4,33 +4,32 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { ConfiguracionService } from '../configuracion/configuracion.service.js';
 import { aCentavos, aMonto } from '../common/dinero.js';
-import { hoyLocal } from '../common/fechas.js';
-import { sincronizarExistencia } from '../inventario/inventario.js';
-import { crearLote } from './productos.service.js';
+import { EMPAQUES, leerEmpaque, nombreEmpaque, type Empaque } from './empaques.js';
 
 /** Máximo de filas por archivo (una farmacia grande tiene unos pocos miles de productos). */
 export const MAXIMO_FILAS_IMPORTAR = 5000;
 export const MAXIMO_BYTES_IMPORTAR = 10 * 1024 * 1024;
 
 type Clave =
-  | 'codigo' | 'descripcion' | 'tipo' | 'presentacion' | 'laboratorio' | 'precio' | 'stockMinimo'
-  | 'unidadesPorEnvase' | 'precioUnidad' | 'cantidad' | 'lote' | 'vencimiento' | 'costo';
+  | 'codigo' | 'descripcion' | 'tipo' | 'presentacion' | 'laboratorio' | 'precioCompra' | 'precio' | 'stockMinimo'
+  | 'empaque' | 'unidadesPorTira' | 'precioTira' | 'cantidad';
+
+const NOMBRES_EMPAQUE = EMPAQUES.map((e) => nombreEmpaque(e).replace(/^./, (l) => l.toUpperCase()));
 
 /** Columnas de la plantilla (el orden es libre: se reconocen por el título). */
-const COLUMNAS: { clave: Clave; titulo: string; ancho: number; obligatoria?: boolean; nota: string; texto?: boolean }[] = [
+const COLUMNAS: { clave: Clave; titulo: string; alias?: string; ancho: number; obligatoria?: boolean; nota: string; texto?: boolean }[] = [
   { clave: 'codigo', titulo: 'Código', ancho: 18, obligatoria: true, texto: true, nota: 'Código de barras o código interno. Si ya existe, el producto se ACTUALIZA.' },
   { clave: 'descripcion', titulo: 'Descripción', ancho: 40, obligatoria: true, nota: 'Nombre del producto (ej: Paracetamol 500 mg).' },
   { clave: 'tipo', titulo: 'Tipo', ancho: 18, obligatoria: true, nota: 'Elige de la lista o escribe uno nuevo (se crea solo).' },
   { clave: 'presentacion', titulo: 'Presentación', ancho: 18, obligatoria: true, nota: 'Elige de la lista o escribe una nueva (se crea sola).' },
   { clave: 'laboratorio', titulo: 'Laboratorio', ancho: 20, obligatoria: true, nota: 'Elige de la lista o escribe uno nuevo (se crea solo).' },
-  { clave: 'precio', titulo: 'Precio venta (Bs)', ancho: 14, obligatoria: true, nota: 'Precio del envase completo. Ej: 25.50' },
+  { clave: 'precioCompra', titulo: 'Precio compra (Bs)', ancho: 14, nota: 'Lo que te cuesta UNA unidad. Sirve para calcular la ganancia.' },
+  { clave: 'precio', titulo: 'Precio venta (Bs)', ancho: 14, obligatoria: true, nota: 'Precio de venta de UNA unidad. Ej: 0.50' },
   { clave: 'stockMinimo', titulo: 'Stock mínimo', ancho: 11, nota: 'Opcional (por defecto 10). Avisa cuando queda poco.' },
-  { clave: 'unidadesPorEnvase', titulo: 'Unidades por envase', ancho: 12, nota: 'Opcional (por defecto 1). Ej: 100 si la caja trae 100 tabletas.' },
-  { clave: 'precioUnidad', titulo: 'Precio por unidad (Bs)', ancho: 13, nota: 'Opcional: solo si se vende suelto (unidades por envase mayor a 1).' },
-  { clave: 'cantidad', titulo: 'Stock inicial (envases)', ancho: 13, nota: 'Opcional: cantidad de ENVASES que tienes ahora. Se carga como lote de inventario inicial.' },
-  { clave: 'lote', titulo: 'N° de lote', ancho: 14, texto: true, nota: 'Opcional. Si el producto ya tiene ese lote, no se vuelve a sumar el stock.' },
-  { clave: 'vencimiento', titulo: 'Vencimiento', ancho: 13, nota: 'Opcional. Fecha dd/mm/aaaa.' },
-  { clave: 'costo', titulo: 'Costo por envase (Bs)', ancho: 13, nota: 'Opcional: lo que te costó cada envase (para calcular la ganancia).' },
+  { clave: 'empaque', titulo: 'Empaque', ancho: 12, nota: `Opcional (por defecto Tira). Cómo se vende además de la unidad: ${NOMBRES_EMPAQUE.join(', ')}.` },
+  { clave: 'unidadesPorTira', titulo: 'Unidades por empaque', alias: 'Unidades por tira', ancho: 12, nota: 'Opcional. Déjalo vacío si solo se vende por unidad. Ej: 30 si el frasco trae 30 cápsulas.' },
+  { clave: 'precioTira', titulo: 'Precio del empaque (Bs)', alias: 'Precio por tira', ancho: 13, nota: 'Obligatorio si indicaste unidades por empaque. Precio del empaque completo.' },
+  { clave: 'cantidad', titulo: 'Stock inicial (unidades)', ancho: 14, nota: 'Opcional: unidades que tienes ahora. Se suma al stock del producto.' },
 ];
 const OBLIGATORIAS_CREAR: Clave[] = ['descripcion', 'tipo', 'presentacion', 'laboratorio', 'precio'];
 const NOMBRE_CAMPO: Record<Clave, string> = Object.fromEntries(COLUMNAS.map((c) => [c.clave, c.titulo])) as Record<Clave, string>;
@@ -45,8 +44,8 @@ export interface FilaRevisada {
   avisos: string[];
   /** Campos que cambian (al actualizar). */
   cambios: string[];
-  /** Stock que se cargará como lote de inventario inicial. */
-  stock: { cantidad: number; lote: string; vencimiento: string | null; costo: string } | null;
+  /** Unidades que se sumarán al stock. */
+  stock: { cantidad: number; costo: string } | null;
 }
 
 interface FilaInterna extends FilaRevisada {
@@ -58,9 +57,11 @@ interface FilaInterna extends FilaRevisada {
     laboratorio: string;
     precio: number;
     stockMinimo: number;
-    unidadesPorEnvase: number;
-    precioUnidad: number | null;
-    stock: { cantidad: number; numero: string; vencimiento: string | null; costo: number } | null;
+    precioCompra: number;
+    empaque: Empaque;
+    unidadesPorTira: number;
+    precioTira: number | null;
+    stock: { cantidad: number; costo: number } | null;
   };
 }
 
@@ -107,7 +108,7 @@ export class ImportacionProductosService {
     encabezado.height = 32;
     encabezado.eachCell((celda, n) => {
       const col = COLUMNAS[n - 1];
-      const deStock = ['cantidad', 'lote', 'vencimiento', 'costo'].includes(col.clave);
+      const deStock = col.clave === 'cantidad';
       celda.font = { bold: true, color: { argb: 'FFFFFFFF' } };
       celda.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: col.obligatoria ? 'FF1F7A50' : deStock ? 'FF6B7F8E' : 'FF3D8EB9' } };
       celda.alignment = { vertical: 'middle', horizontal: 'center', wrapText: true };
@@ -128,17 +129,19 @@ export class ImportacionProductosService {
           tipo: p.tipo.nombre,
           presentacion: p.presentacion.nombre,
           laboratorio: p.laboratorio.nombre,
+          precioCompra: p.precioCompraCentavos / 100,
           precio: p.precioCentavos / 100,
           stockMinimo: p.stockMinimo,
-          unidadesPorEnvase: p.unidadesPorEnvase,
-          precioUnidad: p.precioUnidadCentavos === null ? null : p.precioUnidadCentavos / 100,
+          empaque: p.unidadesPorTira > 1 ? NOMBRES_EMPAQUE[EMPAQUES.indexOf(leerEmpaque(p.empaque) ?? 'TIRA')] : null,
+          unidadesPorTira: p.unidadesPorTira || null,
+          precioTira: p.precioTiraCentavos === null ? null : p.precioTiraCentavos / 100,
         });
       }
     } else {
       hoja.addRow({
         codigo: '7750001000017', descripcion: 'Paracetamol 500 mg (EJEMPLO: borra esta fila)', tipo: tipos[0]?.nombre ?? 'Analgésico',
-        presentacion: presentaciones[0]?.nombre ?? 'Caja', laboratorio: laboratorios[0]?.nombre ?? 'Genérico', precio: 25, stockMinimo: 5,
-        unidadesPorEnvase: 100, precioUnidad: 0.3, cantidad: 10, lote: 'L-2026-01', vencimiento: new Date(Date.UTC(new Date().getFullYear() + 1, 11, 31)), costo: 18,
+        presentacion: presentaciones[0]?.nombre ?? 'Tableta', laboratorio: laboratorios[0]?.nombre ?? 'Genérico',
+        precioCompra: 0.2, precio: 0.5, stockMinimo: 10, empaque: 'Tira', unidadesPorTira: 12, precioTira: 5, cantidad: 100,
       });
     }
 
@@ -161,10 +164,10 @@ export class ImportacionProductosService {
         const celda = hoja.getCell(`${letra}${f}`);
         if (rangos[c.clave]) {
           celda.dataValidation = { type: 'list', allowBlank: true, formulae: [rangos[c.clave]!], showErrorMessage: false };
-        } else if (['precio', 'precioUnidad', 'costo'].includes(c.clave)) {
+        } else if (c.clave === 'empaque') {
+          celda.dataValidation = { type: 'list', allowBlank: true, formulae: [`"${NOMBRES_EMPAQUE.join(',')}"`], showErrorMessage: true };
+        } else if (['precio', 'precioCompra', 'precioTira'].includes(c.clave)) {
           celda.numFmt = '#,##0.00';
-        } else if (c.clave === 'vencimiento') {
-          celda.numFmt = 'dd/mm/yyyy';
         } else if (c.texto) {
           celda.numFmt = '@';
         }
@@ -182,7 +185,7 @@ export class ImportacionProductosService {
       ['2.', 'Las columnas verdes (*) son obligatorias para productos NUEVOS. Las azules son opcionales; las grises cargan stock.'],
       ['3.', 'Si el código ya existe en el sistema, el producto se ACTUALIZA con los datos de la fila (las celdas vacías no cambian nada).'],
       ['4.', 'Tipo, Presentación y Laboratorio: elige de la lista o escribe uno nuevo; se crea automáticamente.'],
-      ['5.', 'Stock inicial: cantidad de ENVASES que tienes. Entra como lote de inventario inicial (no es una compra).'],
+      ['5.', 'Stock inicial: cantidad de UNIDADES que tienes. Se suma al stock del producto (no es una compra).'],
       ['6.', 'En el sistema: Productos > Importar > elige este archivo. Verás una vista previa antes de guardar.'],
     ];
     for (const p of pasos) ayuda.addRow(p).alignment = { wrapText: true, vertical: 'top' };
@@ -236,29 +239,26 @@ export class ImportacionProductosService {
         };
 
         const tocados: number[] = [];
-        const conStock: number[] = [];
         for (const f of validas) {
           const d = f.datos!;
           const datos = {
             descripcion: d.descripcion,
             precioCentavos: d.precio,
+            precioCompraCentavos: d.precioCompra,
             stockMinimo: d.stockMinimo,
-            unidadesPorEnvase: d.unidadesPorEnvase,
-            precioUnidadCentavos: d.unidadesPorEnvase > 1 ? d.precioUnidad : null,
+            empaque: d.empaque,
+            unidadesPorTira: d.unidadesPorTira,
+            precioTiraCentavos: d.precioTira,
             tipoId: await idDe('tipo', d.tipo),
             presentacionId: await idDe('presentacion', d.presentacion),
             laboratorioId: await idDe('laboratorio', d.laboratorio),
+            ...(d.stock ? { existencia: { increment: d.stock.cantidad } } : {}),
           };
           const id = d.productoId
             ? (await tx.producto.update({ where: { id: d.productoId }, data: datos })).id
-            : (await tx.producto.create({ data: { codigo: f.codigo, ...datos } })).id;
-          if (d.stock) {
-            await crearLote(tx, id, { cantidad: d.stock.cantidad, numero: d.stock.numero, vencimiento: d.stock.vencimiento, costo: d.stock.costo }, null, d.unidadesPorEnvase);
-          }
+            : (await tx.producto.create({ data: { codigo: f.codigo, ...datos, existencia: d.stock?.cantidad ?? 0 } })).id;
           tocados.push(id);
-          if (d.stock) conStock.push(id);
         }
-        await sincronizarExistencia(tx, conStock);
         return tocados;
       },
       { timeout: 120_000 },
@@ -266,7 +266,7 @@ export class ImportacionProductosService {
 
     this.eventos.emitir('productos:actualizados', { ids, motivo: 'edicion' });
     const r = this.resultado(analisis);
-    return { creados: r.resumen.crear, actualizados: r.resumen.actualizar, omitidos: r.resumen.error + r.resumen.sin_cambios, lotes: r.resumen.lotes, catalogosNuevos: r.catalogosNuevos };
+    return { creados: r.resumen.crear, actualizados: r.resumen.actualizar, omitidos: r.resumen.error + r.resumen.sin_cambios, lotes: r.resumen.conStock, catalogosNuevos: r.catalogosNuevos };
   }
 
   // ---------------------------------------------------------------------------
@@ -280,7 +280,7 @@ export class ImportacionProductosService {
         actualizar: cuenta('actualizar'),
         sin_cambios: cuenta('sin_cambios'),
         error: cuenta('error'),
-        lotes: filas.filter((f) => (f.accion === 'crear' || f.accion === 'actualizar') && f.stock).length,
+        conStock: filas.filter((f) => (f.accion === 'crear' || f.accion === 'actualizar') && f.stock).length,
       },
       catalogosNuevos: { tipos: [...nuevos.tipo], presentaciones: [...nuevos.presentacion], laboratorios: [...nuevos.laboratorio] },
       filas: filas.map(({ datos: _datos, ...f }) => f),
@@ -306,7 +306,7 @@ export class ImportacionProductosService {
     const columna = new Map<Clave, number>();
     hoja.getRow(1).eachCell((celda, n) => {
       const titulo = normalizar(textoDe(celda.value).replace('*', ''));
-      const col = COLUMNAS.find((c) => normalizar(c.titulo) === titulo || titulo.startsWith(normalizar(c.titulo).split(' (')[0]));
+      const col = COLUMNAS.find((c) => [c.titulo, c.alias].some((t) => t && (normalizar(t) === titulo || titulo.startsWith(normalizar(t).split(' (')[0]))));
       if (col && !columna.has(col.clave)) columna.set(col.clave, n);
     });
     if (!columna.has('codigo')) {
@@ -314,7 +314,7 @@ export class ImportacionProductosService {
     }
 
     const [productos, tipos, presentaciones, laboratorios] = await Promise.all([
-      this.prisma.producto.findMany({ include: { tipo: true, presentacion: true, laboratorio: true, lotes: { where: { activo: true }, select: { numero: true } } } }),
+      this.prisma.producto.findMany({ include: { tipo: true, presentacion: true, laboratorio: true } }),
       this.prisma.tipo.findMany({ where: { activo: true }, select: { nombre: true } }),
       this.prisma.presentacion.findMany({ where: { activo: true }, select: { nombre: true } }),
       this.prisma.laboratorio.findMany({ where: { activo: true }, select: { nombre: true } }),
@@ -327,7 +327,6 @@ export class ImportacionProductosService {
     };
     const originales = { tipo: new Set(existentes.tipo.keys()), presentacion: new Set(existentes.presentacion.keys()), laboratorio: new Set(existentes.laboratorio.keys()) };
     const ARTICULO: Record<Catalogo, string> = { tipo: 'el tipo', presentacion: 'la presentación', laboratorio: 'el laboratorio' };
-    const hoy = hoyLocal();
     const vistos = new Map<string, number>();
     const filas: FilaInterna[] = [];
 
@@ -399,36 +398,25 @@ export class ImportacionProductosService {
       };
 
       const precio = monto('precio');
+      const precioCompra = monto('precioCompra', false);
       const stockMinimo = entero('stockMinimo', 0, 100_000);
-      const unidades = entero('unidadesPorEnvase', 1, 10_000);
-      const precioUnidad = monto('precioUnidad');
+      const unidades = entero('unidadesPorTira', 2, 10_000);
+      const precioTira = monto('precioTira');
       const tipo = catalogo('tipo', actual?.tipo.nombre);
       const presentacion = catalogo('presentacion', actual?.presentacion.nombre);
       const laboratorio = catalogo('laboratorio', actual?.laboratorio.nombre);
 
-      const unidadesFinal = unidades ?? actual?.unidadesPorEnvase ?? 1;
-      const precioUnidadFinal = precioUnidad === undefined ? (actual && unidadesFinal > 1 ? actual.precioUnidadCentavos : null) : precioUnidad;
-      if (precioUnidadFinal !== null && unidadesFinal <= 1) error('Para vender suelto (precio por unidad), las unidades por envase deben ser más de 1');
-      if (actual && existe && unidadesFinal !== actual.unidadesPorEnvase && actual.existencia > 0) {
-        error(`No se pueden cambiar las unidades por envase: tiene ${actual.existencia} unidades en stock`);
-      }
+      const empaqueTexto = texto('empaque');
+      const empaque = empaqueTexto ? leerEmpaque(empaqueTexto) : null;
+      if (empaqueTexto && !empaque) error(`Empaque no válido: "${empaqueTexto}". Usa ${NOMBRES_EMPAQUE.join(', ')}`);
+      const empaqueFinal = empaque ?? leerEmpaque(actual?.empaque ?? '') ?? 'TIRA';
+      const unidadesFinal = unidades ?? actual?.unidadesPorTira ?? 0;
+      const precioTiraFinal = precioTira === undefined ? (actual?.precioTiraCentavos ?? null) : precioTira;
+      if (unidadesFinal > 1 && (precioTiraFinal === null || precioTiraFinal === undefined)) error('Para vender por empaque, indica el precio del empaque');
+      if ((precioTiraFinal ?? null) !== null && unidadesFinal <= 1) error('Para vender por empaque, las unidades del empaque deben ser más de 1');
 
-      // Stock inicial (lote)
-      const cantidad = entero('cantidad', 0, 1_000_000);
-      const numeroLote = texto('lote').slice(0, 50);
-      const vencimiento = fechaDe(valor('vencimiento'));
-      if (texto('vencimiento') && vencimiento === null) error(`Vencimiento no válido: "${texto('vencimiento')}" (usa dd/mm/aaaa)`);
-      const costo = monto('costo', false);
-      if (cantidad) {
-        if (numeroLote && actual?.lotes.some((l) => normalizar(l.numero) === normalizar(numeroLote))) {
-          r.avisos.push(`El lote "${numeroLote}" ya está cargado: no se vuelve a sumar el stock`);
-        } else {
-          if (vencimiento && vencimiento < hoy) r.avisos.push('El lote ya está vencido');
-          r.stock = { cantidad, lote: numeroLote, vencimiento, costo: aMonto(costo ?? 0) };
-        }
-      } else if (cantidad === undefined && (numeroLote || texto('vencimiento') || texto('costo'))) {
-        r.avisos.push('Hay datos de lote sin "Stock inicial": no se carga stock');
-      }
+      const cantidad = entero('cantidad', 1, 1_000_000);
+      if (cantidad) r.stock = { cantidad, costo: aMonto(precioCompra ?? actual?.precioCompraCentavos ?? 0) };
 
       if (r.errores.length) {
         r.avisos = r.avisos.filter((a) => !a.startsWith('Se creará'));
@@ -442,10 +430,12 @@ export class ImportacionProductosService {
         presentacion,
         laboratorio,
         precio: (precio ?? actual!.precioCentavos)!,
+        precioCompra: precioCompra ?? actual?.precioCompraCentavos ?? 0,
         stockMinimo: stockMinimo ?? actual?.stockMinimo ?? 10,
-        unidadesPorEnvase: unidadesFinal,
-        precioUnidad: unidadesFinal > 1 ? precioUnidadFinal : null,
-        stock: r.stock ? { cantidad: r.stock.cantidad, numero: r.stock.lote, vencimiento: r.stock.vencimiento, costo: costo ?? 0 } : null,
+        empaque: empaqueFinal,
+        unidadesPorTira: unidadesFinal > 1 ? unidadesFinal : 0,
+        precioTira: unidadesFinal > 1 ? precioTiraFinal ?? null : null,
+        stock: r.stock ? { cantidad: r.stock.cantidad, costo: precioCompra ?? actual?.precioCompraCentavos ?? 0 } : null,
       };
       r.datos = d;
       if (!existe) {
@@ -456,15 +446,17 @@ export class ImportacionProductosService {
         if (antes !== despues) r.cambios.push(campo);
       };
       cambio('Descripción', actual.descripcion, d.descripcion);
-      cambio('Precio', actual.precioCentavos, d.precio);
+      cambio('Precio de venta', actual.precioCentavos, d.precio);
+      cambio('Precio de compra', actual.precioCompraCentavos, d.precioCompra);
       cambio('Tipo', actual.tipo.nombre, d.tipo);
       cambio('Presentación', actual.presentacion.nombre, d.presentacion);
       cambio('Laboratorio', actual.laboratorio.nombre, d.laboratorio);
       cambio('Stock mínimo', actual.stockMinimo, d.stockMinimo);
-      cambio('Unidades por envase', actual.unidadesPorEnvase, d.unidadesPorEnvase);
-      cambio('Precio por unidad', actual.precioUnidadCentavos, d.precioUnidad);
+      cambio('Empaque', actual.empaque, d.empaque);
+      cambio('Unidades por empaque', actual.unidadesPorTira, d.unidadesPorTira);
+      cambio('Precio del empaque', actual.precioTiraCentavos, d.precioTira);
       const precioAntes = aMonto(actual.precioCentavos), precioDespues = aMonto(d.precio);
-      if (precioAntes !== precioDespues) r.cambios[r.cambios.indexOf('Precio')] = `Precio ${precioAntes} → ${precioDespues}`;
+      if (precioAntes !== precioDespues) r.cambios[r.cambios.indexOf('Precio de venta')] = `Precio ${precioAntes} → ${precioDespues}`;
       r.accion = r.cambios.length || r.stock ? 'actualizar' : 'sin_cambios';
     }
     if (!filas.length) throw new BadRequestException('El archivo no tiene productos: llena la hoja "Productos" desde la fila 2.');
@@ -493,25 +485,3 @@ function textoDe(v: ExcelJS.CellValue): string {
   return '';
 }
 
-/** Fecha de una celda: fecha de Excel, "dd/mm/aaaa", "aaaa-mm-dd" o número de serie. Devuelve "aaaa-mm-dd" o null. */
-function fechaDe(v: ExcelJS.CellValue): string | null {
-  if (v === null || v === undefined || v === '') return null;
-  if (typeof v === 'object' && v !== null && !(v instanceof Date) && 'result' in v) return fechaDe(v.result as ExcelJS.CellValue);
-  // Excel guarda las fechas como medianoche UTC del día escrito.
-  if (v instanceof Date) return Number.isNaN(v.getTime()) ? null : v.toISOString().slice(0, 10);
-  if (typeof v === 'number' && v > 20000 && v < 80000) return new Date(Date.UTC(1899, 11, 30) + v * 86_400_000).toISOString().slice(0, 10);
-  const t = textoDe(v).trim();
-  let m = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/.exec(t);
-  if (m) return valida(Number(m[3]), Number(m[2]), Number(m[1]));
-  m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(t);
-  if (m) return valida(Number(m[1]), Number(m[2]), Number(m[3]));
-  m = /^(\d{1,2})[/.-](\d{4})$/.exec(t); // "12/2027": fin de mes
-  if (m) return valida(Number(m[2]), Number(m[1]), new Date(Date.UTC(Number(m[2]), Number(m[1]), 0)).getUTCDate());
-  return null;
-}
-
-function valida(a: number, m: number, d: number): string | null {
-  const f = new Date(Date.UTC(a, m - 1, d));
-  if (f.getUTCFullYear() !== a || f.getUTCMonth() !== m - 1 || f.getUTCDate() !== d || a < 2000 || a > 2100) return null;
-  return f.toISOString().slice(0, 10);
-}

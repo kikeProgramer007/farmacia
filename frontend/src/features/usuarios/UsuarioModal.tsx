@@ -76,7 +76,7 @@ export function UsuarioModal({ usuario, esUnoMismo, onCerrar }: Props) {
 
         <h4 className="header smaller lighter blue">Acceso al sistema</h4>
         <div className="row">
-          <div className="col-sm-4">
+          <div className={editando ? 'col-sm-6' : 'col-sm-4'}>
             <Campo id="usuario-usuario" etiqueta="Usuario" error={errors.usuario?.message}>
               <span className="input-icon block">
                 <input id="usuario-usuario" className="form-control" placeholder="Ej: maria.lopez" autoCapitalize="none" {...register('usuario')} />

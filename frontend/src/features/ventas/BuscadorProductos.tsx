@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { useDebounce } from '@/shared/hooks/useDebounce';
 import { notificar } from '@/shared/lib/notificar';
-import { formatearFecha, textoStock } from '@/features/productos/fechas';
 import { ventasApi } from './api';
 import { useBuscarProductosVenta } from './hooks';
-import type { LoteVenta, ProductoVenta } from './types';
+import { vendePorTira } from './carrito';
+import { nombreEmpaque } from '@/features/productos/empaques';
+import type { ProductoVenta } from './types';
 
 interface Props {
-  /** Agregar el producto con el lote que vence primero (Enter o lector de código). */
-  onAgregar: (producto: ProductoVenta) => void;
-  /** Agregar un lote concreto (clic en el lote). */
-  onAgregarLote: (producto: ProductoVenta, lote: LoteVenta) => void;
+  /** Agregar el producto por unidad. El segundo argumento pide el empaque. */
+  onAgregar: (producto: ProductoVenta, porTira?: boolean) => void;
   /** Cambia cada vez que hay que volver a poner el foco en el buscador (ej: venta nueva). */
   enfocar: number;
 }
@@ -19,7 +18,7 @@ interface Props {
 // - Cada medicamento muestra sus lotes: el que vence primero va adelante y, si está por vencer, en rojo.
 // - Enter (o el lector de código de barras) agrega el lote que vence primero.
 // - Clic en un lote agrega ese lote.
-export function BuscadorProductos({ onAgregar, onAgregarLote, enfocar }: Props) {
+export function BuscadorProductos({ onAgregar, enfocar }: Props) {
   const [texto, setTexto] = useState('');
   const [indice, setIndice] = useState(0);
   const [abierto, setAbierto] = useState(false);
@@ -39,15 +38,6 @@ export function BuscadorProductos({ onAgregar, onAgregarLote, enfocar }: Props) 
 
   const agregar = (p: ProductoVenta) => {
     onAgregar(p);
-    limpiar();
-  };
-
-  const agregarLote = (p: ProductoVenta, lote: LoteVenta) => {
-    if (lote.estado === 'vencido') {
-      notificar.error('Ese lote está vencido y no se puede vender. Retíralo de la estantería.');
-      return;
-    }
-    onAgregarLote(p, lote);
     limpiar();
   };
 
@@ -103,8 +93,7 @@ export function BuscadorProductos({ onAgregar, onAgregarLote, enfocar }: Props) 
             <li className="sin-resultados"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Buscando…</li>
           )}
           {resultados.map((p, i) => {
-            const vendibles = p.lotes.filter((l) => l.estado !== 'vencido');
-            const agotado = vendibles.length === 0;
+            const agotado = p.existencia <= 0;
             return (
               <li
                 key={p.id}
@@ -120,34 +109,39 @@ export function BuscadorProductos({ onAgregar, onAgregarLote, enfocar }: Props) 
                     {p.imagen ? <img src={p.imagen} alt="" /> : <i className="ace-icon fa fa-medkit" />}
                   </span>
                   <span className="resultado-info">
-                    <strong>{p.descripcion}</strong> <span className="text-muted">{p.presentacion}</span>
-                    <small>{p.codigo} · {p.laboratorio}</small>
+                    <strong className="resultado-nombre">{p.descripcion}</strong>
+                    {p.presentacion && <span className="text-muted"> {p.presentacion}</span>}
+                    <small className="resultado-meta">
+                      <span className="resultado-codigo">{p.codigo}</span>
+                      {p.laboratorio && <span className="resultado-lab">{p.laboratorio}</span>}
+                    </small>
                   </span>
-                  <span className="resultado-datos">
+                  <span className="resultado-stock">
                     {agotado ? (
-                      <span className="label label-danger">{p.lotes.length ? 'Solo lotes vencidos' : 'Agotado'}</span>
+                      <span className="label label-danger">Agotado</span>
                     ) : (
-                      <span className="badge badge-success">{textoStock(p.existencia, p.unidadesPorEnvase, p.presentacion)} en stock</span>
+                      <span className="badge badge-success">{p.existencia} en stock</span>
                     )}
+                  </span>
+                  <span className="resultado-precios">
                     <strong className="resultado-precio">Bs {p.precio}</strong>
-                    {p.precioUnidad && <small className="resultado-precio-unidad">unid. Bs {p.precioUnidad}</small>}
+                    {p.precioTira && (
+                      <small className="resultado-precio-unidad">
+                        {nombreEmpaque(p.empaque).toLowerCase()} Bs {p.precioTira}
+                      </small>
+                    )}
                   </span>
                 </div>
-                {p.lotes.length > 0 && (
+                {vendePorTira(p) && !agotado && (
                   <div className="resultado-lotes">
-                    {p.lotes.map((l, n) => (
-                      <button
-                        key={l.id}
-                        type="button"
-                        className={`chip-lote chip-${l.estado}${n === 0 && l.estado !== 'vencido' ? ' chip-sugerido' : ''}`}
-                        title={l.estado === 'vencido' ? 'Vencido: no se puede vender' : 'Agregar este lote'}
-                        onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); agregarLote(p, l); }}
-                      >
-                        {l.vencimiento ? `Vence ${formatearFecha(l.vencimiento)}` : 'No vence'} · {textoStock(l.existencia, p.unidadesPorEnvase, p.presentacion)}
-                        {l.estado === 'por_vencer' && <strong> ¡por vencer!</strong>}
-                        {l.estado === 'vencido' && <strong> VENCIDO</strong>}
-                      </button>
-                    ))}
+                    <button type="button" className="chip-lote chip-ok chip-sugerido" title="Agregar una unidad"
+                      onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); onAgregar(p, false); limpiar(); }}>
+                      Unidad · Bs {p.precio}
+                    </button>
+                    <button type="button" className="chip-lote chip-ok" title={`Agregar por ${nombreEmpaque(p.empaque).toLowerCase()}`}
+                      onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); onAgregar(p, true); limpiar(); }}>
+                      {nombreEmpaque(p.empaque)} x{p.unidadesPorTira} · Bs {p.precioTira}
+                    </button>
                   </div>
                 )}
               </li>

@@ -18,7 +18,7 @@ describe('Ventas', () => {
       .post(`/api/ventas/${id}/anular`)
       .set('Authorization', `Bearer ${token}`)
       .send({ tipo: 'Devolución del cliente', descripcion, ...extra });
-  const prod = (loteId: number, cantidad: number, descuento?: string) => ({ tipo: 'producto', loteId, cantidad, descuento });
+  const prod = (productoId: number, cantidad: number, descuento?: string) => ({ tipo: 'producto', productoId, cantidad, descuento });
   const ordenar = (a: number, b: number) => a - b;
 
   describe('registrar', () => {
@@ -38,24 +38,18 @@ describe('Ventas', () => {
       expect(await t.stock(p2.id)).toBe(4);
     });
 
-    it('vende del lote elegido, no de otro del mismo producto', async () => {
-      const p = await t.crearProducto({ existencia: 15, vencimiento: diasDesdeHoy(20) });
-      const loteNuevo = await t.crearLote(p.id, { existencia: 100, vencimiento: diasDesdeHoy(400) });
-      await vender({ items: [prod(p.loteId, 5)] }).expect(201);
-      expect(await t.stockLote(p.loteId)).toBe(10);
-      expect(await t.stockLote(loteNuevo)).toBe(100);
+    it('el stock extra del producto se vende junto con el inicial', async () => {
+      const p = await t.crearProducto({ existencia: 15 });
+      await t.crearLote(p.id, { existencia: 100 });
+      await vender({ items: [prod(p.id, 5)] }).expect(201);
       expect(await t.stock(p.id)).toBe(110);
     });
 
-    it('el buscador muestra los lotes, primero el que vence antes y marcado "por_vencer"', async () => {
-      const p = await t.crearProducto({ existencia: 100, vencimiento: diasDesdeHoy(400), codigo: 'TAPSIN-1' });
-      await t.crearLote(p.id, { existencia: 15, vencimiento: diasDesdeHoy(20) });
+    it('el buscador devuelve el stock y el precio de la unidad', async () => {
+      await t.crearProducto({ existencia: 115, codigo: 'TAPSIN-1', precio: 850, unidadesPorTira: 10, precioTira: 8000 });
       const res = await t.http().get('/api/ventas/productos?q=TAPSIN-1').set('Authorization', `Bearer ${admin}`).expect(200);
-      const lotes = res.body[0].lotes as { existencia: number; estado: string }[];
-      expect(lotes.map((l) => [l.existencia, l.estado])).toEqual([
-        [15, 'por_vencer'],
-        [100, 'ok'],
-      ]);
+      expect(res.body[0]).toMatchObject({ codigo: 'TAPSIN-1', existencia: 115, precio: '8.50', unidadesPorTira: 10, precioTira: '80.00' });
+      expect(res.body[0].lotes).toBeUndefined();
     });
 
     it('si un lote no alcanza, no se guarda nada (ni el stock de los otros)', async () => {
@@ -78,24 +72,20 @@ describe('Ventas', () => {
       expect(await t.stock(p.id)).toBe(3);
     });
 
-    it('no vende un lote vencido, pero sí uno que vence hoy', async () => {
-      const vencido = await t.crearProducto({ existencia: 10, vencimiento: diasDesdeHoy(-1) });
-      const res = await vender({ items: [prod(vencido.loteId, 1)] }).expect(409);
-      expect(res.body.message).toContain('vencido');
-      expect(await t.stock(vencido.id)).toBe(10);
-
-      const hoy = await t.crearProducto({ existencia: 10, vencimiento: diasDesdeHoy(0) });
-      await vender({ items: [prod(hoy.loteId, 1)] }).expect(201);
+    it('vende por unidad y descuenta el stock del producto', async () => {
+      const p = await t.crearProducto({ existencia: 10 });
+      await vender({ items: [prod(p.id, 1)] }).expect(201);
+      expect(await t.stock(p.id)).toBe(9);
     });
 
     it('si el precio cambió desde que se armó la venta, avisa en vez de cobrar otro monto', async () => {
       const p = await t.crearProducto({ existencia: 10, precio: 500 });
       await t.prisma.producto.update({ where: { id: p.id }, data: { precioCentavos: 700 } });
-      const res = await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1, precioEsperado: '5.00' }] }).expect(409);
+      const res = await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1, precioEsperado: '5.00' }] }).expect(409);
       expect(res.body).toMatchObject({ codigo: 'PRECIO_CAMBIO' });
       expect(res.body.message).toContain('7.00');
       expect(await t.stock(p.id)).toBe(10);
-      await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1, precioEsperado: '7.00' }] }).expect(201);
+      await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1, precioEsperado: '7.00' }] }).expect(201);
     });
 
     it('rechaza descuento mayor al importe de la línea y efectivo insuficiente', async () => {
@@ -105,7 +95,7 @@ describe('Ventas', () => {
       expect(await t.stock(p.id)).toBe(10);
     });
 
-    it('rechaza el mismo lote repetido en dos líneas y datos no válidos', async () => {
+    it('rechaza el mismo producto repetido en dos líneas y datos no válidos', async () => {
       const p = await t.crearProducto({ existencia: 10 });
       await vender({ items: [prod(p.loteId, 1), prod(p.loteId, 1)] }).expect(400);
       const vacia = await vender({ items: [] }).expect(400);
@@ -155,10 +145,10 @@ describe('Ventas', () => {
   });
 
   describe('anular', () => {
-    it('devuelve las unidades al mismo lote y deja de sumar en totales y reportes', async () => {
+    it('devuelve las unidades al stock y deja de sumar en totales y reportes', async () => {
       const p = await t.crearProducto({ existencia: 20, precio: 1000 });
-      const otro = await t.crearLote(p.id, { existencia: 50 });
-      const venta = (await vender({ items: [prod(p.loteId, 4)] }).expect(201)).body;
+      await t.crearLote(p.id, { existencia: 50 });
+      const venta = (await vender({ items: [prod(p.id, 4)] }).expect(201)).body;
 
       const hoy = diasDesdeHoy(0);
       const reporte = async () =>
@@ -167,8 +157,6 @@ describe('Ventas', () => {
 
       const res = await anular(venta.id).expect(200);
       expect(res.body.anulacion).toMatchObject({ motivo: 'Devolución del cliente: Trajo la caja sin abrir', usuario: { nombre: 'Administrador' } });
-      expect(await t.stockLote(p.loteId)).toBe(20);
-      expect(await t.stockLote(otro)).toBe(50);
       expect(await t.stock(p.id)).toBe(70);
 
       const despues = await reporte();

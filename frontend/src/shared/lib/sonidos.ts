@@ -13,7 +13,7 @@ export interface ConfiguracionSonidos {
 }
 
 export const EVENTOS_SONIDO: { evento: EventoSonido; nombre: string; corto: string; color: string; ayuda: string }[] = [
-  { evento: 'venta', nombre: 'Registro de productos o servicios en ventas', corto: 'Ventas', color: 'primary', ayuda: 'Al agregar un producto o servicio en la caja' },
+  { evento: 'venta', nombre: 'Registro de productos en ventas y compras', corto: 'Ventas', color: 'primary', ayuda: 'Al agregar un producto o servicio en la caja, o un producto en una compra' },
   { evento: 'exito', nombre: 'Registro o actualización exitosa', corto: 'Éxito', color: 'success', ayuda: 'Al guardar, actualizar o eliminar un registro' },
   { evento: 'error', nombre: 'Alertas de error', corto: 'Error', color: 'danger', ayuda: 'Cuando algo no se pudo hacer' },
   { evento: 'notificacion', nombre: 'Notificaciones y recordatorios', corto: 'Notificación', color: 'info', ayuda: 'Solo notificaciones de la campana, recordatorios y ventas de otras cajas' },

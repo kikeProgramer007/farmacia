@@ -9,6 +9,7 @@ import { notificar } from '@/shared/lib/notificar';
 import { iniciales } from '@/shared/lib/texto';
 import { BotonesFila } from '@/shared/ui/BotonesFila';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { useClientes, useDesactivarCliente } from './hooks';
 import { ClienteModal } from './ClienteModal';
@@ -79,9 +80,11 @@ export function ClientesPage() {
         titulo="Lista de clientes"
         icono="users"
         acciones={
-          <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setEnModal(null)}>
-            <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo cliente
-          </button>
+          <Tooltip texto="Nuevo cliente">
+            <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setEnModal(null)}>
+              <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo cliente
+            </button>
+          </Tooltip>
         }
       >
         <BarraFiltros

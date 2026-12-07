@@ -65,7 +65,7 @@ describe('Notificaciones', () => {
 
   it('avisos del sistema: venta anulada y producto agotado, según permisos y sin avisar a quien lo hizo', async () => {
     const p = await t.crearProducto({ existencia: 2, precio: 500 });
-    const venta = (await t.http().post('/api/ventas').set(auth(admin)).send({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 2 }] }).expect(201)).body;
+    const venta = (await t.http().post('/api/ventas').set(auth(admin)).send({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 2 }] }).expect(201)).body;
     await esperar(300);
     const agotado = (await titulos(supervisor)).find((x) => x.startsWith('Se agotó'));
     expect(agotado).toBeTruthy();

@@ -11,7 +11,7 @@
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { enDias } from '../common/fechas.js';
 import { hashPassword } from '../common/password.js';
-import { sincronizarExistencia } from '../inventario/inventario.js';
+import type { Empaque } from '../productos/empaques.js';
 
 // ---------------------------------------------------------------- catálogo
 const TIPOS = [
@@ -79,6 +79,8 @@ interface ProductoDemo {
   /** Unidades por envase y precio por unidad suelta (venta fraccionada) */
   porEnvase?: number;
   precioUnidad?: number;
+  /** Nombre del envase al venderlo entero (por defecto tira) */
+  empaque?: Empaque;
   /** Stock mínimo en UNIDADES */
   minimo: number;
   lotes: LoteDemo[];
@@ -149,7 +151,7 @@ const PRODUCTOS: ProductoDemo[] = [
   // --- Gastrointestinales
   { nombre: 'Omeprazol 20 mg x 100 cáps.', tipo: 'Gastrointestinales', pres: 'CJ', lab: 'Cofar', precio: 45, porEnvase: 100, precioUnidad: 0.6, minimo: 100,
     lotes: [[3, 28, 560, COFAR]] },
-  { nombre: 'Alka-Seltzer x 12 sobres', tipo: 'Gastrointestinales', pres: 'CJ', lab: 'Bayer', precio: 30, porEnvase: 12, precioUnidad: 2.8, minimo: 24,
+  { nombre: 'Alka-Seltzer x 12 sobres', tipo: 'Gastrointestinales', pres: 'CJ', lab: 'Bayer', precio: 30, porEnvase: 12, precioUnidad: 2.8, empaque: 'PAQUETE', minimo: 24,
     lotes: [[4, 20, 600, IMPORT]] },
   { nombre: 'Sal de frutas sobre 5 g', tipo: 'Gastrointestinales', pres: 'SOB', lab: 'Genérico importado', precio: 2.5, minimo: 20,
     lotes: [[100, 1.5, 650, IMPORT]] },
@@ -165,7 +167,7 @@ const PRODUCTOS: ProductoDemo[] = [
   { nombre: 'Metformina 850 mg x 30 tab.', tipo: 'Antidiabéticos', pres: 'CJ', lab: 'Cofar', precio: 18, porEnvase: 30, precioUnidad: 0.7, minimo: 60,
     lotes: [[8, 10.5, 520, COFAR]] },
   // --- Vitaminas
-  { nombre: 'Vitamina C 500 mg x 100 tab. masticables', tipo: 'Vitaminas y suplementos', pres: 'FCO', lab: 'Alcos', precio: 35, porEnvase: 100, precioUnidad: 0.5, minimo: 50,
+  { nombre: 'Vitamina C 500 mg x 100 tab. masticables', tipo: 'Vitaminas y suplementos', pres: 'FCO', lab: 'Alcos', precio: 35, porEnvase: 100, precioUnidad: 0.5, empaque: 'FRASCO', minimo: 50,
     lotes: [[3, 22, 480, INTI]] },
   { nombre: 'Complejo B inyectable 3 ml', tipo: 'Vitaminas y suplementos', pres: 'AMP', lab: 'Delta', precio: 7, minimo: 10,
     lotes: [[30, 4, 330, BAGO]] },
@@ -194,13 +196,13 @@ const PRODUCTOS: ProductoDemo[] = [
     lotes: [[20, 4.8, null, IMPORT]] },
   { nombre: 'Venda elástica 10 cm', tipo: 'Material de curación', pres: 'UND', lab: 'Genérico importado', precio: 10, minimo: 5,
     lotes: [[15, 6, null, IMPORT]] },
-  { nombre: 'Curitas x 100', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 20, porEnvase: 100, precioUnidad: 0.3, minimo: 100,
+  { nombre: 'Curitas x 100', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 20, porEnvase: 100, precioUnidad: 0.3, empaque: 'PAQUETE', minimo: 100,
     lotes: [[3, 12, null, IMPORT]] },
   { nombre: 'Jeringa descartable 5 ml', tipo: 'Material de curación', pres: 'UND', lab: 'Genérico importado', precio: 1.5, minimo: 50,
     lotes: [[300, 0.7, 1500, IMPORT]] },
-  { nombre: 'Guantes de látex talla M x 50 pares', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 70, porEnvase: 50, precioUnidad: 1.5, minimo: 50,
+  { nombre: 'Guantes de látex talla M x 50 pares', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 70, porEnvase: 50, precioUnidad: 1.5, empaque: 'PAQUETE', minimo: 50,
     lotes: [[2, 45, null, IMPORT]] },
-  { nombre: 'Barbijo descartable x 50', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 25, porEnvase: 50, precioUnidad: 0.8, minimo: 50,
+  { nombre: 'Barbijo descartable x 50', tipo: 'Material de curación', pres: 'CJ', lab: 'Genérico importado', precio: 25, porEnvase: 50, precioUnidad: 0.8, empaque: 'PAQUETE', minimo: 50,
     lotes: [[4, 14, null, IMPORT]] },
   // --- Higiene y cuidado personal
   { nombre: 'Alcohol en gel 250 ml', tipo: 'Higiene y cuidado personal', pres: 'FCO', lab: 'Genérico importado', precio: 15, minimo: 5,
@@ -287,35 +289,40 @@ export async function sembrarDatosDemo(prisma: PrismaClient) {
       }
 
       // Productos
-      const ids: number[] = [];
-      const porProveedor = new Map<Proveedor, { productoId: number; porEnvase: number; lote: LoteDemo }[]>();
+      const porProveedor = new Map<Proveedor, { productoId: number; unidades: number; costoUnitario: number }[]>();
       for (const [i, p] of PRODUCTOS.entries()) {
-        const porEnvase = p.porEnvase ?? 1;
+        const porTira = p.porEnvase ?? 1;
+        const vendeTira = porTira > 1 && p.precioUnidad !== undefined;
+        const unidades = p.lotes.reduce((s, l) => s + l[0] * porTira, 0);
+        const ultimo = p.lotes.at(-1);
+        const costoUnitario = ultimo ? Math.round(centavos(ultimo[1]) / porTira) : 0;
         const producto = await tx.producto.create({
           data: {
             codigo: codigoEjemplo(i + 1),
             descripcion: p.nombre,
-            precioCentavos: centavos(p.precio),
+            precioCentavos: vendeTira ? centavos(p.precioUnidad!) : centavos(p.precio),
+            precioCompraCentavos: costoUnitario,
             stockMinimo: p.minimo,
-            unidadesPorEnvase: porEnvase,
-            precioUnidadCentavos: p.precioUnidad && porEnvase > 1 ? centavos(p.precioUnidad) : null,
+            unidadesPorTira: vendeTira ? porTira : 0,
+            precioTiraCentavos: vendeTira ? centavos(p.precio) : null,
+            empaque: p.empaque ?? 'TIRA',
+            existencia: unidades,
             tipoId: tipos.get(p.tipo)!,
             presentacionId: presentaciones.get(p.pres)!,
             laboratorioId: labs.get(p.lab)!,
           },
         });
-        ids.push(producto.id);
         for (const lote of p.lotes) {
           const lista = porProveedor.get(lote[3]) ?? [];
-          lista.push({ productoId: producto.id, porEnvase, lote });
+          lista.push({ productoId: producto.id, unidades: lote[0] * porTira, costoUnitario: Math.round(centavos(lote[1]) / porTira) });
           porProveedor.set(lote[3], lista);
         }
       }
 
-      // Una compra por proveedor (con su factura de ejemplo); cada línea crea su lote.
+      // Una compra por proveedor. El stock ya quedó en el producto; la compra es el historial.
       let factura = 1520;
       for (const [proveedor, lineas] of porProveedor) {
-        const total = lineas.reduce((s, l) => s + l.lote[0] * centavos(l.lote[1]), 0);
+        const total = lineas.reduce((s, l) => s + l.unidades * l.costoUnitario, 0);
         const compra = await tx.compra.create({
           data: {
             usuarioId: admin.id,
@@ -324,25 +331,11 @@ export async function sembrarDatosDemo(prisma: PrismaClient) {
             observacion: 'Inventario de demostración',
             totalCentavos: total,
             fecha: enDias(-7),
+            detalles: { create: lineas.map((l) => ({ productoId: l.productoId, cantidad: l.unidades, costoCentavos: l.costoUnitario })) },
           },
         });
-        for (const [n, { productoId, porEnvase, lote }] of lineas.entries()) {
-          const [envases, costo, dias] = lote;
-          const unidades = envases * porEnvase;
-          await tx.lote.create({
-            data: {
-              productoId,
-              compraId: compra.id,
-              numero: `L${compra.id}${String(n + 1).padStart(3, '0')}`,
-              vencimiento: dias === null ? null : enDias(dias),
-              cantidadInicial: unidades,
-              existencia: unidades,
-              costoCentavos: Math.round(centavos(costo) / porEnvase),
-            },
-          });
-        }
+        void compra;
       }
-      await sincronizarExistencia(tx, ids);
 
       // Clientes frecuentes
       await tx.cliente.createMany({ data: CLIENTES });

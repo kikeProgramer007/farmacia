@@ -88,7 +88,7 @@ export function CampanaNotificaciones() {
   const abrirNotificacion = (n: Notificacion) => {
     if (!n.leida) marcarLeida.mutate(n.id);
     cerrar();
-    if (n.enlace) void navigate(n.enlace);
+    if (n.enlace) void navigate(n.enlace, { replace: true });
   };
 
   const leerTodas = async () => {
@@ -104,8 +104,6 @@ export function CampanaNotificaciones() {
     ? [
         { n: inventario.agotados, texto: 'Productos agotados', icono: 'times-circle', color: 'danger', alerta: 'agotados', badge: 'danger' },
         { n: inventario.stockBajo, texto: 'Con stock bajo', icono: 'exclamation-triangle', color: 'warning', alerta: 'stock_bajo', badge: 'warning' },
-        { n: inventario.porVencer, texto: `Vencen en ${inventario.diasPorVencer} días`, icono: 'clock-o', color: 'pink', alerta: 'por_vencer', badge: 'pink' },
-        { n: inventario.vencidos, texto: 'Lotes vencidos', icono: 'ban', color: 'danger', alerta: 'vencidos', badge: 'danger' },
       ].filter((a) => a.n > 0)
     : [];
 
@@ -145,7 +143,7 @@ export function CampanaNotificaciones() {
           <ul className="dropdown-menu dropdown-navbar navbar-pink">
             {alertas.map((a) => (
               <li key={a.alerta}>
-                <Link to={`/productos?alerta=${a.alerta}`} onClick={cerrar}>
+                <Link to={`/productos?alerta=${a.alerta}`} replace onClick={cerrar}>
                   <div className="clearfix">
                     <span className="pull-left">
                       <i className={`btn btn-xs no-hover btn-${a.color} fa fa-${a.icono}`} aria-hidden="true" /> {a.texto}
@@ -188,7 +186,7 @@ export function CampanaNotificaciones() {
         </li>
 
         <li className="dropdown-footer">
-          <Link to="/notificaciones" onClick={cerrar}>
+          <Link to="/notificaciones" replace onClick={cerrar}>
             Ver todas las notificaciones <i className="ace-icon fa fa-arrow-right" aria-hidden="true" />
           </Link>
         </li>

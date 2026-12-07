@@ -10,6 +10,7 @@ import { CampoPeriodo } from '@/shared/ui/CampoPeriodo';
 import { Infobox } from '@/shared/ui/Infobox';
 import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { gastosApi, NOMBRE_METODO, useCategoriasGasto, useGastos, type Gasto, type MetodoGasto } from './api';
@@ -81,24 +82,26 @@ export function GastosPage() {
           <strong>{g.monto}</strong>
         ),
     },
-    { titulo: 'Ver', className: 'col-acciones', celda: (g) => <BotonIcono icono="eye" titulo={`Ver gasto ${g.id}`} onClick={() => setDetalle(g.id)} /> },
+    { titulo: 'Ver', className: 'col-acciones', celda: (g) => <BotonIcono icono="eye" titulo="Ver gasto" etiqueta={`Ver gasto ${g.id}`} onClick={() => setDetalle(g.id)} /> },
   ];
 
   return (
     <>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="red" icono="credit-card" valor={d && `Bs ${d.totalGastado}`} titulo={`Gastado (${periodo})`} />
-        <Infobox color="green" icono="money" valor={d && `Bs ${d.porMetodo.efectivo}`} titulo="De la caja (efectivo)" />
-        <Infobox color="blue" icono="qrcode" valor={d && `Bs ${d.porMetodo.qr}`} titulo="Por QR" />
+        <Infobox color="red" icono="credit-card" valor={d && `Bs ${d.totalGastado}`} titulo={`Gastado (${periodo})`} ayuda="Total gastado en el período." />
+        <Infobox color="green" icono="money" valor={d && `Bs ${d.porMetodo.efectivo}`} titulo="De la caja (efectivo)" ayuda="Pagado con efectivo de la caja." />
+        <Infobox color="blue" icono="qrcode" valor={d && `Bs ${d.porMetodo.qr}`} titulo="Por QR" ayuda="Pagado por QR (no sale del cajón)." />
       </div>
 
       <Widget
         titulo="Gastos"
         icono="credit-card"
         acciones={
-          <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
-            <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo gasto
-          </button>
+          <Tooltip texto="Registrar un gasto">
+            <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
+              <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo gasto
+            </button>
+          </Tooltip>
         }
       >
         <BarraFiltros

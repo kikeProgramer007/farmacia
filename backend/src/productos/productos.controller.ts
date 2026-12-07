@@ -52,27 +52,20 @@ export class ProductosController {
     return this.productos.obtener(id);
   }
 
-  // POST /api/productos  (stockInicial opcional: crea el primer lote)
+  // POST /api/productos  (stockInicial opcional: unidades que ya están en estantería)
   @Post()
   crear(@Body({ schema: crearProductoSchema }) dto: CrearProductoDto) {
     return this.productos.crear(dto);
   }
 
-  // GET /api/productos/:id/lotes  -> lotes con stock, el que vence primero arriba
-  @Get(':id/lotes')
-  lotes(@Param('id', ParseIntPipe) id: number) {
-    return this.productos.lotes(id);
-  }
-
-  // POST /api/productos/:id/lotes/:loteId/ajustes  { "cantidad": -2, "motivo": "Rotura" }
-  @Post(':id/lotes/:loteId/ajustes')
+  // POST /api/productos/:id/ajustes  { "cantidad": -2, "motivo": "Rotura" }
+  @Post(':id/ajustes')
   ajustar(
     @Param('id', ParseIntPipe) id: number,
-    @Param('loteId', ParseIntPipe) loteId: number,
     @Body({ schema: ajusteSchema }) dto: AjusteDto,
     @UsuarioActual() usuario: UsuarioSesion,
   ) {
-    return this.productos.ajustar(id, loteId, dto, usuario);
+    return this.productos.ajustar(id, dto, usuario);
   }
 
   @Patch(':id')

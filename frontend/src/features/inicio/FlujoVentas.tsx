@@ -68,11 +68,12 @@ export function FlujoVentas() {
           icono="money"
           valor={t && `Bs ${t.resumen.total}`}
           titulo="Vendido"
+          ayuda="Total vendido en el período."
         />
-        <Infobox color="blue" icono="shopping-cart" valor={t?.resumen.ventas} titulo={t?.resumen.anuladas ? `Ventas (${t.resumen.anuladas} anuladas)` : 'Ventas'} />
-        <Infobox color="orange" icono="ticket" valor={t && `Bs ${t.resumen.ticketPromedio}`} titulo="Ticket promedio" />
-        <Infobox color="blue2" icono="money" valor={t && `Bs ${t.resumen.cobradoEfectivo}`} titulo="Cobrado en efectivo" />
-        <Infobox color="purple" icono="qrcode" valor={t && `Bs ${t.resumen.cobradoQr}`} titulo="Cobrado por QR" />
+        <Infobox color="blue" icono="shopping-cart" valor={t?.resumen.ventas} titulo={t?.resumen.anuladas ? `Ventas (${t.resumen.anuladas} anuladas)` : 'Ventas'} ayuda="Cantidad de ventas del período." />
+        <Infobox color="orange" icono="ticket" valor={t && `Bs ${t.resumen.ticketPromedio}`} titulo="Ticket promedio" ayuda="Promedio por venta." />
+        <Infobox color="blue2" icono="money" valor={t && `Bs ${t.resumen.cobradoEfectivo}`} titulo="Cobrado en efectivo" ayuda="Ventas pagadas en efectivo." />
+        <Infobox color="purple" icono="qrcode" valor={t && `Bs ${t.resumen.cobradoQr}`} titulo="Cobrado por QR" ayuda="Ventas pagadas por QR." />
       </div>
 
       <div className="row">

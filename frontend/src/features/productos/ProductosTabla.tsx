@@ -2,9 +2,9 @@ import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
 import { notificar } from '@/shared/lib/notificar';
 import { useDesactivarProducto, useProductos } from './hooks';
-import { EtiquetaVencimiento } from './EtiquetaVencimiento';
-import { textoStock } from './fechas';
 import type { ParametrosProductos, Producto } from './types';
+import { nombreEmpaque } from './empaques';
+import { Tooltip } from '@/shared/ui/Tooltip';
 
 interface Props {
   parametros: ParametrosProductos;
@@ -13,12 +13,12 @@ interface Props {
   onCambiarPagina: (pagina: number) => void;
   onCambiarPorPagina: (cantidad: number) => void;
   onEditar?: (producto: Producto) => void;
-  onVerLotes: (producto: Producto) => void;
+  onAjustar: (producto: Producto) => void;
   /** El buscador está en la barra de filtros. */
   ocultarBuscador?: boolean;
 }
 
-export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina, onCambiarPorPagina, onEditar, onVerLotes, ocultarBuscador }: Props) {
+export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina, onCambiarPorPagina, onEditar, onAjustar, ocultarBuscador }: Props) {
   const consulta = useProductos(parametros);
   const desactivar = useDesactivarProducto();
 
@@ -55,7 +55,11 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
       celda: (p) => (
         <>
           {p.precio}
-          {p.precioUnidad && <small className="producto-sub" title="Precio por unidad suelta">unid. {p.precioUnidad}</small>}
+          {p.precioTira && (
+            <small className="producto-sub" title={`Precio por ${nombreEmpaque(p.empaque).toLowerCase()} de ${p.unidadesPorTira}`}>
+              {nombreEmpaque(p.empaque).toLowerCase()} x{p.unidadesPorTira} {p.precioTira}
+            </small>
+          )}
         </>
       ),
     },
@@ -63,19 +67,11 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
       titulo: 'Stock',
       className: 'text-center',
       celda: (p) => (
-        <button type="button" className="btn-enlace" title="Ver lotes" onClick={() => onVerLotes(p)}>
-          <Stock cantidad={p.existencia} minimo={p.stockMinimo} porEnvase={p.unidadesPorEnvase} envase={p.presentacion.nombreCorto} />
-        </button>
-      ),
-    },
-    {
-      titulo: 'Vence',
-      className: 'text-center',
-      celda: (p) => (
-        <>
-          <EtiquetaVencimiento fecha={p.proximoVencimiento} estado={p.alertaVencimiento ?? 'ok'} />
-          {p.lotesConStock > 1 && <small className="mas-lotes hidden-xs" title="Lotes con stock"> +{p.lotesConStock - 1}</small>}
-        </>
+        <Tooltip texto="Ajuste: corregir inventario (no para mercadería nueva)">
+          <button type="button" className="btn-enlace" onClick={() => onAjustar(p)}>
+            <Stock cantidad={p.existencia} minimo={p.stockMinimo} />
+          </button>
+        </Tooltip>
       ),
     },
     {
@@ -88,7 +84,7 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
           onEliminar={onEditar ? () => eliminar(p) : undefined}
           deshabilitado={desactivar.isPending}
         >
-          <BotonIcono icono="cubes" titulo={`Lotes de ${p.descripcion}`} color="orange" onClick={() => onVerLotes(p)} />
+          <BotonIcono icono="sliders" titulo="Ajuste (corregir inventario)" etiqueta={`Ajuste de ${p.descripcion}`} color="orange" onClick={() => onAjustar(p)} />
         </BotonesFila>
       ),
     },
@@ -111,10 +107,8 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
   );
 }
 
-function Stock({ cantidad, minimo, porEnvase, envase }: { cantidad: number; minimo: number; porEnvase: number; envase: string }) {
-  const texto = textoStock(cantidad, porEnvase, envase);
-  const detalle = porEnvase > 1 ? ` (${cantidad} unidades)` : '';
+function Stock({ cantidad, minimo }: { cantidad: number; minimo: number }) {
   if (cantidad === 0) return <span className="badge badge-danger" title="Agotado">0</span>;
-  if (cantidad <= minimo) return <span className="badge badge-warning" title={`Stock bajo (mínimo ${minimo})${detalle}`}>{texto}</span>;
-  return <span className="badge badge-success" title={detalle || undefined}>{texto}</span>;
+  if (cantidad <= minimo) return <span className="badge badge-warning" title={`Stock bajo (mínimo ${minimo})`}>{cantidad}</span>;
+  return <span className="badge badge-success">{cantidad}</span>;
 }

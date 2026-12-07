@@ -10,6 +10,7 @@ import { CampoPeriodo } from '@/shared/ui/CampoPeriodo';
 import { Infobox } from '@/shared/ui/Infobox';
 import { MultiSelect } from '@/shared/ui/MultiSelect';
 import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { ingresosApi, NOMBRE_METODO, useCategoriasIngreso, useIngresos, type Ingreso, type MetodoIngreso } from './api';
@@ -81,24 +82,26 @@ export function IngresosPage() {
           <strong>{g.monto}</strong>
         ),
     },
-    { titulo: 'Ver', className: 'col-acciones', celda: (g) => <BotonIcono icono="eye" titulo={`Ver ingreso ${g.id}`} onClick={() => setDetalle(g.id)} /> },
+    { titulo: 'Ver', className: 'col-acciones', celda: (g) => <BotonIcono icono="eye" titulo="Ver ingreso" etiqueta={`Ver ingreso ${g.id}`} onClick={() => setDetalle(g.id)} /> },
   ];
 
   return (
     <>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="plus-circle" valor={d && `Bs ${d.totalIngresado}`} titulo={`Ingresado (${periodo})`} />
-        <Infobox color="orange" icono="money" valor={d && `Bs ${d.porMetodo.efectivo}`} titulo="A la caja (efectivo)" />
-        <Infobox color="blue" icono="qrcode" valor={d && `Bs ${d.porMetodo.qr}`} titulo="Por QR" />
+        <Infobox color="green" icono="plus-circle" valor={d && `Bs ${d.totalIngresado}`} titulo={`Ingresado (${periodo})`} ayuda="Total ingresado en el período." />
+        <Infobox color="orange" icono="money" valor={d && `Bs ${d.porMetodo.efectivo}`} titulo="A la caja (efectivo)" ayuda="Ingresos en efectivo al cajón." />
+        <Infobox color="blue" icono="qrcode" valor={d && `Bs ${d.porMetodo.qr}`} titulo="Por QR" ayuda="Ingresos cobrados por QR." />
       </div>
 
       <Widget
         titulo="Otros ingresos"
         icono="plus-circle"
         acciones={
-          <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
-            <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo ingreso
-          </button>
+          <Tooltip texto="Registrar un ingreso">
+            <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
+              <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo ingreso
+            </button>
+          </Tooltip>
         }
       >
         <BarraFiltros

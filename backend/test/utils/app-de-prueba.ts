@@ -20,7 +20,7 @@ export interface AppDePrueba {
   /** Inicia sesión y abre la caja (abrirCaja = false para no abrirla). */
   login: (usuario: string, clave: string, abrirCaja?: boolean) => Promise<string>;
   crearUsuario: (usuario: string, permisos: string[], esAdmin?: boolean) => Promise<{ id: number; token: string }>;
-  /** Crea un producto con un lote (si existencia > 0). Precio y costo en centavos. */
+  /** Crea un producto. Precio y costo en centavos. `loteId` queda igual al id (las ventas ya no usan lote). */
   crearProducto: (datos: {
     existencia: number;
     precio?: number;
@@ -28,12 +28,13 @@ export interface AppDePrueba {
     vencimiento?: string | null;
     codigo?: string;
     stockMinimo?: number;
+    unidadesPorTira?: number;
+    precioTira?: number;
   }) => Promise<{ id: number; loteId: number }>;
-  /** Agrega otro lote a un producto existente. */
+  /** Suma unidades al stock del producto. Devuelve el id del producto. */
   crearLote: (productoId: number, datos: { existencia: number; costo?: number; vencimiento?: string | null }) => Promise<number>;
-  /** Stock total del producto. */
   stock: (productoId: number) => Promise<number>;
-  stockLote: (loteId: number) => Promise<number>;
+  stockLote: (productoId: number) => Promise<number>;
   cerrar: () => Promise<void>;
 }
 
@@ -97,18 +98,12 @@ export async function crearAppDePrueba(): Promise<AppDePrueba> {
     return token;
   };
 
-  const crearLote: AppDePrueba['crearLote'] = async (productoId, { existencia, costo = 600, vencimiento = null }) => {
-    const lote = await prisma.lote.create({
-      data: {
-        productoId,
-        vencimiento: vencimiento ? new Date(`${vencimiento}T00:00:00Z`) : null,
-        cantidadInicial: existencia,
-        existencia,
-        costoCentavos: costo,
-      },
+  const crearLote: AppDePrueba['crearLote'] = async (productoId, { existencia, costo = 600 }) => {
+    await prisma.producto.update({
+      where: { id: productoId },
+      data: { existencia: { increment: existencia }, precioCompraCentavos: costo },
     });
-    await prisma.producto.update({ where: { id: productoId }, data: { existencia: { increment: existencia } } });
-    return lote.id;
+    return productoId;
   };
 
   return {
@@ -130,27 +125,30 @@ export async function crearAppDePrueba(): Promise<AppDePrueba> {
       });
       return { id: creado.id, token: await login(usuario, CLAVE_USUARIOS) };
     },
-    async crearProducto({ existencia, precio = 1000, costo = 600, vencimiento = null, codigo: cod, stockMinimo = 10 }) {
+    async crearProducto({ existencia, precio = 1000, costo = 600, codigo: cod, stockMinimo = 10, unidadesPorTira = 0, precioTira }) {
       const p = await prisma.producto.create({
         data: {
           codigo: cod ?? `T${String(++codigo).padStart(5, '0')}`,
           descripcion: `Producto de prueba ${codigo}`,
           precioCentavos: precio,
+          precioCompraCentavos: costo,
           stockMinimo,
+          unidadesPorTira,
+          precioTiraCentavos: precioTira ?? null,
+          existencia,
           ...catalogo,
         },
       });
-      const loteId = existencia > 0 ? await crearLote(p.id, { existencia, costo, vencimiento }) : 0;
-      return { id: p.id, loteId };
+      return { id: p.id, loteId: p.id };
     },
     crearLote,
     async stock(productoId) {
       const p = await prisma.producto.findUniqueOrThrow({ where: { id: productoId }, select: { existencia: true } });
       return p.existencia;
     },
-    async stockLote(loteId) {
-      const l = await prisma.lote.findUniqueOrThrow({ where: { id: loteId }, select: { existencia: true } });
-      return l.existencia;
+    async stockLote(productoId) {
+      const p = await prisma.producto.findUniqueOrThrow({ where: { id: productoId }, select: { existencia: true } });
+      return p.existencia;
     },
     async cerrar() {
       await app.close();

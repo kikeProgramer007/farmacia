@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Tooltip, type TonoTooltip } from './Tooltip';
 
 // Íconos de acción por fila, al estilo "action-buttons" de Ace.
 interface Props {
@@ -10,30 +11,40 @@ interface Props {
   children?: ReactNode;
 }
 
+const TONO_POR_COLOR: Record<'blue' | 'red' | 'orange', TonoTooltip> = {
+  blue: 'info',
+  red: 'error',
+  orange: 'warning',
+};
+
 export function BotonesFila({ nombre, onEditar, onEliminar, deshabilitado, children }: Props) {
   return (
     <div className="action-buttons">
-      {onEditar && <BotonIcono icono="pencil" titulo={`Editar ${nombre}`} color="blue" onClick={onEditar} deshabilitado={deshabilitado} />}
+      {onEditar && <BotonIcono icono="pencil" titulo="Editar" etiqueta={`Editar ${nombre}`} color="blue" onClick={onEditar} deshabilitado={deshabilitado} />}
       {children}
-      {onEliminar && <BotonIcono icono="trash-o" titulo={`Eliminar ${nombre}`} color="red" onClick={onEliminar} deshabilitado={deshabilitado} />}
+      {onEliminar && <BotonIcono icono="trash-o" titulo="Eliminar" etiqueta={`Eliminar ${nombre}`} color="red" onClick={onEliminar} deshabilitado={deshabilitado} />}
     </div>
   );
 }
 
 interface PropsIcono {
   icono: string;
+  /** Texto breve del tooltip (Ace). */
   titulo: string;
+  /** aria-label completo; por defecto usa titulo. */
+  etiqueta?: string;
   color?: 'blue' | 'red' | 'orange';
   onClick: () => void;
   deshabilitado?: boolean;
 }
 
-export function BotonIcono({ icono, titulo, color = 'blue', onClick, deshabilitado }: PropsIcono) {
-  // El title corto ("Editar") sirve de tooltip; aria-label incluye el registro para lectores de pantalla.
-  const corto = titulo.split(' ')[0];
+/** Acciones de tabla: tooltip a la izquierda (Ace), con tono según el color del ícono. */
+export function BotonIcono({ icono, titulo, etiqueta, color = 'blue', onClick, deshabilitado }: PropsIcono) {
   return (
-    <button type="button" className={`btn-icono ${color}`} title={corto} aria-label={titulo} onClick={onClick} disabled={deshabilitado}>
-      <i className={`ace-icon fa fa-${icono} bigger-130`} aria-hidden="true" />
-    </button>
+    <Tooltip texto={titulo} posicion="left" tono={TONO_POR_COLOR[color]}>
+      <button type="button" className={`btn-icono ${color}`} aria-label={etiqueta ?? titulo} onClick={onClick} disabled={deshabilitado}>
+        <i className={`ace-icon fa fa-${icono} bigger-130`} aria-hidden="true" />
+      </button>
+    </Tooltip>
   );
 }

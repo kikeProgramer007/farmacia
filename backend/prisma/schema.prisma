@@ -254,18 +254,20 @@ model Producto {
   id             Int       @id @default(autoincrement())
   codigo         String    @unique // código de barras
   descripcion    String
+  // Precio de venta de UNA unidad (tableta, frasco, ampolla…)
   precioCentavos Int       @map("precio_centavos")
-  // Total en stock = suma de la existencia de sus lotes activos.
-  // Se guarda aquí para que listados y búsquedas sean rápidos; se actualiza
-  // en la misma transacción que modifica un lote.
+  // Precio de compra de UNA unidad. Con el de venta se calcula la ganancia.
+  precioCompraCentavos Int @default(0) @map("precio_compra_centavos")
+  // Stock en unidades. Las compras lo suman y las ventas lo restan.
   existencia     Int       @default(0)
   // Con esta cantidad o menos el producto aparece con "stock bajo" (en unidades)
   stockMinimo    Int       @default(10) @map("stock_minimo")
-  // Venta fraccionada: cuántas unidades trae el envase (caja de 10 tabletas = 10).
-  // El stock (existencia y lotes) se cuenta en UNIDADES; precioCentavos es el del envase.
-  unidadesPorEnvase    Int  @default(1) @map("unidades_por_envase")
-  // Precio de una unidad suelta; null = no se vende suelto
-  precioUnidadCentavos Int? @map("precio_unidad_centavos")
+  // 0 = solo se vende por unidad. Mayor a 1 = también se vende el empaque (ej. tira de 12 tabletas).
+  unidadesPorTira    Int  @default(0) @map("unidades_por_tira")
+  // Precio del empaque completo; null = no se vende por empaque
+  precioTiraCentavos Int? @map("precio_tira_centavos")
+  // Cómo se llama ese empaque: TIRA, BLISTER, FRASCO, SOBRE, PAQUETE o PAR
+  empaque            String @default("TIRA")
   laboratorioId  Int       @map("laboratorio_id")
   presentacionId Int       @map("presentacion_id")
   tipoId         Int       @map("tipo_id")
@@ -280,6 +282,8 @@ model Producto {
   tipo         Tipo           @relation(fields: [tipoId], references: [id], onDelete: Restrict)
   lotes        Lote[]
   detalles     DetalleVenta[]
+  detallesCompra DetalleCompra[]
+  ajustes      AjusteInventario[]
   imagen       ProductoImagen?
 
   @@index([descripcion])
@@ -296,6 +300,10 @@ model Lote {
   numero          String    @default("")
   // null = no controla vencimiento (ej: alcohol en gel)
   vencimiento     DateTime?
+  // Fecha de fabricación del lote (opcional)
+  fabricado       DateTime?
+  // Fecha en que se compró / recibió este lote
+  comprado        DateTime?
   // Cantidades en UNIDADES (si el envase trae 10, una caja = 10)
   cantidadInicial Int       @map("cantidad_inicial")
   existencia      Int
@@ -335,6 +343,7 @@ model Compra {
   proveedor  Proveedor? @relation(fields: [proveedorId], references: [id], onDelete: Restrict)
   anuladaPor Usuario?   @relation("CompraAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
   lotes      Lote[]
+  detalles   DetalleCompra[]
 
   @@index([fecha])
   @@index([proveedorId])
@@ -357,20 +366,39 @@ model Proveedor {
   @@map("proveedor")
 }
 
-// Correcciones de stock con motivo: rotura, vencido retirado, conteo físico...
-model AjusteInventario {
-  id        Int      @id @default(autoincrement())
-  fecha     DateTime @default(now())
-  loteId    Int      @map("lote_id")
-  usuarioId Int      @map("usuario_id")
-  // Positivo suma, negativo resta
-  cantidad  Int
-  motivo    String
+// Línea de una compra: cantidad y costo por UNIDAD. El stock queda en el producto.
+model DetalleCompra {
+  id            Int @id @default(autoincrement())
+  compraId      Int @map("compra_id")
+  productoId    Int @map("producto_id")
+  cantidad      Int
+  costoCentavos Int @map("costo_centavos")
 
-  lote    Lote    @relation(fields: [loteId], references: [id], onDelete: Restrict)
-  usuario Usuario @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
+  compra   Compra   @relation(fields: [compraId], references: [id], onDelete: Restrict)
+  producto Producto @relation(fields: [productoId], references: [id], onDelete: Restrict)
+
+  @@index([compraId])
+  @@index([productoId])
+  @@map("detalle_compra")
+}
+
+// Correcciones de stock con motivo: rotura, conteo físico...
+model AjusteInventario {
+  id         Int      @id @default(autoincrement())
+  fecha      DateTime @default(now())
+  loteId     Int?     @map("lote_id")
+  productoId Int?     @map("producto_id")
+  usuarioId  Int      @map("usuario_id")
+  // Positivo suma, negativo resta
+  cantidad   Int
+  motivo     String
+
+  lote     Lote?    @relation(fields: [loteId], references: [id], onDelete: Restrict)
+  producto Producto? @relation(fields: [productoId], references: [id], onDelete: Restrict)
+  usuario  Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Restrict)
 
   @@index([loteId])
+  @@index([productoId])
   @@index([fecha])
   @@map("ajuste_inventario")
 }
@@ -467,9 +495,11 @@ model DetalleVenta {
   totalCentavos     Int    @map("total_centavos")
   // Costo del lote por cada unidad de "cantidad" de esta línea (0 en servicios)
   costoCentavos     Int    @default(0) @map("costo_centavos")
-  // true = se vendieron unidades sueltas; false = envases completos
+  // Histórico: true = la línea se vendió suelta cuando el precio principal era el envase.
   fraccion          Boolean @default(false)
-  // Unidades descontadas del lote (cantidad × unidades del envase si no es fracción)
+  // true = se vendió una tira (cantidad de tiras); false = unidades sueltas
+  porTira           Boolean @default(false) @map("por_tira")
+  // Unidades descontadas del stock (cantidad, o cantidad × unidades de la tira)
   unidades          Int     @default(0)
 
   venta    Venta     @relation(fields: [ventaId], references: [id], onDelete: Restrict)

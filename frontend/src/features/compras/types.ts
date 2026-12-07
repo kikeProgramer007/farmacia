@@ -4,26 +4,38 @@ export interface ProductoCompra {
   descripcion: string;
   presentacion: string;
   laboratorio: string;
+  imagen: string | null;
   precio: string;
+  precioCompra: string;
   existencia: number;
-  /** Unidades que trae el envase: la compra se carga por envase. */
-  unidadesPorEnvase: number;
+  stockMinimo: number;
   exacto: boolean;
+  /** Última compra de este producto al proveedor elegido; null = nunca se le compró. */
+  delProveedor: { fecha: string; costo: string } | null;
 }
 
 export interface ItemCompraPayload {
   productoId: number;
   cantidad: number;
   costo: string;
-  vencimiento: string | null;
-  numero: string;
-  precioVenta: string | null;
+  /** Fecha ISO aaaa-mm-dd; null = este lote no controla vencimiento. */
+  vencimiento?: string | null;
+  /** Fecha de fabricación (opcional). */
+  fabricado?: string | null;
+  /** Fecha en que se compró / recibió el lote. */
+  comprado?: string | null;
+  /** N° de lote del fabricante (opcional). */
+  numero?: string;
+  /** Si viene, actualiza el precio de venta del producto. */
+  precioVenta?: string | null;
 }
 
 export interface CompraPayload {
   proveedorId: number | null;
   documento: string;
   observacion: string;
+  /** Fecha de compra (aaaa-mm-dd); aplica a la cabecera y a los lotes. */
+  fecha?: string;
   items: ItemCompraPayload[];
 }
 
@@ -37,15 +49,9 @@ export interface Compra {
   total: string;
   anulacion: { fecha: string; motivo: string; usuario: { id: number; nombre: string } | null } | null;
   items: {
-    loteId: number;
+    id: number;
     producto: { id: number; codigo: string; descripcion: string; presentacion: string };
-    numero: string;
-    vencimiento: string | null;
-    unidadesPorEnvase: number;
-    /** Envases comprados */
     cantidad: number;
-    unidades: number;
-    existencia: number;
     costo: string;
     subtotal: string;
   }[];
@@ -56,6 +62,9 @@ export interface CompraResumen {
   fecha: string;
   proveedor: string;
   documento: string;
+  observacion: string;
+  /** Registrado desde el modal Ingreso de stock. */
+  ingresoStock: boolean;
   usuario: string;
   productos: number;
   total: string;

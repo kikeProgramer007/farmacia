@@ -26,11 +26,10 @@ export function ReporteInventario() {
         </button>
       </div>
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={r && `Bs ${r.valor}`} titulo="Valor del inventario" />
-        <Infobox color="blue" icono="medkit" valor={r?.productos} titulo="Productos activos" />
-        <Infobox color="blue" icono="cubes" valor={r?.unidades} titulo="Unidades en stock" />
-        <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo={r?.sinStock ? `Stock bajo · ${r.sinStock} sin stock` : 'Stock bajo'} />
-        <Infobox color="red" icono="ban" valor={r && `${r.vencidos} / ${r.porVencer}`} titulo="Vencidos / por vencer" />
+        <Infobox color="green" icono="money" valor={r && `Bs ${r.valor}`} titulo="Valor del inventario" ayuda="Valor del stock al costo." />
+        <Infobox color="blue" icono="medkit" valor={r?.productos} titulo="Productos activos" ayuda="Productos en el catálogo." />
+        <Infobox color="blue" icono="cubes" valor={r?.unidades} titulo="Unidades en stock" ayuda="Unidades en existencia." />
+        <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo={r?.sinStock ? `Stock bajo · ${r.sinStock} sin stock` : 'Stock bajo'} ayuda="En o bajo el mínimo." />
       </div>
 
       <Widget

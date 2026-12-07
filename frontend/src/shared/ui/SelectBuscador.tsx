@@ -1,5 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { normalizar } from '@/shared/lib/paginarLocal';
+import { CapaFlotante } from './CapaFlotante';
+import { Tooltip } from './Tooltip';
 
 export interface OpcionSelect {
   id: number;
@@ -40,6 +42,8 @@ export function SelectBuscador(props: Props) {
   const [texto, setTexto] = useState('');
   const [indice, setIndice] = useState(0);
   const contenedor = useRef<HTMLDivElement>(null);
+  const campo = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const buscador = useRef<HTMLInputElement>(null);
   const listaId = useId();
 
@@ -58,7 +62,8 @@ export function SelectBuscador(props: Props) {
   useEffect(() => {
     if (!abierto) return;
     const alClic = (e: MouseEvent) => {
-      if (!contenedor.current?.contains(e.target as Node)) setAbierto(false);
+      const t = e.target as Node;
+      if (!contenedor.current?.contains(t) && !menu.current?.contains(t)) setAbierto(false);
     };
     document.addEventListener('mousedown', alClic);
     return () => document.removeEventListener('mousedown', alClic);
@@ -98,6 +103,7 @@ export function SelectBuscador(props: Props) {
     <div className={`select-buscador${onAgregar ? ' con-agregar' : ''}${props.invalido ? ' invalido' : ''}`} ref={contenedor}>
       <div className="select-buscador-fila">
         <button
+          ref={campo}
           id={props.id}
           type="button"
           className={`form-control select-buscador-campo${abierto ? ' abierto' : ''}`}
@@ -126,16 +132,18 @@ export function SelectBuscador(props: Props) {
           <i className={`ace-icon fa fa-caret-${abierto ? 'up' : 'down'}`} aria-hidden="true" />
         </button>
         {onAgregar && (
-          <button type="button" className="btn btn-sm btn-white btn-primary select-buscador-agregar" title={props.textoAgregar ?? 'Agregar nuevo'}
-            aria-label={props.textoAgregar ?? 'Agregar nuevo'} disabled={props.disabled} onClick={() => onAgregar('')}>
-            <i className="ace-icon fa fa-plus" aria-hidden="true" />
-            {props.textoVisible && <span className="hidden-xs"> {props.textoAgregar ?? 'Nuevo'}</span>}
-          </button>
+          <Tooltip texto={props.textoAgregar ?? 'Agregar nuevo'}>
+            <button type="button" className="btn btn-sm btn-white btn-primary select-buscador-agregar"
+              aria-label={props.textoAgregar ?? 'Agregar nuevo'} disabled={props.disabled} onClick={() => onAgregar('')}>
+              <i className="ace-icon fa fa-plus" aria-hidden="true" />
+              {props.textoVisible && <span className="hidden-xs"> {props.textoAgregar ?? 'Nuevo'}</span>}
+            </button>
+          </Tooltip>
         )}
       </div>
 
       {abierto && (
-        <div className="select-buscador-menu">
+        <CapaFlotante ancla={campo} refCapa={menu} className="select-buscador-menu" mismoAncho>
           <div className="select-buscador-busqueda">
             <input
               ref={buscador}
@@ -169,7 +177,7 @@ export function SelectBuscador(props: Props) {
               </li>
             )}
           </ul>
-        </div>
+        </CapaFlotante>
       )}
     </div>
   );

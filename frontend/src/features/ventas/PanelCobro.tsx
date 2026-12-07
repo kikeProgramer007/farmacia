@@ -1,3 +1,4 @@
+import { InputMonto } from '@/shared/ui/InputMonto';
 import { repartirPago, type Totales } from './carrito';
 import { aCentavos, aMonto } from './dinero';
 import { SelectorCliente } from './SelectorCliente';
@@ -16,7 +17,6 @@ interface Props {
   onCambiarRecibido: (texto: string) => void;
   cobrando: boolean;
   onCobrar: () => void;
-  onVaciar: () => void;
   hayLineas: boolean;
 }
 
@@ -80,13 +80,24 @@ export function PanelCobro(props: Props) {
           <label htmlFor="monto-qr" className="cobro-etiqueta">Monto pagado por QR</label>
           <div className="input-group">
             <span className="input-group-addon">Bs</span>
-            <input id="monto-qr" className="form-control text-right" inputMode="decimal" placeholder="0.00"
+            <InputMonto id="monto-qr" className="form-control text-right" placeholder="0.00"
               value={props.montoQr} onChange={(e) => props.onCambiarQr(e.target.value)} disabled={!props.hayLineas} />
           </div>
           {reparto.error && props.montoQr.trim() ? (
             <small className="help-block">{reparto.error}</small>
           ) : (
-            reparto.error === null && <small className="text-muted">En efectivo: <strong>Bs {aMonto(reparto.efectivo)}</strong></small>
+            reparto.error === null && (
+              <div className="cobro-reparto" aria-live="polite">
+                <div className="cobro-reparto-item cobro-reparto-qr">
+                  <span><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Por QR</span>
+                  <strong>Bs {aMonto(reparto.qr)}</strong>
+                </div>
+                <div className="cobro-reparto-item cobro-reparto-efectivo">
+                  <span><i className="ace-icon fa fa-money" aria-hidden="true" /> En efectivo</span>
+                  <strong>Bs {aMonto(reparto.efectivo)}</strong>
+                </div>
+              </div>
+            )
           )}
         </div>
       )}
@@ -102,7 +113,7 @@ export function PanelCobro(props: Props) {
           <label htmlFor="recibido" className="cobro-etiqueta">Efectivo recibido (opcional)</label>
           <div className="input-group">
             <span className="input-group-addon">Bs</span>
-            <input id="recibido" className="form-control input-lg text-right" inputMode="decimal" placeholder="0.00"
+            <InputMonto id="recibido" className="form-control input-lg text-right" placeholder="0.00"
               value={recibido} onChange={(e) => props.onCambiarRecibido(e.target.value)} disabled={!props.hayLineas} />
           </div>
           {props.hayLineas && (
@@ -131,9 +142,6 @@ export function PanelCobro(props: Props) {
         ) : (
           <><i className="ace-icon fa fa-check" aria-hidden="true" /> Cobrar <kbd>F9</kbd></>
         )}
-      </button>
-      <button type="button" className="btn btn-default btn-block btn-sm" disabled={!props.hayLineas || props.cobrando} onClick={props.onVaciar}>
-        <i className="ace-icon fa fa-trash-o" aria-hidden="true" /> Vaciar venta
       </button>
     </div>
   );

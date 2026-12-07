@@ -133,24 +133,24 @@ export class CajaPdfService {
       [
         [`Productos (${a.unidades} unidades)`, miles(a.productos)],
         ['Costo de los productos vendidos', a.costo === '0.00' ? '0.00' : `-${miles(a.costo)}`],
-        ['Ganancia en productos', miles(a.gananciaProductos)],
-        ['Servicios', miles(a.servicios)],
+        ['Ganancia (solo productos)', miles(a.gananciaProductos)],
+        ['Servicios (no cuentan en la ganancia)', miles(a.servicios)],
         ['Descuentos otorgados (ya restados)', miles(a.descuentos)],
       ],
-      ['Ganancia total', miles(a.ganancia)],
+      ['Ganancia', miles(a.ganancia)],
     );
     if (a.gastos.cantidad) {
       pdf.tabla(
         [{ titulo: 'Después de gastos', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
         [
-          ['Ganancia total', miles(a.ganancia)],
+          ['Ganancia', miles(a.ganancia)],
           ['Gastos del día', `-${miles(a.gastos.total)}`],
         ],
         ['Ganancia neta', miles(a.gananciaNeta)],
       );
     }
     if (a.lineasSinCosto > 0) {
-      pdf.parrafo(`Atención: ${a.lineasSinCosto} producto(s) vendido(s) salieron de lotes sin costo cargado; la ganancia real es menor a la mostrada.`);
+      pdf.parrafo(`Atención: ${a.lineasSinCosto} producto(s) vendido(s) no tienen precio de compra; la ganancia real es menor a la mostrada.`);
     }
 
     if (a.porServicio.length) {

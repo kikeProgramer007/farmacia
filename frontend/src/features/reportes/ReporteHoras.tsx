@@ -36,10 +36,12 @@ export function ReporteHoras() {
 
       <div className="infobox-container fila-indicadores">
         <Infobox color="orange" icono="clock-o" valor={data?.pico ? rangoHora(data.pico.hora) : data ? '—' : undefined}
-          titulo={data?.pico ? `Hora pico · ${data.pico.promedioVentas} ventas por día` : 'Hora pico'} />
+          titulo={data?.pico ? `Hora pico · ${data.pico.promedioVentas} ventas por día` : 'Hora pico'}
+          ayuda="Hora con más ventas." />
         <Infobox color="blue" icono="calendar" valor={data?.diaPico ? DIAS[data.diaPico.dia] : data ? '—' : undefined}
-          titulo={data?.diaPico ? `Día más movido · ${data.diaPico.promedio} ventas en promedio` : 'Día más movido'} />
-        <Infobox color="grey" icono="shopping-cart" valor={data?.totalVentas} titulo={`Ventas en ${data?.periodo.dias ?? '…'} días`} />
+          titulo={data?.diaPico ? `Día más movido · ${data.diaPico.promedio} ventas en promedio` : 'Día más movido'}
+          ayuda="Día con más movimiento." />
+        <Infobox color="grey" icono="shopping-cart" valor={data?.totalVentas} titulo={`Ventas en ${data?.periodo.dias ?? '…'} días`} ayuda="Ventas en el período." />
       </div>
 
       <Widget titulo="Ventas por día de la semana y hora" icono="th" sinRelleno

@@ -2,21 +2,22 @@ import { useCallback, useEffect, useReducer, useState } from 'react';
 import { ApiError } from '@/shared/api/http';
 import { ventasApi } from './api';
 import { notificar } from '@/shared/lib/notificar';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { BuscadorProductos } from './BuscadorProductos';
 import { CarritoTabla } from './CarritoTabla';
 import { PanelCobro } from './PanelCobro';
 import { ServiciosRapidos } from './ServiciosRapidos';
 import { VentaExitosaModal } from './VentaExitosaModal';
-import { aPayload, calcularTotales, carritoReducer, fraccionable, loteSugerido, repartirPago } from './carrito';
+import { aPayload, alcanza, calcularTotales, carritoReducer, repartirPago } from './carrito';
 import { AbrirCajaModal, BarraTurno, TicketCajaModal } from '@/features/caja/TurnoCaja';
 import { turnoKeys, useTurnoActual, type TurnoCaja } from '@/features/caja/turnos';
 import { useQueryClient } from '@tanstack/react-query';
 import { aCentavos } from './dinero';
 import { useRegistrarVenta } from './hooks';
-import type { ClienteVenta, LoteVenta, MetodoPago, ProductoVenta, VentaRegistrada } from './types';
-import { formatearFecha } from '@/features/productos/fechas';
+import type { ClienteVenta, MetodoPago, ProductoVenta, VentaRegistrada } from './types';
 import { reproducirSonido } from '@/shared/lib/sonidos';
+import { nombreEmpaque } from '@/features/productos/empaques';
 
 const PUBLICO_GENERAL: ClienteVenta = { id: 1, nombre: 'Público general', telefono: '' };
 
@@ -89,44 +90,18 @@ export function NuevaVentaPage() {
     return () => window.removeEventListener('keydown', alTecla);
   }, [cobrar, reiniciar, ventaHecha]);
 
-  // Enter / lector: el lote que vence primero y todavía tiene saldo.
-  const agregarProducto = (producto: ProductoVenta) => {
-    const lote = loteSugerido(producto, lineas);
-    // Si ya no alcanza para un envase completo pero se vende suelto, se agrega por unidad.
-    if (!lote && fraccionable(producto)) {
-      const suelto = loteSugerido(producto, lineas, true);
-      if (suelto) {
-        agregarLote(producto, suelto, true);
-        notificar.info(`No queda un envase completo de "${producto.descripcion}": se agregó por unidad`);
+  const agregarProducto = (producto: ProductoVenta, porTira = false) => {
+    if (!alcanza(producto, lineas, porTira)) {
+      if (porTira && alcanza(producto, lineas, false)) {
+        notificar.info(`No alcanza para un ${nombreEmpaque(producto.empaque).toLowerCase()} de "${producto.descripcion}": se agregó por unidad`);
+        agregarProducto(producto, false);
         return;
       }
-    }
-    if (!lote) {
-      const vendible = producto.lotes.some((l) => l.estado !== 'vencido');
-      notificar.error(
-        vendible
-          ? `Ya agregaste todo el stock de "${producto.descripcion}"`
-          : producto.lotes.length
-            ? `"${producto.descripcion}" solo tiene lotes vencidos: retíralos de la estantería`
-            : `"${producto.descripcion}" no tiene stock`,
-      );
+      notificar.error(producto.existencia <= 0 ? `"${producto.descripcion}" no tiene stock` : `Ya agregaste todo el stock de "${producto.descripcion}"`);
       return;
     }
-    agregarLote(producto, lote);
-  };
-
-  const agregarLote = (producto: ProductoVenta, lote: LoteVenta, fraccion = false) => {
-    // Un lote con menos de un envase completo solo se puede vender por unidad.
-    const suelto = fraccion || (fraccionable(producto) && lote.existencia < producto.unidadesPorEnvase);
-    if (!suelto && lote.existencia < producto.unidadesPorEnvase) {
-      notificar.error(`A ese lote le quedan ${lote.existencia} unidades: no alcanza para un envase completo`);
-      return;
-    }
-    despachar({ tipo: 'agregarLote', producto, lote, fraccion: suelto });
+    despachar({ tipo: 'agregarProducto', producto, porTira });
     reproducirSonido('venta');
-    if (lote.estado === 'por_vencer' && lote.vencimiento) {
-      notificar.info(`Lote por vencer (${formatearFecha(lote.vencimiento)}): véndelo primero`);
-    }
   };
 
   const vaciar = async () => {
@@ -144,9 +119,21 @@ export function NuevaVentaPage() {
           titulo={`Detalle de la venta${lineas.length ? ` (${lineas.length})` : ''}`}
           icono="shopping-cart"
           sinRelleno
+          acciones={
+            <Tooltip texto="Vaciar la tabla">
+              <button
+                type="button"
+                className="btn btn-xs btn-danger"
+                disabled={lineas.length === 0 || registrar.isPending}
+                onClick={() => void vaciar()}
+              >
+                <i className="ace-icon fa fa-trash-o" aria-hidden="true" /> Vaciar
+              </button>
+            </Tooltip>
+          }
         >
           <div className="padding-buscador">
-            <BuscadorProductos onAgregar={agregarProducto} onAgregarLote={agregarLote} enfocar={enfocar} />
+            <BuscadorProductos onAgregar={agregarProducto} enfocar={enfocar} />
             <ServiciosRapidos
               onAgregar={(s) => {
                 despachar({ tipo: 'agregarServicio', servicio: { id: s.id, nombre: s.nombre }, precio: s.precioCentavos > 0 ? s.precio : '' });
@@ -171,7 +158,6 @@ export function NuevaVentaPage() {
             onCambiarRecibido={setRecibido}
             cobrando={registrar.isPending}
             onCobrar={() => void cobrar()}
-            onVaciar={() => void vaciar()}
             hayLineas={lineas.length > 0}
           />
         </Widget>

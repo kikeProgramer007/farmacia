@@ -63,7 +63,7 @@ describe('Datos de la empresa: logo y pie del ticket', () => {
     expect(img.headers['content-type']).toBe('image/png');
 
     const p = await t.crearProducto({ existencia: 3, precio: 500 });
-    const venta = (await t.http().post('/api/ventas').set(auth(cajero)).send({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1 }] }).expect(201)).body;
+    const venta = (await t.http().post('/api/ventas').set(auth(cajero)).send({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1 }] }).expect(201)).body;
     const pdf = await t.http().get(`/api/ventas/${venta.id}/ticket`).set(auth(cajero)).buffer(true).expect(200);
     expect(pdf.body.toString('latin1')).toContain('/Subtype /Image');
   });

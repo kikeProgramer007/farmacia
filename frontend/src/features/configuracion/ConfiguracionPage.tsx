@@ -102,22 +102,7 @@ export function ConfiguracionPage() {
               <textarea id="cfg-pie" className="form-control" rows={3} maxLength={200} placeholder="Ej: Gracias por su preferencia" disabled={consulta.isLoading} {...register('pieTicket')} />
             </Campo>
             <p className="nota-stock">Hasta 3 líneas. Déjalo vacío si no quieres mensaje al final del ticket.</p>
-            <h4 className="header smaller lighter blue">
-              <i className="ace-icon fa fa-clock-o" aria-hidden="true" /> Alertas de inventario
-            </h4>
-            <div className="row">
-              <div className="col-sm-6">
-                <Campo id="cfg-dias" etiqueta="Avisar vencimientos con anticipación de" error={errors.diasPorVencer?.message}>
-                  <div className="input-group">
-                    <input id="cfg-dias" type="number" min={1} max={365} className="form-control" disabled={consulta.isLoading} {...register('diasPorVencer')} />
-                    <span className="input-group-addon">días</span>
-                  </div>
-                </Campo>
-              </div>
-              <div className="col-sm-6">
-                <p className="nota-stock">Los lotes que vencen dentro de este plazo se marcan en rojo en la caja, en productos y en el inicio.</p>
-              </div>
-            </div>
+            <input type="hidden" {...register('diasPorVencer')} />
             <h4 className="header smaller lighter blue">
               <i className="ace-icon fa fa-lock" aria-hidden="true" /> Control de caja
             </h4>

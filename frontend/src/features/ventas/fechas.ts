@@ -3,6 +3,11 @@ export function formatearFechaHora(iso: string): string {
   return new Date(iso).toLocaleString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
+/** "2026-11-28T19:12:01Z" -> "28/11/2026". */
+export function formatearFecha(iso: string): string {
+  return new Date(iso).toLocaleDateString('es-BO', { day: '2-digit', month: '2-digit', year: 'numeric' });
+}
+
 /** Hoy como "aaaa-mm-dd" en hora local. */
 export const hoyISO = () => new Date().toLocaleDateString('en-CA');
 

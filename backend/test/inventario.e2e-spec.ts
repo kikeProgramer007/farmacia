@@ -1,7 +1,7 @@
 import { crearAppDePrueba, CLAVE_ADMIN, diasDesdeHoy, type AppDePrueba } from './utils/app-de-prueba.js';
 
-// Compras (lotes), ajustes de stock y alertas de inventario.
-describe('Inventario: compras, lotes y alertas', () => {
+// Compras, ajustes de stock y alertas de inventario.
+describe('Inventario: compras y alertas', () => {
   let t: AppDePrueba;
   let admin: string;
 
@@ -18,19 +18,15 @@ describe('Inventario: compras, lotes y alertas', () => {
   const auth = (token = admin) => ({ Authorization: `Bearer ${token}` });
 
   describe('compras', () => {
-    it('cada línea crea un lote con su vencimiento y costo, y suma al stock', async () => {
+    it('cada línea suma unidades al stock y guarda el costo', async () => {
       const p = await t.crearProducto({ existencia: 5, precio: 1000 });
-      const res = await comprar([
-        { productoId: p.id, cantidad: 100, costo: '6.50', vencimiento: diasDesdeHoy(300), numero: 'L-889' },
-      ]).expect(201);
+      const res = await comprar([{ productoId: p.id, cantidad: 100, costo: '6.50' }]).expect(201);
 
       expect(res.body.total).toBe('650.00');
-      expect(res.body.items[0]).toMatchObject({ cantidad: 100, costo: '6.50', numero: 'L-889' });
+      expect(res.body.items[0]).toMatchObject({ cantidad: 100, costo: '6.50' });
       expect(await t.stock(p.id)).toBe(105);
-
-      const lotes = (await t.http().get(`/api/productos/${p.id}/lotes`).set(auth()).expect(200)).body;
-      expect(lotes).toHaveLength(2);
-      expect(lotes.find((l: { numero: string }) => l.numero === 'L-889').compra.proveedor).toBe('Droguería Inti');
+      const producto = (await t.http().get(`/api/productos/${p.id}`).set(auth()).expect(200)).body;
+      expect(producto.precioCompra).toBe('6.50');
     });
 
     it('puede actualizar el precio de venta del producto', async () => {
@@ -60,7 +56,7 @@ describe('Inventario: compras, lotes y alertas', () => {
     it('no se puede anular una compra de la que ya se vendió algo', async () => {
       const p = await t.crearProducto({ existencia: 0 });
       const compra = (await comprar([{ productoId: p.id, cantidad: 20, costo: '5' }]).expect(201)).body;
-      await t.http().post('/api/ventas').set(auth()).send({ items: [{ tipo: 'producto', loteId: compra.items[0].loteId, cantidad: 1 }] }).expect(201);
+      await t.http().post('/api/ventas').set(auth()).send({ items: [{ tipo: 'producto', productoId: p.id, cantidad: 1 }] }).expect(201);
       const res = await t.http().post(`/api/compras/${compra.id}/anular`).set(auth()).send({ tipo: 'Otro', descripcion: 'Cargada dos veces' }).expect(409);
       expect(res.body.message).toContain('ajuste');
       expect(await t.stock(p.id)).toBe(19);
@@ -79,6 +75,16 @@ describe('Inventario: compras, lotes y alertas', () => {
       expect(lista.datos.some((c: { id: number }) => c.id === compra.id)).toBe(true);
     });
 
+    it('con proveedor, sugiere lo que ya se le compró con su último costo', async () => {
+      const p = await t.crearProducto({ existencia: 0, codigo: 'PROV-SUG' });
+      await comprar([{ productoId: p.id, cantidad: 5, costo: '2.40' }]).expect(201);
+      const sugeridos = (await t.http().get(`/api/compras/productos?proveedorId=${proveedorId}`).set(auth()).expect(200)).body;
+      expect(sugeridos.find((x: { id: number }) => x.id === p.id)).toMatchObject({ delProveedor: { costo: '2.40' } });
+      const sinProveedor = (await t.http().get('/api/compras/productos?q=PROV-SUG').set(auth()).expect(200)).body;
+      expect(sinProveedor[0]).toMatchObject({ id: p.id, exacto: true, delProveedor: null });
+      expect((await t.http().get('/api/compras/productos').set(auth()).expect(200)).body).toEqual([]);
+    });
+
     it('sin permiso "compras" no entra', async () => {
       const cajero = (await t.crearUsuario('cajero', ['nueva_venta'])).token;
       await t.http().get('/api/compras').set(auth(cajero)).expect(403);
@@ -86,18 +92,17 @@ describe('Inventario: compras, lotes y alertas', () => {
   });
 
   describe('ajustes de inventario', () => {
-    it('resta o suma a un lote con motivo y queda registrado', async () => {
+    it('resta o suma stock con motivo y queda registrado', async () => {
       const p = await t.crearProducto({ existencia: 10 });
-      await t.http().post(`/api/productos/${p.id}/lotes/${p.loteId}/ajustes`).set(auth()).send({ cantidad: -3, motivo: 'Rotura de frascos' }).expect(201);
-      expect(await t.stockLote(p.loteId)).toBe(7);
+      await t.http().post(`/api/productos/${p.id}/ajustes`).set(auth()).send({ cantidad: -3, motivo: 'Rotura de frascos' }).expect(201);
       expect(await t.stock(p.id)).toBe(7);
-      const ajuste = await t.prisma.ajusteInventario.findFirstOrThrow({ where: { loteId: p.loteId } });
+      const ajuste = await t.prisma.ajusteInventario.findFirstOrThrow({ where: { productoId: p.id } });
       expect(ajuste).toMatchObject({ cantidad: -3, motivo: 'Rotura de frascos' });
     });
 
-    it('no deja el lote en negativo', async () => {
+    it('no deja el stock en negativo', async () => {
       const p = await t.crearProducto({ existencia: 2 });
-      const res = await t.http().post(`/api/productos/${p.id}/lotes/${p.loteId}/ajustes`).set(auth()).send({ cantidad: -5, motivo: 'Conteo físico' }).expect(400);
+      const res = await t.http().post(`/api/productos/${p.id}/ajustes`).set(auth()).send({ cantidad: -5, motivo: 'Conteo físico' }).expect(400);
       expect(res.body.message).toContain('tiene 2');
       expect(await t.stock(p.id)).toBe(2);
     });
@@ -114,25 +119,11 @@ describe('Inventario: compras, lotes y alertas', () => {
       expect(r.agotados - base.agotados).toBe(1);
     });
 
-    it('por vencer usa los días de Configuración (60 por defecto) y mira cada lote', async () => {
-      const base = (await t.http().get('/api/productos/resumen').set(auth()).expect(200)).body;
-      expect(base.diasPorVencer).toBe(60);
-      const p = await t.crearProducto({ existencia: 50, vencimiento: diasDesdeHoy(400) });
-      await t.crearLote(p.id, { existencia: 5, vencimiento: diasDesdeHoy(45) }); // por vencer
-      await t.crearProducto({ existencia: 5, vencimiento: diasDesdeHoy(90) }); // fuera de los 60 días
+    it('el resumen ya no cuenta vencimientos', async () => {
       const r = (await t.http().get('/api/productos/resumen').set(auth()).expect(200)).body;
-      expect(r.porVencer - base.porVencer).toBe(1);
-
+      expect(r).not.toHaveProperty('porVencer');
       const venc = (await t.http().get('/api/reportes/vencimientos').set(auth()).expect(200)).body;
-      expect(venc.lotes.some((l: { existencia: number; estado: string }) => l.existencia === 5 && l.estado === 'por_vencer')).toBe(true);
-    });
-
-    it('un lote agotado no genera alerta de vencimiento', async () => {
-      const base = (await t.http().get('/api/productos/resumen').set(auth()).expect(200)).body;
-      const p = await t.crearProducto({ existencia: 1, vencimiento: diasDesdeHoy(-3) });
-      await t.http().post(`/api/productos/${p.id}/lotes/${p.loteId}/ajustes`).set(auth()).send({ cantidad: -1, motivo: 'Vencido, retirado' }).expect(201);
-      const r = (await t.http().get('/api/productos/resumen').set(auth()).expect(200)).body;
-      expect(r.vencidos).toBe(base.vencidos);
+      expect(venc.lotes).toEqual([]);
     });
   });
 });

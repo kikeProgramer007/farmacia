@@ -23,7 +23,6 @@ const HistorialVentasPage = pagina(() => import('@/features/ventas/HistorialVent
 const ReportesPage = pagina(() => import('@/features/reportes/ReportesPage'), 'ReportesPage');
 const ConfiguracionPage = pagina(() => import('@/features/configuracion/ConfiguracionPage'), 'ConfiguracionPage');
 const ComprasPage = pagina(() => import('@/features/compras/ComprasPage'), 'ComprasPage');
-const NuevaCompraPage = pagina(() => import('@/features/compras/NuevaCompraPage'), 'NuevaCompraPage');
 const ServiciosPage = pagina(() => import('@/features/servicios/ServiciosPage'), 'ServiciosPage');
 const ProveedoresPage = pagina(() => import('@/features/proveedores/ProveedoresPage'), 'ProveedoresPage');
 const ArqueoPage = pagina(() => import('@/features/caja/ArqueoPage'), 'ArqueoPage');
@@ -48,7 +47,6 @@ const pantallaPorRuta: Record<string, ReactNode> = {
   '/reportes': <ReportesPage />,
   '/configuracion': <ConfiguracionPage />,
   '/compras': <ComprasPage />,
-  '/compras/nueva': <NuevaCompraPage />,
   '/servicios': <ServiciosPage />,
   '/proveedores': <ProveedoresPage />,
   '/caja/arqueo': <ArqueoPage />,

@@ -21,8 +21,8 @@ describe('Filtros y exportación a PDF / Excel', () => {
     cajeroId = c.id;
     const p = await t.crearProducto({ existencia: 20, precio: 1000 });
     const vender = (body: object) => t.http().post('/api/ventas').set('Authorization', `Bearer ${cajero}`).send(body).expect(201);
-    await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1 }] });
-    await vender({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 2 }], pago: { metodo: 'qr' } });
+    await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1 }] });
+    await vender({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 2 }], pago: { metodo: 'qr' } });
   });
   afterAll(() => t.cerrar());
 

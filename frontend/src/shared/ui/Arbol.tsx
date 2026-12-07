@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Tooltip } from './Tooltip';
 
 export interface NodoArbol {
   id: string;
@@ -45,7 +46,11 @@ function Rama({ nodo, nivel }: { nodo: NodoArbol; nivel: number }) {
         )}
         <span className="arbol-etiqueta" onClick={conHijos ? () => setAbierto((v) => !v) : undefined}>
           {nodo.etiqueta}
-          {nodo.ayuda && <i className="ace-icon fa fa-info-circle arbol-ayuda" title={nodo.ayuda} aria-label={nodo.ayuda} />}
+          {nodo.ayuda && (
+            <Tooltip texto={nodo.ayuda}>
+              <i className="ace-icon fa fa-info-circle arbol-ayuda" aria-label={nodo.ayuda} tabIndex={0} />
+            </Tooltip>
+          )}
         </span>
         {nodo.valor !== undefined && <span className="arbol-valor">{nodo.valor}</span>}
       </div>

@@ -4,7 +4,6 @@ import { ReporteMensual } from './ReporteMensual';
 import { ReporteHoras } from './ReporteHoras';
 import { ReporteRotacion } from './ReporteRotacion';
 import { ReporteInventario } from './ReporteInventario';
-import { ReporteVencimientos } from './ReporteVencimientos';
 
 const PESTANAS = [
   { id: 'ventas', icono: 'line-chart', texto: 'Ventas', componente: ReporteVentas },
@@ -12,7 +11,6 @@ const PESTANAS = [
   { id: 'horas', icono: 'clock-o', texto: 'Hora pico', componente: ReporteHoras },
   { id: 'rotacion', icono: 'refresh', texto: 'Rotación', componente: ReporteRotacion },
   { id: 'inventario', icono: 'cubes', texto: 'Inventario', componente: ReporteInventario },
-  { id: 'vencimientos', icono: 'exclamation-triangle', texto: 'Vencimientos', componente: ReporteVencimientos },
 ] as const;
 
 type Pestana = (typeof PESTANAS)[number]['id'];

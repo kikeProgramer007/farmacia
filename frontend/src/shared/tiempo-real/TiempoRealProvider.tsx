@@ -3,9 +3,20 @@ import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
 import { useAuth } from '@/features/auth/AuthContext';
 import { tokenStorage } from '@/shared/api/tokenStorage';
+import { estiloDe } from '@/features/notificaciones/presentacion';
 import { notificar } from '@/shared/lib/notificar';
 import type { EventosServidor } from './eventos';
 import { TiempoRealContext, type EstadoConexion } from './TiempoRealContext';
+
+const TONO_CATEGORIA: Record<string, 'info' | 'success' | 'warning' | 'error'> = {
+  recordatorio: 'info',
+  aviso: 'info',
+  venta: 'success',
+  compra: 'warning',
+  gasto: 'error',
+  stock: 'warning',
+  caja: 'success',
+};
 
 // Conexión en tiempo real con el backend.
 // Cuando otra caja vende o alguien edita productos, se refrescan los datos en pantalla
@@ -44,7 +55,11 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
       void queryClient.invalidateQueries({ queryKey: ['clientes'] });
       // Aviso solo si la venta la hizo otra persona.
       if (venta.usuario.id !== usuarioId) {
-        notificar.notificacion(`${venta.usuario.nombre} registró una venta de Bs ${venta.total}`);
+        notificar.notificacion(`${venta.usuario.nombre} registró una venta`, {
+          texto: `Bs ${venta.total}`,
+          tono: 'success',
+          icono: 'shopping-cart',
+        });
       }
     });
 
@@ -63,7 +78,12 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
         !(n.sistema && n.creadoPorId === usuarioId);
       // Lo que uno mismo acaba de registrar ya tuvo su aviso; los programados sí avisan al llegar su hora.
       if (paraMi && (n.programada || n.creadoPorId !== usuarioId)) {
-        notificar.notificacion(n.categoria === 'recordatorio' ? `Recordatorio: ${n.titulo}` : n.titulo);
+        const estilo = estiloDe(n.categoria);
+        notificar.notificacion(n.categoria === 'recordatorio' ? `Recordatorio: ${n.titulo}` : n.titulo, {
+          texto: estilo.nombre,
+          tono: TONO_CATEGORIA[n.categoria] ?? 'info',
+          icono: estilo.icono,
+        });
       }
     });
     socket.on('notificaciones:actualizadas', () => {

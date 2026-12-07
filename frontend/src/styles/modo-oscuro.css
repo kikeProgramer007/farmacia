@@ -105,6 +105,7 @@ html.modo-oscuro .pharmacy-app .tabla-lotes tr.fila-vencida td { background: #4a
 html.modo-oscuro .pharmacy-app .tabla-vencimientos tr.fila-por-vencer td,
 html.modo-oscuro .pharmacy-app .tabla-lotes tr.fila-por-vencer td,
 html.modo-oscuro .pharmacy-app .tabla-carrito > tbody > tr.linea-por-vencer > td { background: #3a2427; color: #f0b3b0; }
+html.modo-oscuro .pharmacy-app.tema-compacto .tabla-carrito > tfoot > tr.fila-total > td { background: var(--o-superficie-2); }
 html.modo-oscuro .pharmacy-app .venta-anulada td { color: var(--o-texto-3); }
 html.modo-oscuro .pharmacy-app #tblDetalle tfoot td { background: var(--o-superficie-2); color: var(--o-texto); }
 
@@ -186,6 +187,7 @@ html.modo-oscuro .acceso-rapido > .ace-icon { color: #6fb3e8; }
 html.modo-oscuro .padding-buscador { border-bottom-color: var(--o-borde); }
 html.modo-oscuro .resultados-venta { background: var(--o-superficie); border-color: var(--o-borde); box-shadow: 0 10px 30px #000a; }
 html.modo-oscuro .resultados-venta > li.resaltado { background: var(--o-hover); }
+html.modo-oscuro .resultado-lab { background: #1a3348; color: #8cc4ee; }
 html.modo-oscuro .chip-lote { background: #151a20; border-color: #3a4552; color: var(--o-texto); }
 html.modo-oscuro .chip-lote.chip-por_vencer { background: #3a2427; border-color: #c9605a; color: #f4a9a5; }
 html.modo-oscuro .chip-lote.chip-vencido { background: #1c232b; border-color: var(--o-borde); color: var(--o-texto-3); }
@@ -198,6 +200,8 @@ html.modo-oscuro .cobro-resumen .descuento dd { color: #7fd39a; }
 html.modo-oscuro .cobro-total { background: #11151a; }
 html.modo-oscuro .cobro-cambio,
 html.modo-oscuro .venta-exitosa-cifras .cifra-cambio { background: #1b3a26; border-color: #275535; color: #9fe0b2; }
+html.modo-oscuro .cobro-reparto-qr { background: #18324a; color: #a9d4f5; }
+html.modo-oscuro .cobro-reparto-efectivo { background: #1b3a26; color: #9fe0b2; }
 html.modo-oscuro .pharmacy-app .barra-turno { background: var(--o-superficie-2); border-color: var(--o-borde); }
 html.modo-oscuro .pharmacy-app .tabla-cierre .fila-total td { border-top-color: var(--o-borde); }
 

@@ -15,10 +15,10 @@ interface FilaRevisada {
   errores: string[];
   avisos: string[];
   cambios: string[];
-  stock: { cantidad: number; lote: string; vencimiento: string | null; costo: string } | null;
+  stock: { cantidad: number; costo: string } | null;
 }
 interface Revision {
-  resumen: { total: number; crear: number; actualizar: number; sin_cambios: number; error: number; lotes: number };
+  resumen: { total: number; crear: number; actualizar: number; sin_cambios: number; error: number; conStock: number };
   catalogosNuevos: { tipos: string[]; presentaciones: string[]; laboratorios: string[] };
   filas: FilaRevisada[];
 }
@@ -81,7 +81,7 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
     if (r.resumen.error && !(await notificar.confirmar('Hay filas con error', `${r.resumen.error} fila(s) con error no se importarán. ¿Importar las ${validas} filas válidas?`, 'Sí, importar'))) return;
     try {
       const x = await importar.mutateAsync(archivo);
-      notificar.exito(`Importación lista: ${x.creados} nuevos, ${x.actualizados} actualizados${x.lotes ? `, ${x.lotes} lotes de stock` : ''}`);
+      notificar.exito(`Importación lista: ${x.creados} nuevos, ${x.actualizados} actualizados${x.lotes ? `, ${x.lotes} con stock` : ''}`);
       void qc.invalidateQueries({ queryKey: ['productos'] });
       void qc.invalidateQueries({ queryKey: ['catalogos'] });
       onCerrar();
@@ -118,7 +118,10 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
           <span className="importar-numero">1</span>
           <div>
             <strong>Descarga la plantilla y llénala en Excel</strong>
-            <p className="text-muted">Una fila por producto. Si el código ya existe, el producto se actualiza (las celdas vacías no cambian nada). El stock entra como inventario inicial.</p>
+            <p className="text-muted">
+              Una fila por producto. Si el código ya existe, se actualiza (celdas vacías no cambian nada).
+              La columna de stock es solo para carga inicial: <strong>no reemplaza</strong> a <strong>Ingreso de stock</strong> ni a <strong>Nueva compra</strong> (esas sí registran lotes con vencimiento).
+            </p>
             <div className="importar-botones">
               <button type="button" className="btn btn-sm btn-white btn-success" onClick={() => void descargar(false)} disabled={!!descargando}>
                 <i className={`ace-icon fa ${descargando === 'vacia' ? 'fa-spinner fa-spin' : 'fa-file-excel-o'}`} aria-hidden="true" /> Plantilla vacía
@@ -175,7 +178,7 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
                 {texto}
               </button>
             ))}
-            {r.resumen.lotes > 0 && <span className="text-muted"><i className="ace-icon fa fa-cubes" aria-hidden="true" /> {r.resumen.lotes} con stock inicial</span>}
+            {r.resumen.conStock > 0 && <span className="text-muted"><i className="ace-icon fa fa-cubes" aria-hidden="true" /> {r.resumen.conStock} con stock inicial</span>}
           </div>
           {nuevos.length > 0 && (
             <div className="alert alert-info alerta-compacta">
@@ -204,8 +207,7 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
                       {f.cambios.length > 0 && <div><i className="ace-icon fa fa-pencil blue" aria-hidden="true" /> {f.cambios.join(' · ')}</div>}
                       {f.stock && (
                         <div className="green">
-                          <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Stock: {f.stock.cantidad} env.{f.stock.lote && ` · lote ${f.stock.lote}`}
-                          {f.stock.vencimiento && ` · vence ${f.stock.vencimiento.split('-').reverse().join('/')}`} · costo Bs {f.stock.costo}
+                          <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Stock: {f.stock.cantidad} unid. · costo Bs {f.stock.costo}
                         </div>
                       )}
                       {f.avisos.map((a) => <div key={a} className="orange"><i className="ace-icon fa fa-info-circle" aria-hidden="true" /> {a}</div>)}

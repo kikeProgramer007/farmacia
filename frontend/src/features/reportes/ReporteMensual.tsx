@@ -36,11 +36,11 @@ export function ReporteMensual() {
       {error && <AlertaError error={error} />}
 
       <div className="infobox-container fila-indicadores">
-        <Infobox color="green" icono="money" valor={t && `Bs ${t.total}`} titulo={`Vendido en ${anio}`} />
-        <Infobox color="blue" icono="shopping-cart" valor={t?.ventas} titulo="Ventas" />
-        <Infobox color="blue" icono="ticket" valor={t && `Bs ${t.ticketPromedio}`} titulo="Ticket promedio" />
-        {data?.conGanancia && <Infobox color="blue2" icono="line-chart" valor={t && `Bs ${t.ganancia}`} titulo="Ganancia" />}
-        <Infobox color="pink" icono="stethoscope" valor={t && `Bs ${t.servicios}`} titulo="Servicios" />
+        <Infobox color="green" icono="money" valor={t && `Bs ${t.total}`} titulo={`Vendido en ${anio}`} ayuda={`Total vendido en ${anio}.`} />
+        <Infobox color="blue" icono="shopping-cart" valor={t?.ventas} titulo="Ventas" ayuda="Cantidad de ventas del año." />
+        <Infobox color="blue" icono="ticket" valor={t && `Bs ${t.ticketPromedio}`} titulo="Ticket promedio" ayuda="Promedio por venta." />
+        {data?.conGanancia && <Infobox color="blue2" icono="line-chart" valor={t && `Bs ${t.ganancia}`} titulo="Ganancia" ayuda="Ganancia solo de productos (sin servicios)." />}
+        <Infobox color="pink" icono="stethoscope" valor={t && `Bs ${t.servicios}`} titulo="Servicios" ayuda="Cobrado por servicios en el año." />
       </div>
 
       <Widget titulo="Ventas por mes (Bs)" icono="bar-chart" sinRelleno>

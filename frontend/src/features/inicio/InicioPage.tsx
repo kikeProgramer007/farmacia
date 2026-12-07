@@ -2,7 +2,6 @@ import { Link } from 'react-router';
 import { SECCIONES } from '@/config/navegacion';
 import { useAuth } from '@/features/auth/AuthContext';
 import { useProductos, useResumenProductos } from '@/features/productos/hooks';
-import { EtiquetaVencimiento } from '@/features/productos/EtiquetaVencimiento';
 import type { AlertaProducto, Producto } from '@/features/productos/types';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
@@ -39,16 +38,10 @@ export function InicioPage() {
               porcentaje={r && r.total ? ((r.total - r.agotados - r.stockBajo) / r.total) * 100 : undefined}
               valor={r && `${r.total - r.agotados - r.stockBajo} de ${r.total}`}
               titulo="Con stock suficiente"
+              ayuda="Productos por encima del mínimo."
             />
-            <Infobox
-              color="blue"
-              porcentaje={r && r.total ? ((r.total - r.vencidos) / r.total) * 100 : undefined}
-              valor={r && `${r.total - r.vencidos} de ${r.total}`}
-              titulo="Sin lotes vencidos"
-            />
-            <Infobox color="grey" icono="times-circle" valor={r?.agotados} titulo="Agotados" />
-            <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo="Con stock bajo" />
-            <Infobox color="brown" icono="clock-o" valor={r?.porVencer} titulo={`Vencen en ${r?.diasPorVencer ?? 60} días`} />
+            <Infobox color="grey" icono="times-circle" valor={r?.agotados} titulo="Agotados" ayuda="Productos sin stock." />
+            <Infobox color="orange" icono="exclamation-triangle" valor={r?.stockBajo} titulo="Con stock bajo" ayuda="En o bajo el mínimo." />
           </div>
         </>
       )}
@@ -58,7 +51,7 @@ export function InicioPage() {
           <Widget titulo="Accesos rápidos" icono="bolt">
             <div className="accesos-rapidos">
               {accesos.map((s) => (
-                <Link key={s.ruta} to={s.ruta} className="acceso-rapido">
+                <Link key={s.ruta} to={s.ruta} replace className="acceso-rapido">
                   <i className={`ace-icon fa fa-${s.icono}`} aria-hidden="true" />
                   {s.titulo}
                 </Link>
@@ -73,7 +66,7 @@ export function InicioPage() {
               <ListaAtencion titulo="Stock bajo" icono="exclamation-triangle" alerta="stock_bajo" vacio="Todo el stock está en orden." />
             </div>
             <div className="col-md-4">
-              <ListaAtencion titulo="Próximos a vencer" icono="clock-o" alerta="por_vencer" vacio={`Ningún producto vence en los próximos ${r?.diasPorVencer ?? 60} días.`} />
+              <ListaAtencion titulo="Agotados" icono="times-circle" alerta="agotados" vacio="No hay productos agotados." />
             </div>
           </>
         )}
@@ -98,7 +91,7 @@ function ListaAtencion({ titulo, icono, alerta, vacio }: PropsLista) {
       icono={icono}
       sinRelleno
       acciones={
-        <Link to="/productos" className="btn-enlace">
+        <Link to="/productos" replace className="btn-enlace">
           Ver todos <i className="ace-icon fa fa-angle-right" aria-hidden="true" />
         </Link>
       }
@@ -130,9 +123,6 @@ function ListaAtencion({ titulo, icono, alerta, vacio }: PropsLista) {
   );
 }
 
-function detalle(p: Producto, alerta: AlertaProducto) {
-  if (alerta === 'stock_bajo' || alerta === 'agotados') {
-    return <span className={`badge ${p.existencia === 0 ? 'badge-danger' : 'badge-warning'}`}>{p.existencia} unid.</span>;
-  }
-  return <EtiquetaVencimiento fecha={p.proximoVencimiento} estado={p.alertaVencimiento} />;
+function detalle(p: Producto, _alerta: AlertaProducto) {
+  return <span className={`badge ${p.existencia === 0 ? 'badge-danger' : 'badge-warning'}`}>{p.existencia} unid.</span>;
 }

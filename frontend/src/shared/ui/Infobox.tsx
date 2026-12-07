@@ -1,5 +1,7 @@
 import { MiniBarras } from './graficos/MiniBarras';
 import { PorcentajeCircular } from './graficos/PorcentajeCircular';
+import { Tooltip } from './Tooltip';
+
 // Indicador "infobox" de Ace. Si recibe onClick funciona como filtro (resaltado cuando está activo).
 export type ColorInfobox = 'blue' | 'blue2' | 'green' | 'orange' | 'red' | 'pink' | 'purple' | 'grey' | 'brown';
 
@@ -14,11 +16,13 @@ interface Props {
   titulo: string;
   color: ColorInfobox;
   detalle?: string;
+  /** Explica qué significa el indicador (tooltip Ace al pasar el mouse). */
+  ayuda?: string;
   activo?: boolean;
   onClick?: () => void;
 }
 
-export function Infobox({ icono, porcentaje, barras, valor, titulo, color, detalle, activo, onClick }: Props) {
+export function Infobox({ icono, porcentaje, barras, valor, titulo, color, detalle, ayuda, activo, onClick }: Props) {
   const contenido = (
     <>
       {porcentaje !== undefined ? (
@@ -45,10 +49,17 @@ export function Infobox({ icono, porcentaje, barras, valor, titulo, color, detal
   );
 
   const clases = `infobox infobox-${color}${activo ? ' infobox-activo' : ''}`;
-  if (!onClick) return <div className={clases}>{contenido}</div>;
-  return (
+  const card = !onClick ? (
+    <div className={clases}>{contenido}</div>
+  ) : (
     <button type="button" className={`${clases} infobox-boton`} aria-pressed={!!activo} onClick={onClick}>
       {contenido}
     </button>
+  );
+
+  return (
+    <Tooltip texto={ayuda} bloque>
+      {card}
+    </Tooltip>
   );
 }

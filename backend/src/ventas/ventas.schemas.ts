@@ -13,13 +13,12 @@ const cantidadSchema = z.coerce
 // Descuento en Bs sobre el total de la línea.
 const descuentoSchema = montoSchema('Descuento no válido').optional().default(0);
 
-// Un producto se vende desde un lote concreto (el cajero ve cuál vence primero).
+// Un producto se vende por unidad, o por tira si el producto lo permite.
 const itemProductoSchema = z.object({
   tipo: z.literal('producto'),
-  loteId: z.coerce.number({ error: 'Lote no válido' }).int().min(1, 'Lote no válido'),
+  productoId: z.coerce.number({ error: 'Producto no válido' }).int().min(1, 'Producto no válido'),
   cantidad: cantidadSchema,
-  // true = unidades sueltas (tabletas); false = envases completos (cajas)
-  fraccion: z.boolean().optional().default(false),
+  porTira: z.boolean().optional().default(false),
   // Precio que vio el cajero. Si el producto cambió de precio mientras tanto, la venta
   // se rechaza para no cobrar un monto distinto al anunciado.
   precioEsperado: montoSchema('Precio no válido').optional(),
@@ -89,7 +88,7 @@ export const anularVentaSchema = z.object({
     .trim()
     .min(5, 'Describe qué pasó (mínimo 5 caracteres)')
     .max(150, 'Máximo 150 caracteres'),
-  // Si el producto vuelve en buen estado se devuelve al lote; si no (dañado, abierto), no.
+  // Si el producto vuelve en buen estado se suma al stock; si no (dañado, abierto), no.
   devolverStock: z.boolean({ error: 'Indica si los productos vuelven al inventario' }).optional().default(true),
 });
 export type AnularVentaDto = z.infer<typeof anularVentaSchema>;

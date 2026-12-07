@@ -79,6 +79,7 @@ function ItemMenu({ seccion, extra, onNavegar, dentro }: { seccion: SeccionMenu;
       <NavLink
         to={seccion.ruta}
         end
+        replace
         title={seccion.disponible ? seccion.titulo : `${seccion.titulo} (próximamente)`}
         onClick={onNavegar}
       >

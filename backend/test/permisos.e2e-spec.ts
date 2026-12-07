@@ -41,7 +41,7 @@ describe('Sesión y permisos', () => {
 
     beforeAll(async () => {
       cajero = (await t.crearUsuario('cajero', ['nueva_venta'])).token;
-      ventaId = (await post('/api/ventas', { items: [{ tipo: 'producto', loteId, cantidad: 1 }] }, cajero).expect(201)).body.id;
+      ventaId = (await post('/api/ventas', { items: [{ tipo: 'producto', productoId: loteId, cantidad: 1 }] }, cajero).expect(201)).body.id;
     });
 
     it('puede vender, buscar productos y reimprimir el ticket', async () => {
@@ -67,7 +67,7 @@ describe('Sesión y permisos', () => {
 
   it('con el permiso "anular_ventas" sí puede anular', async () => {
     const supervisor = (await t.crearUsuario('supervisor', ['anular_ventas'])).token;
-    const venta = (await post('/api/ventas', { items: [{ tipo: 'producto', loteId, cantidad: 1 }] }, admin).expect(201)).body;
+    const venta = (await post('/api/ventas', { items: [{ tipo: 'producto', productoId: loteId, cantidad: 1 }] }, admin).expect(201)).body;
     await post(`/api/ventas/${venta.id}/anular`, { tipo: 'Otro', descripcion: 'Error al cobrar' }, supervisor).expect(200);
   });
 

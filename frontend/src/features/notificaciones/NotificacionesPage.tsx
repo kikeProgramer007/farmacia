@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { notificar } from '@/shared/lib/notificar';
+import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import { Paginacion } from '@/shared/ui/Paginacion';
 import { BotonesFila, BotonIcono } from '@/shared/ui/BotonesFila';
@@ -47,9 +48,11 @@ export function NotificacionesPage() {
             sinRelleno
             cargando={consulta.isFetching && !consulta.isLoading}
             acciones={
-              <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
-                <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo recordatorio
-              </button>
+              <Tooltip texto="Programar un recordatorio">
+                <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevo(true)}>
+                  <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nuevo recordatorio
+                </button>
+              </Tooltip>
             }
           >
             <div className="tabla-toolbar">
@@ -149,15 +152,16 @@ function FilaNotificacion({ n, programada }: { n: Notificacion; programada?: boo
         {n.enlace && (
           <BotonIcono
             icono="external-link"
-            titulo={`Ir a ${n.titulo}`}
+            titulo="Abrir"
+            etiqueta={`Ir a ${n.titulo}`}
             onClick={() => {
               if (!n.leida) marcarLeida.mutate(n.id);
-              void navigate(n.enlace!);
+              void navigate(n.enlace!, { replace: true });
             }}
           />
         )}
         {!n.leida && !programada && (
-          <BotonIcono icono="check" titulo={`Marcar como leída ${n.titulo}`} onClick={() => marcarLeida.mutate(n.id)} deshabilitado={marcarLeida.isPending} />
+          <BotonIcono icono="check" titulo="Marcar leída" etiqueta={`Marcar como leída ${n.titulo}`} onClick={() => marcarLeida.mutate(n.id)} deshabilitado={marcarLeida.isPending} />
         )}
       </BotonesFila>
     </li>

@@ -5,7 +5,6 @@ import { useVenta } from './hooks';
 import { TicketVisor } from './TicketVisor';
 import { formatearFechaHora } from './fechas';
 import { AnularVentaModal } from './AnularVentaModal';
-import { formatearFecha } from '@/features/productos/fechas';
 import { AlertaError } from '@/shared/ui/AlertaError';
 
 const TEXTO_PAGO = { efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' } as const;
@@ -57,7 +56,7 @@ export function DetalleVentaModal({ ventaId, onCerrar }: { ventaId: number; onCe
                     <td>
                       <strong className="producto-nombre">{d.tipo === 'servicio' && <i className="ace-icon fa fa-stethoscope blue" aria-hidden="true" />} {d.descripcion}</strong>
                       <small className="producto-sub">
-                        {d.tipo === 'servicio' ? 'Servicio' : [d.codigo, d.lote?.vencimiento ? `vence ${formatearFecha(d.lote.vencimiento)}` : null].filter(Boolean).join(' · ')}
+                        {d.tipo === 'servicio' ? 'Servicio' : d.codigo}
                       </small>
                     </td>
                     <td className="text-center">{d.cantidad}</td>

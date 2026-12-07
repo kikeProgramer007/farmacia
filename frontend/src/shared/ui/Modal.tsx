@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 // - Se cierra con Escape o con clic fuera (salvo que esté ocupado guardando).
 // - Mueve el foco al primer campo y lo devuelve al botón que lo abrió al cerrar.
 
-type Tamano = 'sm' | 'md' | 'lg';
+type Tamano = 'sm' | 'md' | 'lg' | 'xl' | 'full';
 
 interface Props {
   abierto: boolean;
@@ -17,9 +17,11 @@ interface Props {
   tamano?: Tamano;
   /** Mientras es true no se puede cerrar (ej: guardando). */
   ocupado?: boolean;
+  /** Clase extra del diálogo (ej. tabla ancha). */
+  classNameDialogo?: string;
 }
 
-export function Modal({ abierto, titulo, icono, onCerrar, children, pie, tamano = 'md', ocupado = false }: Props) {
+export function Modal({ abierto, titulo, icono, onCerrar, children, pie, tamano = 'md', ocupado = false, classNameDialogo = '' }: Props) {
   const tituloId = useId();
   const dialogoRef = useRef<HTMLDivElement>(null);
   const cerrarRef = useRef(onCerrar);
@@ -55,7 +57,16 @@ export function Modal({ abierto, titulo, icono, onCerrar, children, pie, tamano 
 
   if (!abierto) return null;
 
-  const clasesDialogo = ['modal-dialog', tamano === 'lg' && 'modal-lg', tamano === 'sm' && 'modal-sm'].filter(Boolean).join(' ');
+  const clasesDialogo = [
+    'modal-dialog',
+    tamano === 'lg' && 'modal-lg',
+    tamano === 'xl' && 'modal-xl',
+    tamano === 'full' && 'modal-full',
+    tamano === 'sm' && 'modal-sm',
+    classNameDialogo,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return createPortal(
     <div className="pharmacy-app tema-compacto modal-raiz">

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { CapaFlotante } from './CapaFlotante';
 
 export interface OpcionMulti<V extends string | number> {
   valor: V;
@@ -29,6 +30,8 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
   const [texto, setTexto] = useState('');
   const [indice, setIndice] = useState(0);
   const caja = useRef<HTMLDivElement>(null);
+  const boton = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   const campoBuscar = useRef<HTMLInputElement>(null);
   const listaId = useId();
   const conBuscador = buscador ?? opciones.length > 6;
@@ -42,7 +45,10 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
   // Cierra al hacer clic afuera.
   useEffect(() => {
     if (!abierto) return;
-    const alClic = (e: MouseEvent) => !caja.current?.contains(e.target as Node) && setAbierto(false);
+    const alClic = (e: MouseEvent) => {
+      const t = e.target as Node;
+      if (!caja.current?.contains(t) && !menu.current?.contains(t)) setAbierto(false);
+    };
     document.addEventListener('mousedown', alClic);
     return () => document.removeEventListener('mousedown', alClic);
   }, [abierto]);
@@ -58,6 +64,11 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
 
   const teclas = (e: KeyboardEvent) => {
     if (e.key === 'Escape') return setAbierto(false);
+    if (e.key === 'Tab' && abierto) {
+      setAbierto(false);
+      boton.current?.focus();
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       if (!abierto) return abrir();
@@ -83,6 +94,7 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
   return (
     <div ref={caja} className={`multiselect btn-group${abierto ? ' open' : ''}`} onKeyDown={teclas}>
       <button
+        ref={boton}
         id={id}
         type="button"
         className={`multiselect-boton form-control input-sm${seleccion.length ? ' con-valor' : ''}`}
@@ -96,7 +108,7 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
         <i className="ace-icon fa fa-caret-down" aria-hidden="true" />
       </button>
       {abierto && (
-        <div className="dropdown-menu multiselect-menu">
+        <CapaFlotante ancla={boton} refCapa={menu} className="dropdown-menu multiselect-menu">
           {conBuscador && (
             <div className="multiselect-buscar">
               <i className="fa fa-search" aria-hidden="true" />
@@ -144,7 +156,7 @@ export function MultiSelect<V extends string | number>({ id, opciones = [], valo
               </li>
             ))}
           </ul>
-        </div>
+        </CapaFlotante>
       )}
     </div>
   );

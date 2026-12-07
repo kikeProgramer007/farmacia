@@ -49,46 +49,40 @@ describe('Importar productos desde Excel', () => {
 
   it('revisa sin guardar: crea, actualiza, errores y catálogos nuevos', async () => {
     const xlsx = await archivo([
-      ['NUEVO-1', 'Ibuprofeno 400 mg', 'Antiinflamatorio Nuevo', 'Caja', 'Lab Importado', 12.5, 3, 20, 0.8, 5, 'L-1', new Date(Date.UTC(2030, 5, 30)), 8],
-      ['EXIST-1', '', '', '', '', 15, null, null, null, null, null, null, null],
-      ['MAL-1', 'Sin precio', 'Analgésico', 'Caja', 'X', null],
-      ['NUEVO-1', 'Repetido', 'A', 'B', 'C', 1],
-      [7791234567890, 'Código numérico', 'Antiinflamatorio nuevo', 'Caja', 'Lab Importado', '3,50', null, 1, 2],
+      ['NUEVO-1', 'Ibuprofeno 400 mg', 'Antiinflamatorio Nuevo', 'Caja', 'Lab Importado', 0.4, 0.8, 3, 'Blister', 20, 12.5, 100],
+      ['EXIST-1', '', '', '', '', '', 15],
+      ['MAL-1', 'Sin precio', 'Analgésico', 'Caja', 'X', '', null],
+      ['NUEVO-1', 'Repetido', 'A', 'B', 'C', '', 1],
+      [7791234567890, 'Código numérico', 'Antiinflamatorio nuevo', 'Caja', 'Lab Importado', '', '3,50', '', '', '', 2],
+      ['MAL-2', 'Empaque raro', 'Analgésico', 'Caja', 'X', '', 1, '', 'Caja', 10, 5],
     ]);
     const r = (await subir('/api/productos/importar/revisar', xlsx).expect(200)).body;
-    expect(r.resumen).toMatchObject({ total: 5, crear: 1, actualizar: 1, error: 3, lotes: 1 });
+    expect(r.resumen).toMatchObject({ total: 6, crear: 1, actualizar: 1, error: 4, conStock: 1 });
     expect(r.catalogosNuevos.tipos).toEqual(['Antiinflamatorio Nuevo']);
     expect(r.catalogosNuevos.laboratorios).toEqual(['Lab Importado']);
     const fila = (n: number) => r.filas.find((f: { fila: number }) => f.fila === n);
-    expect(fila(2)).toMatchObject({ accion: 'crear', stock: { cantidad: 5, lote: 'L-1', vencimiento: '2030-06-30', costo: '8.00' } });
+    expect(fila(2)).toMatchObject({ accion: 'crear', stock: { cantidad: 100, costo: '0.40' } });
     expect(fila(3)).toMatchObject({ accion: 'actualizar', cambios: ['Precio 10.00 → 15.00'] });
     expect(fila(4).errores).toContain('Falta Precio venta (Bs)');
     expect(fila(5).errores[0]).toContain('Código repetido');
     expect(fila(6).codigo).toBe('7791234567890');
-    expect(fila(6).errores[0]).toContain('unidades por envase deben ser más de 1');
+    expect(fila(6).errores[0]).toContain('unidades del empaque deben ser más de 1');
+    expect(fila(7).errores[0]).toContain('Empaque no válido: "Caja"');
     // No guardó nada
     expect((await t.http().get('/api/productos?q=NUEVO-1').set(auth()).expect(200)).body.total).toBe(0);
   });
 
-  it('importa las filas válidas, crea el lote inicial y no lo duplica al reimportar', async () => {
+  it('importa las filas válidas y suma el stock inicial', async () => {
     const xlsx = await archivo([
-      ['NUEVO-1', 'Ibuprofeno 400 mg', 'Antiinflamatorio Nuevo', 'Caja', 'Lab Importado', 12.5, 3, 20, 0.8, 5, 'L-1', '30/06/2030', 8],
-      ['EXIST-1', '', '', '', '', 15],
-      ['MAL-1', 'Sin precio', 'Analgésico', 'Caja', 'X', null],
+      ['NUEVO-1', 'Ibuprofeno 400 mg', 'Antiinflamatorio Nuevo', 'Caja', 'Lab Importado', 0.4, 0.8, 3, 'Blíster', 20, 12.5, 100],
+      ['EXIST-1', '', '', '', '', '', 15],
+      ['MAL-1', 'Sin precio', 'Analgésico', 'Caja', 'X', '', null],
     ]);
     const r = (await subir('/api/productos/importar', xlsx).expect(200)).body;
     expect(r).toMatchObject({ creados: 1, actualizados: 1, omitidos: 1, lotes: 1 });
     const { datos } = (await t.http().get('/api/productos?q=NUEVO-1').set(auth()).expect(200)).body;
-    expect(datos[0]).toMatchObject({ descripcion: 'Ibuprofeno 400 mg', precio: '12.50', existencia: 100, unidadesPorEnvase: 20, precioUnidad: '0.80' });
-    const lotes = (await t.http().get(`/api/productos/${datos[0].id}/lotes`).set(auth()).expect(200)).body;
-    expect(lotes).toHaveLength(1);
+    expect(datos[0]).toMatchObject({ descripcion: 'Ibuprofeno 400 mg', precio: '0.80', precioTira: '12.50', existencia: 100, unidadesPorTira: 20, empaque: 'BLISTER' });
     expect((await t.http().get(`/api/productos/${existente.id}`).set(auth()).expect(200)).body.precio).toBe('15.00');
-
-    // Mismo archivo otra vez: el lote L-1 ya existe, no suma stock; el resto queda sin cambios.
-    const otra = (await subir('/api/productos/importar/revisar', xlsx).expect(200)).body;
-    expect(otra.resumen).toMatchObject({ crear: 0, actualizar: 0, sin_cambios: 2, error: 1, lotes: 0 });
-    expect(otra.filas[0].avisos[0]).toContain('ya está cargado');
-    await subir('/api/productos/importar', xlsx).expect(400);
   });
 
   it('rechaza archivos que no son Excel y pide el permiso de productos', async () => {

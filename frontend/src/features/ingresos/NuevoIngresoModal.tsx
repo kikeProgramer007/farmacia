@@ -2,6 +2,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Campo } from '@/shared/ui/Campo';
+import { InputMonto } from '@/shared/ui/InputMonto';
 import { Modal } from '@/shared/ui/Modal';
 import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { SelectBuscador } from '@/shared/ui/SelectBuscador';
@@ -70,7 +71,7 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
     >
       <form id={FORM_ID} onSubmit={enviar} noValidate>
         <div className="row">
-          <div className="col-sm-7">
+          <div className="col-sm-6">
             <Campo id="ingreso-categoria" etiqueta="Categoría" error={errors.categoriaId?.message}>
               <Controller
                 control={control}
@@ -89,11 +90,11 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
               />
             </Campo>
           </div>
-          <div className="col-sm-5">
+          <div className="col-sm-6">
             <Campo id="ingreso-monto" etiqueta="Monto" error={errors.monto?.message}>
               <div className="input-group">
                 <span className="input-group-addon">Bs</span>
-                <input id="ingreso-monto" className="form-control text-right" inputMode="decimal" placeholder="0.00" autoFocus {...register('monto')} />
+                <InputMonto id="ingreso-monto" className="form-control text-right" placeholder="0.00" autoFocus {...register('monto')} />
               </div>
             </Campo>
           </div>

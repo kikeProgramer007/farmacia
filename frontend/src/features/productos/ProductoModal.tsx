@@ -10,16 +10,18 @@ import { useLaboratorios, usePresentaciones, useTipos } from '@/features/catalog
 import { useGuardarProducto } from './hooks';
 import { SelectorCatalogo } from './SelectorCatalogo';
 import { ControlCantidad } from '@/shared/ui/ControlCantidad';
+import { InputMonto } from '@/shared/ui/InputMonto';
 import {
   CAMPOS_PRODUCTO,
   formularioAPayload,
+  gananciaDe,
   productoAFormulario,
   productoFormSchema,
   productoVacio,
   type ProductoForm,
 } from './schema';
 import type { Producto } from './types';
-import { CampoFecha } from '@/shared/ui/CampoFecha';
+import { EMPAQUES, nombreEmpaque } from './empaques';
 import { SelectorImagen, type CambioImagen } from './SelectorImagen';
 import { productosApi } from './api';
 import { productosKeys } from './hooks';
@@ -50,11 +52,11 @@ export function ProductoModal({ producto, onCerrar }: Props) {
     resolver: zodResolver(productoFormSchema),
     defaultValues: producto ? productoAFormulario(producto) : productoVacio,
   });
-  const controlarVencimiento = useWatch({ control, name: 'controlarVencimiento' });
-  const cargarStock = useWatch({ control, name: 'cargarStock' });
-  const venderSuelto = useWatch({ control, name: 'venderSuelto' });
-  const porEnvase = Number(useWatch({ control, name: 'unidadesPorEnvase' })) || 1;
-  const cantidadInicial = Number(useWatch({ control, name: 'cantidad' })) || 0;
+  const venderPorTira = useWatch({ control, name: 'venderPorTira' });
+  const nombre = nombreEmpaque(useWatch({ control, name: 'empaque' })).toLowerCase();
+  const precioVenta = useWatch({ control, name: 'precio' });
+  const precioCompra = useWatch({ control, name: 'precioCompra' });
+  const ganancia = gananciaDe(precioVenta ?? '', precioCompra ?? '');
 
   const [imagen, setImagen] = useState<CambioImagen>({ tipo: 'ninguno' });
   const queryClient = useQueryClient();
@@ -62,7 +64,7 @@ export function ProductoModal({ producto, onCerrar }: Props) {
   const enviar = handleSubmit(async (formulario) => {
     let guardado;
     try {
-      guardado = await guardar.mutateAsync({ id: producto?.id ?? null, datos: formularioAPayload(formulario, !editando) });
+      guardado = await guardar.mutateAsync({ id: producto?.id ?? null, datos: formularioAPayload(formulario) });
     } catch (error) {
       notificar.error(marcarErroresDeCampos(error, setError, CAMPOS_PRODUCTO) ? 'Revisa los campos marcados' : error);
       return;
@@ -152,124 +154,81 @@ export function ProductoModal({ producto, onCerrar }: Props) {
           </div>
         </div>
 
-        <h4 className="header smaller lighter blue">
-          <i className="ace-icon fa fa-tag" aria-hidden="true" /> Precio y stock mínimo
-        </h4>
         <div className="row">
-          <div className="col-sm-4">
-            <Campo id="precio" etiqueta="Precio de venta" error={errors.precio?.message}>
+          <div className="col-sm-6 col-md-3">
+            <Campo id="precioCompra" etiqueta="Precio de compra" error={errors.precioCompra?.message}>
               <div className="input-group">
                 <span className="input-group-addon">Bs</span>
-                <input id="precio" className="form-control" inputMode="decimal" placeholder="0.00" {...register('precio')} />
+                <InputMonto id="precioCompra" className="form-control" placeholder="0.00" {...register('precioCompra')} />
               </div>
             </Campo>
           </div>
-          <div className="col-sm-4">
-            <Campo id="stockMinimo" etiqueta={porEnvase > 1 ? 'Stock mínimo (en unidades)' : 'Stock mínimo (aviso de stock bajo)'} error={errors.stockMinimo?.message}>
+          <div className="col-sm-6 col-md-3">
+            <Campo id="precio" etiqueta="Precio de venta" error={errors.precio?.message}>
+              <div className="input-group">
+                <span className="input-group-addon">Bs</span>
+                <InputMonto id="precio" className="form-control" placeholder="0.00" {...register('precio')} />
+              </div>
+            </Campo>
+          </div>
+          <div className="col-sm-6 col-md-3">
+            <Campo id="ganancia" etiqueta="Ganancia">
+              <input
+                id="ganancia"
+                className="form-control"
+                readOnly
+                tabIndex={-1}
+                aria-readonly="true"
+                value={ganancia ? `Bs ${ganancia.monto.toFixed(2)}${ganancia.porcentaje === null ? '' : ` (${ganancia.porcentaje.toFixed(0)}%)`}` : ''}
+                placeholder="—"
+              />
+            </Campo>
+          </div>
+          <div className="col-sm-6 col-md-3">
+            <Campo id="stockMinimo" etiqueta="Stock mínimo" error={errors.stockMinimo?.message}>
               <Controller control={control} name="stockMinimo" render={({ field, fieldState }) => (
                 <ControlCantidad id="stockMinimo" etiqueta="Stock mínimo" min={0} max={100000} ancho="bloque" invalido={fieldState.invalid}
                   valor={field.value === '' ? '' : Number(field.value)} onCambiar={(v) => field.onChange(String(v))} />
               )} />
             </Campo>
           </div>
-          {editando && (
-            <div className="col-sm-4">
-              <p className="nota-stock">
-                <i className="ace-icon fa fa-info-circle blue" aria-hidden="true" /> El stock se carga con <strong>Compras</strong> y se
-                corrige con un <strong>ajuste</strong> en sus lotes.
-              </p>
-            </div>
-          )}
         </div>
 
-        <h4 className="header smaller lighter blue">
-          <i className="ace-icon fa fa-scissors" aria-hidden="true" /> Venta por unidad suelta
-        </h4>
-        <div className="row">
-          <div className="col-sm-4">
-            <Campo id="unidadesPorEnvase" etiqueta="Unidades que trae el envase" error={errors.unidadesPorEnvase?.message}>
-              <Controller control={control} name="unidadesPorEnvase" render={({ field, fieldState }) => (
-                <ControlCantidad id="unidadesPorEnvase" etiqueta="Unidades por envase" min={1} max={10000} ancho="bloque" invalido={fieldState.invalid}
-                  valor={field.value === '' ? '' : Number(field.value)} onCambiar={(v) => field.onChange(String(v))} />
-              )} />
-            </Campo>
-          </div>
-          <div className="col-sm-4">
-            <div className="form-group form-group-sm interruptor-alineado">
-              <Interruptor id="venderSuelto" etiqueta="Se vende también por unidad" {...register('venderSuelto')} />
-            </div>
-          </div>
-          {venderSuelto && (
+        <div className="form-group form-group-sm">
+          <Interruptor id="venderPorTira" etiqueta="También se vende por empaque" {...register('venderPorTira')} />
+        </div>
+        {venderPorTira && (
+          <div className="row">
             <div className="col-sm-4">
-              <Campo id="precioUnidad" etiqueta="Precio por unidad suelta" error={errors.precioUnidad?.message}>
+              <Campo id="empaque" etiqueta="Empaque" error={errors.empaque?.message}>
+                <select id="empaque" className="form-control" {...register('empaque')}>
+                  {EMPAQUES.map((e) => <option key={e.valor} value={e.valor}>{e.nombre}</option>)}
+                </select>
+              </Campo>
+            </div>
+            <div className="col-sm-4">
+              <Campo id="unidadesPorTira" etiqueta={`Unidades por ${nombre}`} error={errors.unidadesPorTira?.message}>
+                <Controller control={control} name="unidadesPorTira" render={({ field, fieldState }) => (
+                  <ControlCantidad id="unidadesPorTira" etiqueta={`Unidades por ${nombre}`} min={2} max={10000} ancho="bloque" invalido={fieldState.invalid}
+                    valor={field.value === '' ? '' : Number(field.value)} onCambiar={(v) => field.onChange(String(v))} />
+                )} />
+              </Campo>
+            </div>
+            <div className="col-sm-4">
+              <Campo id="precioTira" etiqueta={`Precio por ${nombre}`} error={errors.precioTira?.message}>
                 <div className="input-group">
                   <span className="input-group-addon">Bs</span>
-                  <input id="precioUnidad" className="form-control" inputMode="decimal" placeholder="0.00" {...register('precioUnidad')} />
+                  <InputMonto id="precioTira" className="form-control" placeholder="0.00" {...register('precioTira')} />
                 </div>
               </Campo>
             </div>
-          )}
-        </div>
-        {porEnvase > 1 && (
-          <p className="text-muted nota-stock">
-            El stock se cuenta en unidades: 1 envase = {porEnvase} unidades. Las compras se cargan por envase.
-          </p>
+          </div>
         )}
 
-        {!editando && (
-          <>
-            <h4 className="header smaller lighter blue">
-              <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Stock inicial
-            </h4>
-            <Interruptor id="cargarStock" etiqueta="Ya tengo este producto en estantería (cargar su primer lote)" {...register('cargarStock')} />
-            {cargarStock && (
-              <div className="row margin-top-5">
-                <div className="col-sm-3 col-xs-6">
-                  <Campo id="cantidad" etiqueta={porEnvase > 1 ? `Envases (= ${cantidadInicial * porEnvase} unid.)` : 'Cantidad'} error={errors.cantidad?.message}>
-                    <Controller control={control} name="cantidad" render={({ field, fieldState }) => (
-                      <ControlCantidad id="cantidad" etiqueta="Cantidad del stock inicial" ancho="bloque" invalido={fieldState.invalid}
-                        valor={field.value === '' ? '' : Number(field.value)} onCambiar={(v) => field.onChange(String(v))} />
-                    )} />
-                  </Campo>
-                </div>
-                <div className="col-sm-3 col-xs-6">
-                  <Campo id="costo" etiqueta={porEnvase > 1 ? 'Costo por envase (opcional)' : 'Costo unitario (opcional)'} error={errors.costo?.message}>
-                    <div className="input-group">
-                      <span className="input-group-addon">Bs</span>
-                      <input id="costo" className="form-control" inputMode="decimal" placeholder="0.00" {...register('costo')} />
-                    </div>
-                  </Campo>
-                </div>
-                <div className="col-sm-3 col-xs-6">
-                  <div className={`form-group form-group-sm${errors.vencimiento ? ' has-error' : ''}`}>
-                    <Interruptor id="controlarVencimiento" etiqueta="Vence" {...register('controlarVencimiento')} />
-                    {controlarVencimiento && (
-                      <>
-                        <label className="sr-only" htmlFor="vencimiento">Fecha de vencimiento</label>
-                        <Controller
-                          control={control}
-                          name="vencimiento"
-                          render={({ field }) => (
-                            <CampoFecha id="vencimiento" className="margin-top-5" valor={field.value ?? ''} onCambiar={field.onChange} />
-                          )}
-                        />
-                      </>
-                    )}
-                    {errors.vencimiento && <span className="help-block" role="alert">{errors.vencimiento.message}</span>}
-                  </div>
-                </div>
-                <div className="col-sm-3 col-xs-6">
-                  <Campo id="numeroLote" etiqueta="N° de lote (opcional)" error={errors.numeroLote?.message}>
-                    <input id="numeroLote" className="form-control" placeholder="Ej: L-2231" {...register('numeroLote')} />
-                  </Campo>
-                </div>
-              </div>
-            )}
-            <p className="text-muted nota-stock">
-              Lo que llegue después se registra en <strong>Compras</strong>: cada compra crea un lote nuevo con su vencimiento.
-            </p>
-          </>
-        )}
+        <p className="help-block">
+          El stock se carga con <strong>Compras</strong> y se corrige con un <strong>ajuste</strong> desde el catálogo.
+          {venderPorTira ? ` Vender ${nombre === 'tira' ? 'una' : 'un'} ${nombre} descuenta esas unidades.` : ''}
+        </p>
       </form>
     </Modal>
   );

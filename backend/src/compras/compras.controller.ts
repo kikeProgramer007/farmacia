@@ -7,12 +7,12 @@ import type { UsuarioSesion } from '../auth/auth.types.js';
 import { ComprasService } from './compras.service.js';
 import {
   anularCompraSchema,
-  buscarSchema,
+  buscarProductosCompraSchema,
   crearCompraSchema,
   exportarComprasSchema,
   listadoComprasSchema,
   type AnularCompraDto,
-  type BuscarQuery,
+  type BuscarProductosCompraQuery,
   type CrearCompraDto,
   type ExportarComprasQuery,
   type ListadoComprasQuery,
@@ -41,9 +41,9 @@ export class ComprasController {
     await this.exportacion.enviar(res, query.formato, await this.compras.exportar(query), usuario);
   }
 
-  // GET /api/compras/productos?q=paracetamol
+  // GET /api/compras/productos?q=paracetamol&proveedorId=2
   @Get('productos')
-  buscarProductos(@Query({ schema: buscarSchema }) query: BuscarQuery) {
+  buscarProductos(@Query({ schema: buscarProductosCompraSchema }) query: BuscarProductosCompraQuery) {
     return this.compras.buscarProductos(query);
   }
 

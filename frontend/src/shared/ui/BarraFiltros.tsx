@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { notificar } from '@/shared/lib/notificar';
 import { descargarArchivo, nombreConFecha, type FormatoExportacion } from '@/shared/lib/exportar';
 import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
+import { Tooltip } from './Tooltip';
 
 interface Props {
   /** Campos de filtro (usar <CampoFiltro>). */
@@ -47,9 +48,11 @@ export function BarraFiltros({ children, onConsultar, hayCambios, busqueda, onBu
           {children}
           {onConsultar && (
             <div className="campo-filtro campo-filtro-boton">
-              <button type="button" className={`btn btn-sm btn-primary${hayCambios ? ' con-cambios' : ''}`} onClick={onConsultar} title={hayCambios ? 'Hay filtros sin aplicar' : 'Aplicar filtros'}>
-                <i className="ace-icon fa fa-filter" aria-hidden="true" /> Consultar
-              </button>
+              <Tooltip texto={hayCambios ? 'Hay cambios: pulsa para actualizar' : 'Aplicar filtros'}>
+                <button type="button" className={`btn btn-sm btn-primary${hayCambios ? ' con-cambios' : ''}`} onClick={onConsultar}>
+                  <i className="ace-icon fa fa-filter" aria-hidden="true" /> Consultar
+                </button>
+              </Tooltip>
             </div>
           )}
         </div>
@@ -64,12 +67,16 @@ export function BarraFiltros({ children, onConsultar, hayCambios, busqueda, onBu
         </div>
         {exportar && (
           <div className="campo-filtro campo-filtro-boton botones-exportar">
-            <button type="button" className="btn btn-sm btn-white btn-danger" onClick={() => setVerPdf(true)} title="Exportar lo filtrado a PDF">
-              <i className="ace-icon fa fa-file-pdf-o" aria-hidden="true" /> PDF
-            </button>
-            <button type="button" className="btn btn-sm btn-white btn-success" onClick={() => void excel()} disabled={descargando} title="Exportar lo filtrado a Excel">
-              <i className={`ace-icon fa ${descargando ? 'fa-spinner fa-spin' : 'fa-file-excel-o'}`} aria-hidden="true" /> Excel
-            </button>
+            <Tooltip texto="Ver PDF">
+              <button type="button" className="btn btn-sm btn-white btn-danger" onClick={() => setVerPdf(true)}>
+                <i className="ace-icon fa fa-file-pdf-o" aria-hidden="true" /> PDF
+              </button>
+            </Tooltip>
+            <Tooltip texto="Descargar Excel">
+              <button type="button" className="btn btn-sm btn-white btn-success" onClick={() => void excel()} disabled={descargando}>
+                <i className={`ace-icon fa ${descargando ? 'fa-spinner fa-spin' : 'fa-file-excel-o'}`} aria-hidden="true" /> Excel
+              </button>
+            </Tooltip>
           </div>
         )}
       </div>

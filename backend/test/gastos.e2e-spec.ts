@@ -16,7 +16,7 @@ describe('Gastos', () => {
     cajero = (await t.crearUsuario('cajero-gas', ['nueva_venta', 'gastos'])).token; // caja abierta con fondo 0
     sinPermiso = (await t.crearUsuario('solo-venta-gas', ['nueva_venta'])).token;
     const p = await t.crearProducto({ existencia: 10, precio: 1000 });
-    await t.http().post('/api/ventas').set('Authorization', `Bearer ${cajero}`).send({ items: [{ tipo: 'producto', loteId: p.loteId, cantidad: 1 }] }).expect(201);
+    await t.http().post('/api/ventas').set('Authorization', `Bearer ${cajero}`).send({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1 }] }).expect(201);
     const categorias = (await t.http().get('/api/categorias-gasto').set('Authorization', `Bearer ${cajero}`).expect(200)).body;
     expect(categorias.length).toBeGreaterThanOrEqual(8);
     categoriaId = categorias[0].id;
