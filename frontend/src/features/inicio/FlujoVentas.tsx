@@ -9,8 +9,8 @@ import { GraficoTorta } from '@/shared/ui/graficos/GraficoTorta';
 import { PERIODOS, textoPeriodo, type Periodo } from '@/shared/lib/periodos';
 import { useTableroVentas, type AlcanceTablero, type TableroVentas } from './tablero';
 
-const COLOR_PAGO = { efectivo: '#68BC31', qr: '#2091CF', mixto: '#AF4E96' } as const;
-const NOMBRE_PAGO = { efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' } as const;
+const COLOR_PAGO = { efectivo: '#68BC31', qr: '#2091CF' } as const;
+const NOMBRE_PAGO = { efectivo: 'Efectivo', qr: 'QR' } as const;
 const DIAS = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 
 const dos = (n: number) => String(n).padStart(2, '0');
@@ -72,8 +72,8 @@ export function FlujoVentas() {
         />
         <Infobox color="blue" icono="shopping-cart" valor={t?.resumen.ventas} titulo={t?.resumen.anuladas ? `Ventas (${t.resumen.anuladas} anuladas)` : 'Ventas'} ayuda="Cantidad de ventas del período." />
         <Infobox color="orange" icono="ticket" valor={t && `Bs ${t.resumen.ticketPromedio}`} titulo="Ticket promedio" ayuda="Promedio por venta." />
-        <Infobox color="blue2" icono="money" valor={t && `Bs ${t.resumen.cobradoEfectivo}`} titulo="Cobrado en efectivo" ayuda="Ventas pagadas en efectivo." />
-        <Infobox color="purple" icono="qrcode" valor={t && `Bs ${t.resumen.cobradoQr}`} titulo="Cobrado por QR" ayuda="Ventas pagadas por QR." />
+        <Infobox color="blue2" icono="money" valor={t && `Bs ${t.resumen.cobradoEfectivo}`} titulo="Cobrado en efectivo" ayuda="Todo lo cobrado en efectivo, incluida la parte en efectivo de las ventas mixtas." />
+        <Infobox color="purple" icono="qrcode" valor={t && `Bs ${t.resumen.cobradoQr}`} titulo="Cobrado por QR" ayuda="Todo lo cobrado por QR, incluida la parte por QR de las ventas mixtas." />
       </div>
 
       <div className="row">
@@ -108,7 +108,7 @@ export function FlujoVentas() {
                   etiqueta: NOMBRE_PAGO[p.metodo],
                   valor: Number(p.total),
                   color: COLOR_PAGO[p.metodo],
-                  detalle: `${p.ventas} venta${p.ventas === 1 ? '' : 's'}`,
+                  detalle: `${p.ventas} venta${p.ventas === 1 ? '' : 's'}${p.mixtas ? ` (${p.mixtas} mixta${p.mixtas === 1 ? '' : 's'})` : ''}`,
                 }))}
               />
             ) : (

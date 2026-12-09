@@ -19,7 +19,6 @@ interface Linea {
   /** true = este lote controla vencimiento */
   vence: boolean;
   vencimiento: string;
-  fabricado: string;
   comprado: string;
 }
 
@@ -32,7 +31,6 @@ function erroresDe(l: Linea) {
     costo: l.costo.trim() !== '' && !MONTO.test(l.costo.trim()),
     vencimiento: l.vence && !ISO.test(l.vencimiento),
     comprado: !ISO.test(l.comprado),
-    fabricado: l.fabricado.trim() !== '' && !ISO.test(l.fabricado),
   };
 }
 
@@ -41,7 +39,7 @@ const aMonto = (c: number) => (c / 100).toFixed(2);
 
 /**
  * Modal de ingreso masivo de stock.
- * Cada fila es un ingreso/lote: cantidad, precio compra, vence, fabricado, comprado.
+ * Cada fila es un ingreso/lote: cantidad, precio compra, vence, comprado.
  * No cambia el precio de venta del catálogo. Sin proveedor ni factura: eso va en Nueva compra.
  */
 export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
@@ -64,7 +62,6 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
         costo: costo === '0.00' ? '' : costo,
         vence: true,
         vencimiento: '',
-        fabricado: '',
         comprado: hoyISO(),
       },
     ]);
@@ -100,7 +97,6 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
       cantidad: Number(l.cantidad),
       costo: l.costo.trim() || '0',
       vencimiento: l.vence ? l.vencimiento : null,
-      fabricado: l.fabricado.trim() || null,
       comprado: l.comprado,
     }));
 
@@ -133,7 +129,7 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
         <div className="ingreso-stock-pie">
           <span className="text-muted">
             {lineas.length === 0
-              ? 'Cada fila: cantidad, costo, vence, fabricado y comprado.'
+              ? 'Cada fila: cantidad, costo, vence y comprado.'
               : `${resumen.productos} producto${resumen.productos === 1 ? '' : 's'} · ${resumen.unidades} unid. · Bs ${aMonto(resumen.total)}`}
           </span>
           <div className="ingreso-stock-acciones">
@@ -169,7 +165,6 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
                 <th className="col-cant">Cantidad</th>
                 <th className="col-monto">P. compra</th>
                 <th className="col-vence">Vence</th>
-                <th className="col-vence">Fabricado</th>
                 <th className="col-vence">Comprado</th>
                 <th className="col-subtotal text-right">Subtotal</th>
                 <th className="col-quitar"><span className="sr-only">Quitar</span></th>
@@ -179,7 +174,7 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
               {lineas.map((l) => {
                 const e = intentado
                   ? erroresDe(l)
-                  : { cantidad: false, costo: false, vencimiento: false, comprado: false, fabricado: false };
+                  : { cantidad: false, costo: false, vencimiento: false, comprado: false };
                 const cant = Number(l.cantidad) || 0;
                 return (
                   <tr key={l.clave}>
@@ -237,14 +232,6 @@ export function IngresoStockModal({ onCerrar }: { onCerrar: () => void }) {
                           No vence
                         </label>
                       </div>
-                    </td>
-                    <td className={e.fabricado ? 'has-error' : undefined}>
-                      <CampoFecha
-                        tamano="sm"
-                        ariaLabel="Fabricado"
-                        valor={l.fabricado}
-                        onCambiar={(v) => cambiar(l.clave, { fabricado: v })}
-                      />
                     </td>
                     <td className={e.comprado ? 'has-error' : undefined}>
                       <CampoFecha

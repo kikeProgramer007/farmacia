@@ -17,7 +17,9 @@ export const tableroVentasSchema = z
   .refine((q) => !q.desde || !q.hasta || q.desde <= q.hasta, { message: '"Desde" no puede ser posterior a "hasta"', path: ['hasta'] });
 export type TableroVentasQuery = z.infer<typeof tableroVentasSchema>;
 
-type Metodo = 'efectivo' | 'qr' | 'mixto';
+// El gráfico de formas de pago reparte cada venta por lo cobrado: una venta mixta suma su parte
+// en efectivo a "Efectivo" y su parte por QR a "QR" (cuenta como venta en ambos y como mixta).
+type Metodo = 'efectivo' | 'qr';
 const MAXIMO_DIAS = 366;
 
 const inicioDia = (iso: string, sumar = 0) => {
@@ -25,8 +27,6 @@ const inicioDia = (iso: string, sumar = 0) => {
   return new Date(a, m - 1, d + sumar);
 };
 const isoLocal = (f: Date) => f.toLocaleDateString('en-CA');
-const metodo = (v: { pagoEfectivoCentavos: number; pagoQrCentavos: number }): Metodo =>
-  v.pagoQrCentavos > 0 && v.pagoEfectivoCentavos > 0 ? 'mixto' : v.pagoQrCentavos > 0 ? 'qr' : 'efectivo';
 
 /** Datos de los gráficos del inicio. */
 @Injectable()
@@ -94,7 +94,10 @@ export class TableroService {
     } else {
       for (let d = new Date(desde); d < hasta; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) serie.set(isoLocal(d), { total: 0, ventas: 0 });
     }
-    const pagos: Record<Metodo, { total: number; ventas: number }> = { efectivo: { total: 0, ventas: 0 }, qr: { total: 0, ventas: 0 }, mixto: { total: 0, ventas: 0 } };
+    const pagos: Record<Metodo, { total: number; ventas: number; mixtas: number }> = {
+      efectivo: { total: 0, ventas: 0, mixtas: 0 },
+      qr: { total: 0, ventas: 0, mixtas: 0 },
+    };
     let total = 0;
     let efectivo = 0;
     let qr = 0;
@@ -104,9 +107,13 @@ export class TableroService {
       punto.total += v.totalCentavos;
       punto.ventas++;
       serie.set(clave, punto);
-      const m = pagos[metodo(v)];
-      m.total += v.totalCentavos;
-      m.ventas++;
+      const mixta = v.pagoEfectivoCentavos > 0 && v.pagoQrCentavos > 0;
+      for (const [m, monto] of [['efectivo', v.pagoEfectivoCentavos], ['qr', v.pagoQrCentavos]] as const) {
+        if (monto <= 0) continue;
+        pagos[m].total += monto;
+        pagos[m].ventas++;
+        if (mixta) pagos[m].mixtas++;
+      }
       total += v.totalCentavos;
       efectivo += v.pagoEfectivoCentavos;
       qr += v.pagoQrCentavos;
@@ -126,7 +133,7 @@ export class TableroService {
         cobradoQr: aMonto(qr),
       },
       serie: [...serie.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([clave, p]) => ({ clave, total: aMonto(p.total), ventas: p.ventas })),
-      porPago: (Object.keys(pagos) as Metodo[]).map((m) => ({ metodo: m, total: aMonto(pagos[m].total), ventas: pagos[m].ventas })),
+      porPago: (Object.keys(pagos) as Metodo[]).map((m) => ({ metodo: m, total: aMonto(pagos[m].total), ventas: pagos[m].ventas, mixtas: pagos[m].mixtas })),
       tendencia: await this.tendencia(base),
     };
   }

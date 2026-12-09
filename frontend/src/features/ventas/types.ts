@@ -2,6 +2,8 @@ export interface ProductoVenta {
   id: number;
   codigo: string;
   descripcion: string;
+  /** Nombre genérico / principio activo ('' si no se indicó). */
+  nombreGenerico: string;
   presentacion: string;
   laboratorio: string;
   precio: string;
@@ -66,6 +68,9 @@ export interface VentaResumen {
   usuario: string;
   productos: number;
   total: string;
+  // Lo cobrado en efectivo y por QR (en una venta mixta suman el total)
+  efectivo: string;
+  qr: string;
   metodoPago: MetodoPago;
   anulada: boolean;
 }

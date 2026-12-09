@@ -19,7 +19,6 @@ interface Linea {
   costo: string;
   vence: boolean;
   vencimiento: string;
-  fabricado: string;
 }
 
 const MONTO = /^\d{1,8}(\.\d{1,2})?$/;
@@ -30,7 +29,6 @@ function erroresDe(l: Linea) {
     cantidad: !/^[1-9]\d*$/.test(l.cantidad.trim()),
     costo: l.costo.trim() !== '' && !MONTO.test(l.costo.trim()),
     vencimiento: l.vence && !ISO.test(l.vencimiento),
-    fabricado: l.fabricado.trim() !== '' && !ISO.test(l.fabricado),
   };
 }
 
@@ -63,7 +61,6 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
         costo: costo === '0.00' ? '' : costo,
         vence: true,
         vencimiento: '',
-        fabricado: '',
       },
     ]);
     setSiguiente((n) => n + 1);
@@ -98,7 +95,6 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
       cantidad: Number(l.cantidad),
       costo: l.costo.trim() || '0',
       vencimiento: l.vence ? l.vencimiento : null,
-      fabricado: l.fabricado.trim() || null,
       comprado: fechaCompra,
     }));
     try {
@@ -203,7 +199,6 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
                 <th className="col-cant">Cantidad</th>
                 <th className="col-monto">P. compra</th>
                 <th className="col-vence">Vence</th>
-                <th className="col-vence">Fabricado</th>
                 <th className="col-subtotal text-right">Subtotal</th>
                 <th className="col-quitar"><span className="sr-only">Quitar</span></th>
               </tr>
@@ -212,7 +207,7 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
               {lineas.map((l) => {
                 const e = intentado
                   ? erroresDe(l)
-                  : { cantidad: false, costo: false, vencimiento: false, fabricado: false };
+                  : { cantidad: false, costo: false, vencimiento: false };
                 return (
                   <tr key={l.clave}>
                     <td>
@@ -266,9 +261,6 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
                           No vence
                         </label>
                       </div>
-                    </td>
-                    <td className={e.fabricado ? 'has-error' : undefined}>
-                      <CampoFecha tamano="sm" ariaLabel="Fabricado" valor={l.fabricado} onCambiar={(v) => cambiar(l.clave, { fabricado: v })} />
                     </td>
                     <td className="text-right col-subtotal">{aMonto((Number(l.cantidad) || 0) * aCentavos(l.costo))}</td>
                     <td className="col-quitar">

@@ -11,7 +11,7 @@ export const MAXIMO_FILAS_IMPORTAR = 5000;
 export const MAXIMO_BYTES_IMPORTAR = 10 * 1024 * 1024;
 
 type Clave =
-  | 'codigo' | 'descripcion' | 'tipo' | 'presentacion' | 'laboratorio' | 'precioCompra' | 'precio' | 'stockMinimo'
+  | 'codigo' | 'descripcion' | 'nombreGenerico' | 'tipo' | 'presentacion' | 'laboratorio' | 'precioCompra' | 'precio' | 'stockMinimo'
   | 'empaque' | 'unidadesPorTira' | 'precioTira' | 'cantidad';
 
 const NOMBRES_EMPAQUE = EMPAQUES.map((e) => nombreEmpaque(e).replace(/^./, (l) => l.toUpperCase()));
@@ -30,6 +30,7 @@ const COLUMNAS: { clave: Clave; titulo: string; alias?: string; ancho: number; o
   { clave: 'unidadesPorTira', titulo: 'Unidades por empaque', alias: 'Unidades por tira', ancho: 12, nota: 'Opcional. Déjalo vacío si solo se vende por unidad. Ej: 30 si el frasco trae 30 cápsulas.' },
   { clave: 'precioTira', titulo: 'Precio del empaque (Bs)', alias: 'Precio por tira', ancho: 13, nota: 'Obligatorio si indicaste unidades por empaque. Precio del empaque completo.' },
   { clave: 'cantidad', titulo: 'Stock inicial (unidades)', ancho: 14, nota: 'Opcional: unidades que tienes ahora. Se suma al stock del producto.' },
+  { clave: 'nombreGenerico', titulo: 'Nombre genérico', alias: 'Genérico', ancho: 22, nota: 'Opcional. Principio activo (ej: Ibuprofeno para Mebidox). También se busca por este nombre.' },
 ];
 const OBLIGATORIAS_CREAR: Clave[] = ['descripcion', 'tipo', 'presentacion', 'laboratorio', 'precio'];
 const NOMBRE_CAMPO: Record<Clave, string> = Object.fromEntries(COLUMNAS.map((c) => [c.clave, c.titulo])) as Record<Clave, string>;
@@ -52,6 +53,7 @@ interface FilaInterna extends FilaRevisada {
   datos?: {
     productoId: number | null;
     descripcion: string;
+    nombreGenerico: string;
     tipo: string;
     presentacion: string;
     laboratorio: string;
@@ -126,6 +128,7 @@ export class ImportacionProductosService {
         hoja.addRow({
           codigo: p.codigo,
           descripcion: p.descripcion,
+          nombreGenerico: p.nombreGenerico || null,
           tipo: p.tipo.nombre,
           presentacion: p.presentacion.nombre,
           laboratorio: p.laboratorio.nombre,
@@ -139,7 +142,7 @@ export class ImportacionProductosService {
       }
     } else {
       hoja.addRow({
-        codigo: '7750001000017', descripcion: 'Paracetamol 500 mg (EJEMPLO: borra esta fila)', tipo: tipos[0]?.nombre ?? 'Analgésico',
+        codigo: '7750001000017', descripcion: 'Paracetamol 500 mg (EJEMPLO: borra esta fila)', nombreGenerico: 'Paracetamol', tipo: tipos[0]?.nombre ?? 'Analgésico',
         presentacion: presentaciones[0]?.nombre ?? 'Tableta', laboratorio: laboratorios[0]?.nombre ?? 'Genérico',
         precioCompra: 0.2, precio: 0.5, stockMinimo: 10, empaque: 'Tira', unidadesPorTira: 12, precioTira: 5, cantidad: 100,
       });
@@ -243,6 +246,7 @@ export class ImportacionProductosService {
           const d = f.datos!;
           const datos = {
             descripcion: d.descripcion,
+            nombreGenerico: d.nombreGenerico,
             precioCentavos: d.precio,
             precioCompraCentavos: d.precioCompra,
             stockMinimo: d.stockMinimo,
@@ -359,6 +363,7 @@ export class ImportacionProductosService {
       // Obligatorios al crear; al actualizar, vacío = se mantiene.
       if (!existe) for (const c of OBLIGATORIAS_CREAR) if (!texto(c)) error(`Falta ${NOMBRE_CAMPO[c]}`);
       if (texto('descripcion').length > 200) error('La descripción tiene más de 200 caracteres');
+      if (texto('nombreGenerico').length > 150) error('El nombre genérico tiene más de 150 caracteres');
 
       const monto = (c: Clave, positivo = true): number | null | undefined => {
         const t = texto(c).replace(/^bs\.?\s*/i, '').replace(',', '.');
@@ -426,6 +431,8 @@ export class ImportacionProductosService {
       const d: NonNullable<FilaInterna['datos']> = {
         productoId: existe ? actual.id : null,
         descripcion: texto('descripcion') || actual!.descripcion,
+        // Vacío al actualizar = se mantiene el que tenía.
+        nombreGenerico: texto('nombreGenerico') || actual?.nombreGenerico || '',
         tipo,
         presentacion,
         laboratorio,
@@ -446,6 +453,7 @@ export class ImportacionProductosService {
         if (antes !== despues) r.cambios.push(campo);
       };
       cambio('Descripción', actual.descripcion, d.descripcion);
+      cambio('Nombre genérico', actual.nombreGenerico, d.nombreGenerico);
       cambio('Precio de venta', actual.precioCentavos, d.precio);
       cambio('Precio de compra', actual.precioCompraCentavos, d.precioCompra);
       cambio('Tipo', actual.tipo.nombre, d.tipo);

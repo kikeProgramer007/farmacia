@@ -17,6 +17,8 @@ const productoBase = z.object({
     .trim()
     .min(1, 'Ingresa el nombre del producto')
     .max(200),
+  // Nombre genérico o principio activo (opcional): "Ibuprofeno" para Mebidox.
+  nombreGenerico: z.string({ error: 'Nombre genérico no válido' }).trim().max(150, 'Máximo 150 caracteres').optional().default(''),
   // Precio de venta de una unidad
   precio: montoSchema('Ingresa un precio válido (máximo 2 decimales)').refine((c) => c > 0, {
     message: 'El precio debe ser mayor a 0',

@@ -118,7 +118,7 @@ export function ComprasPage() {
         icono="truck"
         acciones={
           <>
-            <Tooltip texto="Mercadería que llegó: cantidad, costo y fechas (vence, fabricado, comprado)">
+            <Tooltip texto="Mercadería que llegó: cantidad, costo y fechas (vence y comprado)">
               <button type="button" className="btn btn-sm btn-white btn-success btn-accion" onClick={() => setIngresoStock(true)}>
                 <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Ingreso de stock
               </button>

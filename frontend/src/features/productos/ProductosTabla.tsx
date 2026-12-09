@@ -42,7 +42,10 @@ export function ProductosTabla({ parametros, busqueda, onBuscar, onCambiarPagina
           {p.imagen && <img className="miniatura-producto" src={p.imagen} alt="" loading="lazy" />}
           <div>
             <strong className="producto-nombre">{p.descripcion}</strong>
-            <small className="producto-sub">{p.laboratorio.nombre}</small>
+            <small className="producto-sub">
+              {p.nombreGenerico && <span className="blue">{p.nombreGenerico} · </span>}
+              {p.laboratorio.nombre}
+            </small>
           </div>
         </div>
       ),

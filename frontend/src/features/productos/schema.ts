@@ -9,6 +9,7 @@ export const productoFormSchema = z
   .object({
     codigo: z.string().trim().min(1, 'Ingresa el código').max(50, 'Máximo 50 caracteres'),
     descripcion: z.string().trim().min(1, 'Ingresa el nombre del producto').max(200, 'Máximo 200 caracteres'),
+    nombreGenerico: z.string().trim().max(150, 'Máximo 150 caracteres'),
     precioCompra: z.string(),
     precio: monto('Precio no válido (máximo 2 decimales)').refine((v) => Number(v) > 0, 'El precio debe ser mayor a 0'),
     stockMinimo: entero('Ingresa un número entero (0 o más)'),
@@ -39,6 +40,7 @@ export type ProductoForm = z.infer<typeof productoFormSchema>;
 export const CAMPOS_PRODUCTO = [
   'codigo',
   'descripcion',
+  'nombreGenerico',
   'precioCompra',
   'precio',
   'stockMinimo',
@@ -53,6 +55,7 @@ export const CAMPOS_PRODUCTO = [
 export const productoVacio: ProductoForm = {
   codigo: '',
   descripcion: '',
+  nombreGenerico: '',
   precioCompra: '',
   precio: '',
   stockMinimo: '10',
@@ -70,6 +73,7 @@ export function productoAFormulario(p: Producto): ProductoForm {
     ...productoVacio,
     codigo: p.codigo,
     descripcion: p.descripcion,
+    nombreGenerico: p.nombreGenerico ?? '',
     precioCompra: p.precioCompra,
     precio: p.precio,
     stockMinimo: String(p.stockMinimo),
@@ -88,6 +92,7 @@ export function formularioAPayload(f: ProductoForm): ProductoPayload {
   return {
     codigo: f.codigo.trim(),
     descripcion: f.descripcion.trim(),
+    nombreGenerico: f.nombreGenerico.trim(),
     precio: f.precio.trim(),
     precioCompra: f.precioCompra.trim() || '0',
     stockMinimo: Number(f.stockMinimo),

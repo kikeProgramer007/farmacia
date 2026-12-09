@@ -6,11 +6,12 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
 import { fechaADate } from '../common/fechas.js';
 import { paginar } from '../common/paginacion.js';
-import { sincronizarExistencia } from '../inventario/inventario.js';
+import { asegurarCoberturaLotes, sincronizarExistencia } from '../inventario/inventario.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import { urlImagen } from '../productos/producto-imagen.service.js';
 import type { AnularCompraDto, BuscarProductosCompraQuery, CrearCompraDto, ExportarComprasQuery, ListadoComprasQuery } from './compras.schemas.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
+import { CANDIDATOS_BUSQUEDA, compararRelevancia, filtroBusquedaProducto } from '../common/busqueda-productos.js';
 
 const detalleCompra = {
   usuario: { select: { id: true, nombre: true } },
@@ -49,18 +50,22 @@ export class ComprasService {
     if (!q && !historial.size) return [];
     const productos = await this.prisma.producto.findMany({
       where: q
-        ? { activo: true, OR: [{ codigo: q }, { codigo: { startsWith: q } }, { descripcion: { contains: q } }] }
+        ? filtroBusquedaProducto(q)
         : { activo: true, id: { in: [...historial.keys()] } },
       include: { presentacion: { select: { nombreCorto: true } }, laboratorio: { select: { nombre: true } } },
       orderBy: { descripcion: 'asc' },
-      take: q ? 40 : 200,
+      take: CANDIDATOS_BUSQUEDA,
     });
+    // Con texto: primero lo que mejor coincide (nombre, palabra, genérico); el orden se mantiene
+    // al reordenar abajo por exacto / del proveedor, porque el sort es estable.
+    if (q) productos.sort(compararRelevancia(q));
     const resultado = productos.map((p) => {
       const previo = historial.get(p.id);
       return {
         id: p.id,
         codigo: p.codigo,
         descripcion: p.descripcion,
+        nombreGenerico: p.nombreGenerico,
         presentacion: p.presentacion.nombreCorto,
         laboratorio: p.laboratorio.nombre,
         imagen: urlImagen(p.id, p.imagenVersion),
@@ -116,6 +121,9 @@ export class ComprasService {
           ...(fechaCompra ? { fecha: fechaCompra } : {}),
         },
       });
+      // El stock cargado sin lote (stock inicial al crear el producto, ajustes) se pasa primero a un
+      // lote; si no, al recalcular la existencia con la suma de lotes se perdería ese stock.
+      for (const id of new Set(ids)) await asegurarCoberturaLotes(tx, id);
       for (const item of dto.items) {
         await tx.detalleCompra.create({
           data: { compraId: creada.id, productoId: item.productoId, cantidad: item.cantidad, costoCentavos: item.costo },

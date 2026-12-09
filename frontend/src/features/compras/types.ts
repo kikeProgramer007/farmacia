@@ -2,6 +2,7 @@ export interface ProductoCompra {
   id: number;
   codigo: string;
   descripcion: string;
+  nombreGenerico: string;
   presentacion: string;
   laboratorio: string;
   imagen: string | null;

@@ -18,7 +18,7 @@ export const ventasApi = {
   crearCliente: (datos: { nombre: string; telefono: string }) => http<ClienteVenta>('/ventas/clientes', { method: 'POST', body: datos }),
   registrar: (datos: VentaPayload) => http<VentaRegistrada>('/ventas', { method: 'POST', body: datos }),
   listar: (params: ParametrosVentas, signal?: AbortSignal) =>
-    http<Paginado<VentaResumen> & { totalVendido: string; ventasValidas: number }>('/ventas', { query: { ...params }, signal }),
+    http<Paginado<VentaResumen> & { totalVendido: string; cobradoEfectivo: string; cobradoQr: string; ventasValidas: number }>('/ventas', { query: { ...params }, signal }),
   obtener: (id: number) => http<VentaRegistrada>(`/ventas/${id}`),
   mias: () => http<VentaResumen[]>('/ventas/mias'),
   vendedores: () => http<{ id: number; nombre: string }[]>('/ventas/vendedores'),

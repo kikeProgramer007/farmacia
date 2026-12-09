@@ -5,6 +5,8 @@ export interface Producto {
   id: number;
   codigo: string;
   descripcion: string;
+  /** Nombre genérico / principio activo ('' si no se indicó). */
+  nombreGenerico: string;
   imagen: string | null;
   /** Precio de venta de una unidad. */
   precio: string;
@@ -44,6 +46,7 @@ export interface ParametrosProductos extends ParametrosListado {
 export interface ProductoPayload {
   codigo: string;
   descripcion: string;
+  nombreGenerico: string;
   precio: string;
   precioCompra: string;
   stockMinimo: number;

@@ -87,6 +87,7 @@ export function BuscadorProductosCompra({ onAgregar, proveedorId }: Props) {
                   <span className="resultado-info">
                     <strong className="resultado-nombre">{p.descripcion}</strong>
                     {p.presentacion && <span className="text-muted"> {p.presentacion}</span>}
+                    {p.nombreGenerico && <span className="blue"> · {p.nombreGenerico}</span>}
                     <small className="resultado-meta">
                       <span className="resultado-codigo">{p.codigo}</span>
                       {p.laboratorio && <span className="resultado-lab">{p.laboratorio}</span>}

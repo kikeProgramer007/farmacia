@@ -10,7 +10,8 @@ export interface TableroVentas {
   agrupado: 'hora' | 'dia';
   resumen: { total: string; ventas: number; ticketPromedio: string; anuladas: number; cobradoEfectivo: string; cobradoQr: string };
   serie: { clave: string; total: string; ventas: number }[];
-  porPago: { metodo: 'efectivo' | 'qr' | 'mixto'; total: string; ventas: number }[];
+  // Lo cobrado por forma de pago: una venta mixta reparte su monto entre efectivo y QR.
+  porPago: { metodo: 'efectivo' | 'qr'; total: string; ventas: number; mixtas: number }[];
   tendencia: { dia: string; total: string; ventas: number }[];
 }
 

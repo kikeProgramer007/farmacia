@@ -65,7 +65,18 @@ export function HistorialVentasPage() {
       titulo: 'Pago',
       ocultarEnMovil: true,
       className: 'text-center',
-      celda: (v) => <span className={`label label-sm ${v.metodoPago === 'efectivo' ? 'label-success' : v.metodoPago === 'qr' ? 'label-info' : 'label-purple'}`}>{{ efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' }[v.metodoPago]}</span>,
+      celda: (v) => (
+        <>
+          <span className={`label label-sm ${v.metodoPago === 'efectivo' ? 'label-success' : v.metodoPago === 'qr' ? 'label-info' : 'label-purple'}`}>
+            {{ efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' }[v.metodoPago]}
+          </span>
+          {v.metodoPago === 'mixto' && (
+            <div className="smaller-80 grey">
+              Ef. {v.efectivo} · QR {v.qr}
+            </div>
+          )}
+        </>
+      ),
     },
     {
       titulo: 'Total (Bs)',
@@ -97,6 +108,8 @@ export function HistorialVentasPage() {
       <div className="infobox-container fila-indicadores">
         <Infobox color="green" icono="money" valor={consulta.data ? `Bs ${consulta.data.totalVendido}` : undefined} titulo={`Vendido (${periodo})`} ayuda="Total vendido en el período." />
         <Infobox color="blue" icono="shopping-cart" valor={consulta.data?.ventasValidas} titulo={`Ventas (${periodo})`} ayuda="Cantidad de ventas del período." />
+        <Infobox color="blue2" icono="money" valor={consulta.data ? `Bs ${consulta.data.cobradoEfectivo}` : undefined} titulo="Cobrado en efectivo" ayuda="Incluye la parte en efectivo de las ventas mixtas." />
+        <Infobox color="purple" icono="qrcode" valor={consulta.data ? `Bs ${consulta.data.cobradoQr}` : undefined} titulo="Cobrado por QR" ayuda="Incluye la parte por QR de las ventas mixtas." />
       </div>
 
       <Widget titulo="Historial de ventas" icono="history">

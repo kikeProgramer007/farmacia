@@ -27,7 +27,9 @@ export class ProductosService {
   private filtroListado(query: Omit<ListadoProductosQuery, 'pagina' | 'porPagina'>): Prisma.ProductoWhereInput {
     const minimo = this.prisma.producto.fields.stockMinimo;
     const condiciones: Prisma.ProductoWhereInput[] = [{ activo: true }];
-    if (query.q) condiciones.push({ OR: [{ codigo: { contains: query.q } }, { descripcion: { contains: query.q } }] });
+    if (query.q) {
+      condiciones.push({ OR: [{ codigo: { contains: query.q } }, { descripcion: { contains: query.q } }, { nombreGenerico: { contains: query.q } }] });
+    }
     if (query.alerta) condiciones.push(filtroStock(query.alerta, minimo));
     if (query.stock === 'con_stock') condiciones.push({ existencia: { gt: 0 } });
     else if (query.stock) condiciones.push(filtroStock(query.stock, minimo));
@@ -64,7 +66,8 @@ export class ProductosService {
       filtros,
       columnas: [
         { titulo: 'Código', ancho: 15 },
-        { titulo: 'Producto', ancho: 34 },
+        { titulo: 'Producto', ancho: 30 },
+        { titulo: 'Genérico', ancho: 18 },
         { titulo: 'Tipo', ancho: 16 },
         { titulo: 'Presentación', ancho: 13 },
         { titulo: 'Laboratorio', ancho: 16 },
@@ -77,6 +80,7 @@ export class ProductosService {
       filas: lista.map((p) => [
         p.codigo,
         p.descripcion,
+        p.nombreGenerico,
         p.tipo.nombre,
         p.presentacion.nombreCorto || p.presentacion.nombre,
         p.laboratorio.nombre,
@@ -86,7 +90,7 @@ export class ProductosService {
         p.stockMinimo,
         estado(p),
       ]),
-      resaltar: (f) => (f[9] === 'Agotado' ? 'rojo' : undefined),
+      resaltar: (f) => (f[10] === 'Agotado' ? 'rojo' : undefined),
       recortado: productos.length > MAXIMO_FILAS,
     };
   }
@@ -203,6 +207,7 @@ function aDatos(dto: ProductoDto) {
   return {
     codigo: dto.codigo,
     descripcion: dto.descripcion,
+    nombreGenerico: dto.nombreGenerico,
     precioCentavos: dto.precio,
     precioCompraCentavos: dto.precioCompra,
     stockMinimo: dto.stockMinimo,
@@ -220,6 +225,7 @@ function formatear(p: ProductoConRelaciones) {
     id: p.id,
     codigo: p.codigo,
     descripcion: p.descripcion,
+    nombreGenerico: p.nombreGenerico,
     precio: aMonto(p.precioCentavos),
     precioCentavos: p.precioCentavos,
     precioCompra: aMonto(p.precioCompraCentavos),

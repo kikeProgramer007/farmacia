@@ -13,6 +13,7 @@ import type { ClienteDto } from '../clientes/clientes.schemas.js';
 import type { AnularVentaDto, BuscarQuery, CrearVentaDto, ExportarVentasQuery, ListadoVentasQuery } from './ventas.schemas.js';
 import { exigirCajaDelDia } from '../caja/control-caja.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
+import { CANDIDATOS_BUSQUEDA, compararRelevancia, filtroBusquedaProducto } from '../common/busqueda-productos.js';
 
 const detalleVenta = {
   cliente: { select: { id: true, nombre: true } },
@@ -40,23 +41,23 @@ export class VentasService {
   /** Buscador de la caja: productos por código o nombre, con precio de unidad y de empaque. */
   async buscarProductos({ q }: BuscarQuery) {
     if (!q) return [];
-    const productos = await this.prisma.producto.findMany({
-      where: {
-        activo: true,
-        OR: [{ codigo: q }, { codigo: { startsWith: q } }, { descripcion: { contains: q } }],
-      },
+    // Se traen varios candidatos y se ordenan por relevancia: así un producto que solo coincide
+    // por su nombre genérico (o con minúscula) no queda fuera por el orden alfabético.
+    const candidatos = await this.prisma.producto.findMany({
+      where: filtroBusquedaProducto(q),
       include: {
         presentacion: { select: { nombreCorto: true } },
         laboratorio: { select: { nombre: true } },
       },
-      orderBy: { descripcion: 'asc' },
-      take: 15,
+      take: CANDIDATOS_BUSQUEDA,
     });
+    const productos = candidatos.sort(compararRelevancia(q)).slice(0, 15);
     return productos
       .map((p) => ({
         id: p.id,
         codigo: p.codigo,
         descripcion: p.descripcion,
+        nombreGenerico: p.nombreGenerico,
         presentacion: p.presentacion.nombreCorto,
         laboratorio: p.laboratorio.nombre,
         precio: aMonto(p.precioCentavos),
@@ -290,7 +291,11 @@ export class VentasService {
         orderBy: { id: 'desc' },
         take: MAXIMO_FILAS + 1,
       }),
-      this.prisma.venta.aggregate({ where: { AND: [where, { anulada: false }] }, _sum: { totalCentavos: true }, _count: true }),
+      this.prisma.venta.aggregate({
+        where: { AND: [where, { anulada: false }] },
+        _sum: { totalCentavos: true, pagoEfectivoCentavos: true, pagoQrCentavos: true },
+        _count: true,
+      }),
       query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, select: { nombre: true }, orderBy: { nombre: 'asc' } }) : [],
       query.clienteId ? this.prisma.cliente.findUnique({ where: { id: query.clienteId }, select: { nombre: true } }) : null,
     ]);
@@ -304,12 +309,16 @@ export class VentasService {
     filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
     const lista = ventas.slice(0, MAXIMO_FILAS);
     const totalBs = (suma._sum.totalCentavos ?? 0) / 100;
+    const efectivoBs = (suma._sum.pagoEfectivoCentavos ?? 0) / 100;
+    const qrBs = (suma._sum.pagoQrCentavos ?? 0) / 100;
     return {
       titulo: 'Historial de ventas',
       archivo: 'ventas',
       filtros,
       resumen: [
         { etiqueta: 'Total vendido', valor: `Bs ${totalBs.toFixed(2)}` },
+        { etiqueta: 'Cobrado en efectivo', valor: `Bs ${efectivoBs.toFixed(2)}` },
+        { etiqueta: 'Cobrado por QR', valor: `Bs ${qrBs.toFixed(2)}` },
         { etiqueta: 'Ventas válidas', valor: String(suma._count) },
         { etiqueta: 'Anuladas', valor: String(lista.filter((v) => v.anulada).length) },
       ],
@@ -320,12 +329,25 @@ export class VentasService {
         { titulo: 'Vendedor', ancho: 20 },
         { titulo: 'Ítems', ancho: 7, tipo: 'entero' },
         { titulo: 'Pago', ancho: 9 },
+        { titulo: 'Efectivo (Bs)', ancho: 12, tipo: 'dinero' },
+        { titulo: 'QR (Bs)', ancho: 11, tipo: 'dinero' },
         { titulo: 'Total (Bs)', ancho: 12, tipo: 'dinero' },
         { titulo: 'Estado', ancho: 10 },
       ],
-      filas: lista.map((v) => [v.id, v.fecha, v.cliente.nombre, v.usuario.nombre, v._count.detalles, PAGO[metodoPago(v)], v.totalCentavos / 100, v.anulada ? 'Anulada' : 'Válida']),
-      pie: [null, null, null, null, null, 'Total', totalBs, null],
-      resaltar: (f) => (f[7] === 'Anulada' ? 'gris' : undefined),
+      filas: lista.map((v) => [
+        v.id,
+        v.fecha,
+        v.cliente.nombre,
+        v.usuario.nombre,
+        v._count.detalles,
+        PAGO[metodoPago(v)],
+        v.pagoEfectivoCentavos / 100,
+        v.pagoQrCentavos / 100,
+        v.totalCentavos / 100,
+        v.anulada ? 'Anulada' : 'Válida',
+      ]),
+      pie: [null, null, null, null, null, 'Total', efectivoBs, qrBs, totalBs, null],
+      resaltar: (f) => (f[9] === 'Anulada' ? 'gris' : undefined),
       recortado: ventas.length > MAXIMO_FILAS,
     };
   }
@@ -342,7 +364,11 @@ export class VentasService {
       }),
       this.prisma.venta.count({ where }),
       // El total vendido nunca incluye ventas anuladas.
-      this.prisma.venta.aggregate({ where: { AND: [where, { anulada: false }] }, _sum: { totalCentavos: true }, _count: true }),
+      this.prisma.venta.aggregate({
+        where: { AND: [where, { anulada: false }] },
+        _sum: { totalCentavos: true, pagoEfectivoCentavos: true, pagoQrCentavos: true },
+        _count: true,
+      }),
     ]);
     const datos = ventas.map((v) => ({
       id: v.id,
@@ -351,11 +377,21 @@ export class VentasService {
       usuario: v.usuario.nombre,
       productos: v._count.detalles,
       total: aMonto(v.totalCentavos),
+      // Lo cobrado en cada forma (en una venta mixta se reparte el total).
+      efectivo: aMonto(v.pagoEfectivoCentavos),
+      qr: aMonto(v.pagoQrCentavos),
       metodoPago: metodoPago(v),
       anulada: v.anulada,
     }));
-    // totalVendido: suma de todas las ventas del filtro (no solo de esta página).
-    return { ...paginar(datos, total, query), totalVendido: aMonto(suma._sum.totalCentavos ?? 0), ventasValidas: suma._count };
+    // Totales de todas las ventas del filtro (no solo de esta página). Lo cobrado por QR incluye
+    // la parte por QR de las ventas mixtas (y lo mismo con el efectivo).
+    return {
+      ...paginar(datos, total, query),
+      totalVendido: aMonto(suma._sum.totalCentavos ?? 0),
+      cobradoEfectivo: aMonto(suma._sum.pagoEfectivoCentavos ?? 0),
+      cobradoQr: aMonto(suma._sum.pagoQrCentavos ?? 0),
+      ventasValidas: suma._count,
+    };
   }
 
   /** Ventas del vendedor en su turno abierto (o de hoy si no tiene turno): para reimprimir tickets. */

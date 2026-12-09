@@ -125,8 +125,11 @@ export function ProductoModal({ producto, onCerrar }: Props) {
                 <i className="ace-icon fa fa-barcode" aria-hidden="true" />
               </span>
             </Campo>
-            <Campo id="descripcion" etiqueta="Nombre del producto" error={errors.descripcion?.message}>
-              <input id="descripcion" className="form-control" placeholder="Ej: Paracetamol 500 mg" {...register('descripcion')} />
+            <Campo id="descripcion" etiqueta="Nombre comercial" error={errors.descripcion?.message}>
+              <input id="descripcion" className="form-control" placeholder="Ej: Mebidox 600 mg" {...register('descripcion')} />
+            </Campo>
+            <Campo id="nombreGenerico" etiqueta="Nombre genérico (opcional)" error={errors.nombreGenerico?.message}>
+              <input id="nombreGenerico" className="form-control" placeholder="Ej: Ibuprofeno" {...register('nombreGenerico')} />
             </Campo>
           </div>
         </div>

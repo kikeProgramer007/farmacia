@@ -65,7 +65,7 @@ export function BuscadorProductos({ onAgregar, enfocar }: Props) {
           ref={inputRef}
           type="text"
           className="form-control input-lg"
-          placeholder="Escanea el código de barras o escribe el nombre del producto…"
+          placeholder="Escanea el código de barras o escribe el nombre comercial o genérico…"
           aria-label="Buscar producto"
           autoComplete="off"
           value={texto}
@@ -111,6 +111,7 @@ export function BuscadorProductos({ onAgregar, enfocar }: Props) {
                   <span className="resultado-info">
                     <strong className="resultado-nombre">{p.descripcion}</strong>
                     {p.presentacion && <span className="text-muted"> {p.presentacion}</span>}
+                    {p.nombreGenerico && <span className="blue"> · {p.nombreGenerico}</span>}
                     <small className="resultado-meta">
                       <span className="resultado-codigo">{p.codigo}</span>
                       {p.laboratorio && <span className="resultado-lab">{p.laboratorio}</span>}

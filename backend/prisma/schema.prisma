@@ -254,6 +254,9 @@ model Producto {
   id             Int       @id @default(autoincrement())
   codigo         String    @unique // código de barras
   descripcion    String
+  // Nombre genérico / principio activo (ej. Mebidox -> "Ibuprofeno"). Vacío si no se indicó.
+  // Se busca igual que el nombre comercial.
+  nombreGenerico String    @default("") @map("nombre_generico")
   // Precio de venta de UNA unidad (tableta, frasco, ampolla…)
   precioCentavos Int       @map("precio_centavos")
   // Precio de compra de UNA unidad. Con el de venta se calcula la ganancia.
@@ -287,6 +290,7 @@ model Producto {
   imagen       ProductoImagen?
 
   @@index([descripcion])
+  @@index([nombreGenerico])
   @@map("producto")
 }
 
