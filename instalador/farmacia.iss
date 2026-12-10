@@ -10,12 +10,14 @@
 AppId={{B6C1E3A2-5F4D-4C8B-9A7E-2D1F0C3B4A59}
 AppName={#MiApp}
 AppVersion={#Version}
-AppPublisher=IAtech
+AppPublisher=Bitsys
 DefaultDirName={autopf}\Farmacia
 DisableProgramGroupPage=yes
 OutputDir=salida
 OutputBaseFilename=FarmaciaSetup-{#Version}
 SetupIconFile=recursos\farmacia.ico
+; Pantalla "Acuerdo de licencia": hay que aceptar los términos para continuar.
+LicenseFile=recursos\terminos-y-condiciones.txt
 UninstallDisplayIcon={app}\farmacia.ico
 Compression=lzma2/max
 SolidCompression=yes

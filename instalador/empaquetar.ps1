@@ -82,8 +82,26 @@ Paso 'Protegiendo el código (ofuscación)'
 # Solo en la copia del paquete: el proyecto queda intacto. Quita también los .map y .d.ts.
 Ejecutar $Raiz 'node' @("$Raiz\backend\scripts\ofuscar-paquete.mjs", "$backend\dist", "$Paquete\app\frontend\dist\assets")
 
-# Solo las dependencias de producción (incluye el binario de better-sqlite3 para este Node)
-Ejecutar $backend 'npm' @('ci', '--omit=dev')
+# Solo las dependencias de producción (incluye el binario de better-sqlite3 para este Node).
+# --omit=peer: @prisma/client declara "prisma" y "typescript" como dependencias compañeras y npm las
+# instalaría igual (CLI de Prisma, Studio, Postgres embebido, React…, ~250 MB). En el cliente no hacen
+# falta: preparar-base aplica las migraciones leyendo los .sql, sin la CLI de Prisma.
+Ejecutar $backend 'npm' @('ci', '--omit=dev', '--omit=peer')
+
+Paso 'Quitando archivos que no se usan en el cliente'
+$modulos = Join-Path $backend 'node_modules'
+# El cliente de Prisma trae el motor de consultas de 5 bases de datos; el sistema solo usa SQLite.
+$runtimePrisma = Join-Path $modulos '@prisma\client\runtime'
+if (Test-Path $runtimePrisma) {
+  Get-ChildItem $runtimePrisma -File |
+    Where-Object { $_.Name -match '\.(postgresql|mysql|sqlserver|cockroachdb)\.' } |
+    Remove-Item -Force
+}
+# Mapas de código y definiciones de tipos: solo sirven para programar.
+Get-ChildItem $modulos -Recurse -File -Include '*.map', '*.d.ts', '*.d.mts', '*.d.cts' -ErrorAction SilentlyContinue |
+  Remove-Item -Force -ErrorAction SilentlyContinue
+# Verificación: con lo que quedó, el sistema debe poder abrir una base SQLite con Prisma.
+Ejecutar $Raiz $nodeExe @("$Raiz\backend\scripts\verificar-paquete.mjs", $backend)
 # El mismo node.exe con el que se compiló: así el binario de SQLite coincide.
 Copy-Item $nodeExe "$Paquete\node\node.exe"
 
@@ -131,7 +149,7 @@ if (-not (Test-Path $nssm)) {
   }
 }
 Copy-Item $nssm $Paquete
-Copy-Item "$PSScriptRoot\instalar.ps1", "$PSScriptRoot\desinstalar.ps1", "$PSScriptRoot\abrir-farmacia.cmd", "$PSScriptRoot\LEEME.txt", "$PSScriptRoot\recursos\farmacia.ico" $Paquete
+Copy-Item "$PSScriptRoot\instalar.ps1", "$PSScriptRoot\desinstalar.ps1", "$PSScriptRoot\abrir-farmacia.cmd", "$PSScriptRoot\LEEME.txt", "$PSScriptRoot\recursos\farmacia.ico", "$PSScriptRoot\recursos\terminos-y-condiciones.txt" $Paquete
 Set-Content "$Paquete\version.txt" $Version
 
 if ($iscc) {
