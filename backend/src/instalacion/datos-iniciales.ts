@@ -1,5 +1,6 @@
 // Datos iniciales: permisos, servicios, configuración, cliente general y usuario administrador.
 // Los usa el seed de desarrollo (npx prisma db seed) y la instalación (npm run preparar-base).
+import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '../generated/prisma/client.js';
 import { hashPassword } from '../common/password.js';
 import { PERMISOS } from '../auth/permisos.js';
@@ -41,6 +42,8 @@ export async function sembrarDatosIniciales(prisma: PrismaClient) {
       data: { nombre: 'Mi Farmacia', telefono: '', email: '', direccion: '' },
     });
   }
+  // Identificador de la instalación (una sola vez; en las actualizaciones se conserva).
+  await prisma.configuracion.updateMany({ where: { instalacionId: '' }, data: { instalacionId: randomUUID() } });
 
   if ((await prisma.cliente.count()) === 0) {
     await prisma.cliente.create({ data: { nombre: 'Público general' } });

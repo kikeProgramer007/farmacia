@@ -53,6 +53,8 @@ export class ApiError extends Error {
 }
 
 export const SESION_EXPIRADA = 'auth:sesion-expirada';
+/** Terminó el período de prueba: la app vuelve a leer la licencia y muestra la pantalla de activación. */
+export const LICENCIA_VENCIDA = 'licencia:vencida';
 
 type Query = Record<string, string | number | boolean | null | undefined>;
 
@@ -100,6 +102,7 @@ export async function http<T>(ruta: string, opciones: Opciones = {}): Promise<T>
     tokenStorage.borrar();
     window.dispatchEvent(new Event(SESION_EXPIRADA));
   }
+  if (respuesta.status === 402) window.dispatchEvent(new Event(LICENCIA_VENCIDA));
   throw errorDeRespuesta(respuesta, datos, method, ruta, 'Ocurrió un error inesperado');
 }
 

@@ -31,6 +31,9 @@ model Configuracion {
   cajaDiaAnterior String @default("avisar") @map("caja_dia_anterior")
   // Avisar al administrador cuando una caja lleva abierta más de estas horas
   horasAvisoCaja  Int    @default(12) @map("horas_aviso_caja")
+  // Identificador único de esta instalación (se genera solo). El lanzador de colaboradores
+  // lo usa para reconocer a SU servidor en la red, aunque cambie la IP o haya otra farmacia.
+  instalacionId   String @default("") @map("instalacion_id")
   activo      Boolean   @default(true)
   eliminadoEn DateTime? @map("eliminado_en")
 

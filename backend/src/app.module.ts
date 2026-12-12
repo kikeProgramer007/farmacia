@@ -23,6 +23,9 @@ import { CajaModule } from './caja/caja.module.js';
 import { RespaldosModule } from './respaldos/respaldos.module.js';
 import { SonidosModule } from './sonidos/sonidos.module.js';
 import { NotificacionesModule } from './notificaciones/notificaciones.module.js';
+import { AccesoModule } from './acceso/acceso.module.js';
+import { LicenciaModule } from './licencia/licencia.module.js';
+import { ActualizacionesModule } from './actualizaciones/actualizaciones.module.js';
 import { ErroresFilter } from './common/errores.filter.js';
 
 @Module({
@@ -50,6 +53,10 @@ import { ErroresFilter } from './common/errores.filter.js';
     RespaldosModule,
     SonidosModule,
     NotificacionesModule,
+    AccesoModule,
+    // Después de AuthModule: su guard global corre después del de la sesión.
+    LicenciaModule,
+    ActualizacionesModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: ErroresFilter }],
 })

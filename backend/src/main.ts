@@ -6,6 +6,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
 import { crearPipeValidacion } from './common/validacion.js';
+import { carpetaDescargas } from './acceso/descargas.js';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
@@ -37,6 +38,14 @@ async function bootstrap() {
     });
   }
 
+  // Instalador de colaboradores: se descarga desde el enlace de "Compartir acceso".
+  app.useStaticAssets(carpetaDescargas(), {
+    prefix: '/descargas',
+    index: false,
+    maxAge: 0,
+    setHeaders: (res) => res.setHeader('Content-Disposition', 'attachment'),
+  });
+
   servirFrontend(app);
 
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
@@ -57,9 +66,9 @@ function servirFrontend(app: NestExpressApplication) {
   app.useStaticAssets(carpeta, { index: false, maxAge: '1h' });
 
   // Cualquier otra ruta de la aplicación (/productos, /ventas/nueva...) devuelve index.html
-  // y React decide qué pantalla mostrar. La API, Socket.IO y /docs siguen su camino.
+  // y React decide qué pantalla mostrar. La API, Socket.IO, /docs y /descargas siguen su camino.
   app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== 'GET' || /^\/(api|socket\.io|docs)(\/|$)/.test(req.path)) return next();
+    if (req.method !== 'GET' || /^\/(api|socket\.io|docs|descargas)(\/|$)/.test(req.path)) return next();
     res.setHeader('Cache-Control', 'no-cache');
     res.sendFile(indice);
   });

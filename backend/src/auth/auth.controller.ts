@@ -5,6 +5,7 @@ import { AuthService } from './auth.service.js';
 import { UsuariosService } from '../usuarios/usuarios.service.js';
 import { cambiarMiClaveSchema, type CambiarMiClaveDto } from '../usuarios/usuarios.schemas.js';
 import { Publico, UsuarioActual } from './auth.decorators.js';
+import { SinLicencia } from '../licencia/licencia.decorators.js';
 import type { UsuarioSesion } from './auth.types.js';
 
 const loginSchema = z.object({
@@ -15,6 +16,7 @@ type LoginDto = z.infer<typeof loginSchema>;
 
 @ApiTags('auth')
 @ApiBearerAuth()
+@SinLicencia() // iniciar sesión y cambiar la clave funcionan aunque haya terminado la prueba
 @Controller('auth')
 export class AuthController {
   constructor(

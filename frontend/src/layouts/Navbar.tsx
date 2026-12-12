@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '@/features/auth/AuthContext';
 import { CambiarClaveModal } from '@/features/auth/CambiarClaveModal';
+import { CompartirAccesoModal } from '@/features/acceso/CompartirAccesoModal';
 import { useEstadoTiempoReal } from '@/shared/tiempo-real/TiempoRealContext';
 import { useConfiguracion } from '@/features/configuracion/hooks';
 import { CampanaNotificaciones } from '@/features/notificaciones/CampanaNotificaciones';
@@ -15,15 +16,18 @@ const TEXTO_CONEXION = {
 interface Props {
   fija: boolean;
   contenedor: boolean;
+  /** Terminó la prueba: sin notificaciones (sus datos no se pueden leer hasta activar). */
+  bloqueado?: boolean;
   onAlternarMenuMovil: () => void;
 }
 
-export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
-  const { usuario, cerrarSesion } = useAuth();
+export function Navbar({ fija, contenedor, bloqueado = false, onAlternarMenuMovil }: Props) {
+  const { usuario, cerrarSesion, puede } = useAuth();
   const conexion = useEstadoTiempoReal();
   const { data: farmacia } = useConfiguracion();
   const [abierto, setAbierto] = useState(false);
   const [cambiandoClave, setCambiandoClave] = useState(false);
+  const [compartiendo, setCompartiendo] = useState(false);
   const menuRef = useRef<HTMLLIElement>(null);
 
   // Cierra el menú de usuario al hacer clic fuera o presionar Escape.
@@ -67,7 +71,7 @@ export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
         </div>
         <div className="navbar-buttons navbar-header pull-right" role="navigation" aria-label="Cuenta de usuario">
           <ul className="nav ace-nav">
-            <CampanaNotificaciones />
+            {!bloqueado && <CampanaNotificaciones />}
             <li className="indicador-conexion" title={TEXTO_CONEXION[conexion]}>
               <span className={`punto-conexion ${conexion}`} aria-hidden="true" />
               <span className="texto-conexion">{conexion === 'conectado' ? 'En línea' : conexion === 'conectando' ? 'Conectando…' : 'Sin conexión'}</span>
@@ -109,6 +113,20 @@ export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
                     <i className="ace-icon fa fa-key" aria-hidden="true" /> Cambiar contraseña
                   </a>
                 </li>
+                {puede('configuracion') && !bloqueado && (
+                  <li>
+                    <a
+                      href="#"
+                      onClick={(e) => {
+                        e.preventDefault();
+                        setAbierto(false);
+                        setCompartiendo(true);
+                      }}
+                    >
+                      <i className="ace-icon fa fa-share-alt" aria-hidden="true" /> Compartir acceso
+                    </a>
+                  </li>
+                )}
                 <li className="divider" />
                 <li>
                   <a
@@ -127,6 +145,7 @@ export function Navbar({ fija, contenedor, onAlternarMenuMovil }: Props) {
         </div>
       </div>
       {cambiandoClave && <CambiarClaveModal onCerrar={() => setCambiandoClave(false)} />}
+      {compartiendo && <CompartirAccesoModal onCerrar={() => setCompartiendo(false)} />}
     </header>
   );
 }

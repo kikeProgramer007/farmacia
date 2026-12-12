@@ -2,6 +2,7 @@ import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Delete, Get, Put, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { Publico, RequierePermiso } from '../auth/auth.decorators.js';
+import { SinLicencia } from '../licencia/licencia.decorators.js';
 import { ConfiguracionService } from './configuracion.service.js';
 import { configuracionSchema, type ConfiguracionDto } from './configuracion.schemas.js';
 
@@ -15,6 +16,7 @@ import { configuracionSchema, type ConfiguracionDto } from './configuracion.sche
 export class ConfiguracionController {
   constructor(private readonly configuracion: ConfiguracionService) {}
 
+  @SinLicencia() // la barra superior muestra el nombre aunque haya terminado la prueba
   @Get()
   obtener() {
     return this.configuracion.obtener();

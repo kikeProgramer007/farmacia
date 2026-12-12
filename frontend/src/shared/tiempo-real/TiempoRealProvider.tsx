@@ -41,7 +41,11 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
       reconnectionDelayMax: 5000,
     });
 
-    socket.on('connect', () => setEstado('conectado'));
+    socket.on('connect', () => {
+      setEstado('conectado');
+      // Volvió la conexión (ej: el servidor se reinició al actualizarse): revisar si cambió la versión.
+      void queryClient.invalidateQueries({ queryKey: ['version-sistema'] });
+    });
     socket.on('disconnect', () => setEstado('desconectado'));
     socket.on('connect_error', () => setEstado('desconectado'));
 

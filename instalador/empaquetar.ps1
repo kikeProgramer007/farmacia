@@ -8,7 +8,7 @@
   Requisitos: Node 22 (el mismo que se empaqueta), npm 11 e Inno Setup 6 o 7 (https://jrsoftware.org/isdl.php).
   Antes de ejecutarlo, cierra el sistema en modo desarrollo (npm run dev / npm run start:dev):
   Windows no deja reemplazar archivos que están en uso.
-  Resultado: instalador\salida\FarmaciaSetup-<versión>.exe
+  Resultado: instalador\salida\FarmaciaSetup-<versión>.exe y FarmaciaColaborador-<versión>.exe
 #>
 param(
   [string]$Version = '2.0.0',
@@ -78,6 +78,21 @@ Copy-Item "$Raiz\backend\dist" "$backend\dist" -Recurse
 Copy-Item "$Raiz\backend\prisma\migrations" "$backend\prisma\migrations" -Recurse
 Copy-Item "$Raiz\backend\package.json", "$Raiz\backend\package-lock.json" $backend
 Copy-Item "$Raiz\frontend\dist" "$Paquete\app\frontend\dist" -Recurse
+
+Paso 'Acceso para colaboradores (lanzador e instalador)'
+# Lanzador AccesoFarmacia.exe (C#, se compila con el csc.exe que trae Windows)
+& powershell -NoProfile -ExecutionPolicy Bypass -File "$Raiz\colaborador\compilar.ps1"
+if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el lanzador de colaboradores (colaborador\compilar.ps1).' }
+if ($iscc) {
+  & $iscc '/Q' "/DVersion=$Version" "$PSScriptRoot\colaborador.iss"
+  if ($LASTEXITCODE -ne 0) { throw 'Inno Setup no pudo generar el instalador de colaboradores.' }
+  # Va dentro del sistema: el servidor lo ofrece en http://PC:3000/descargas/FarmaciaColaborador.exe ("Compartir acceso").
+  New-Item -ItemType Directory -Force "$Paquete\app\descargas" | Out-Null
+  Copy-Item "$Salida\FarmaciaColaborador-$Version.exe" "$Paquete\app\descargas\FarmaciaColaborador.exe"
+  Write-Host "Instalador de colaboradores: $Salida\FarmaciaColaborador-$Version.exe"
+} else {
+  Write-Warning 'Sin Inno Setup no se genera el instalador de colaboradores: "Compartir acceso" enviará solo la dirección.'
+}
 Paso 'Protegiendo el código (ofuscación)'
 # Solo en la copia del paquete: el proyecto queda intacto. Quita también los .map y .d.ts.
 Ejecutar $Raiz 'node' @("$Raiz\backend\scripts\ofuscar-paquete.mjs", "$backend\dist", "$Paquete\app\frontend\dist\assets")
@@ -157,6 +172,7 @@ if ($iscc) {
   & $iscc "/DVersion=$Version" "$PSScriptRoot\farmacia.iss"
   if ($LASTEXITCODE -ne 0) { throw 'Inno Setup no pudo generar el instalador.' }
   Write-Host "`nListo: $Salida\FarmaciaSetup-$Version.exe" -ForegroundColor Green
+  Write-Host "       $Salida\FarmaciaColaborador-$Version.exe (también va dentro del sistema)" -ForegroundColor Green
 } else {
   Write-Host "`nListo: carpeta $Paquete (instala Inno Setup 6 para generar el .exe)" -ForegroundColor Yellow
 }

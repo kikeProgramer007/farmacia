@@ -9,6 +9,7 @@ import { marcarErroresDeCampos } from '@/shared/lib/errores';
 import { useConfiguracion, useGuardarConfiguracion } from './hooks';
 import type { Configuracion } from './api';
 import { RespaldosWidget } from './RespaldosWidget';
+import { LicenciaWidget } from '@/features/licencia/LicenciaWidget';
 import { SonidosWidget } from './sonidos/SonidosWidget';
 import { AlertaError } from '@/shared/ui/AlertaError';
 import { LogoEmpresa } from './LogoEmpresa';
@@ -159,6 +160,7 @@ export function ConfiguracionPage() {
             )}
           </div>
         </Widget>
+        <LicenciaWidget />
         <RespaldosWidget />
       </div>
     </div>

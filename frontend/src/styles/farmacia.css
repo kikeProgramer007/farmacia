@@ -227,3 +227,20 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* Avisos breves (toast): SweetAlert los agrega al <body>, fuera de .pharmacy-app; tamaño de letra normal del sistema. */
 .swal2-toast.pharmacy-notification { font-family: "Segoe UI", Arial, sans-serif; font-size: 14px; }
 .swal2-toast.pharmacy-notification .swal2-title { font-size: 14px; line-height: 1.5; font-weight: 600; text-align: left; }
+
+/* ───────── Licencia ───────── */
+/* Barra "Modo prueba: quedan X días" arriba del contenido */
+.pharmacy-app .barra-prueba { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 12px; margin-bottom: 10px; }
+/* Pantalla cuando terminó la prueba */
+.pharmacy-app .pantalla-bloqueo { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 120px); padding: 24px; }
+.pharmacy-app .pantalla-bloqueo-caja { max-width: 520px; text-align: center; background: #fff; border: 1px solid #e3e8ee; border-radius: 6px; padding: 28px 24px; box-shadow: 0 2px 12px rgba(0, 0, 0, .06); }
+.pharmacy-app .pantalla-bloqueo-icono { font-size: 44px; color: #c0392b; margin-bottom: 10px; }
+.pharmacy-app .pantalla-bloqueo-caja h2 { font-size: 20px; margin: 0 0 10px; }
+.pharmacy-app .pantalla-bloqueo-botones { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-top: 14px; }
+/* Ventana "Activar sistema" */
+.pasos-activacion { padding-left: 18px; margin-bottom: 6px; }
+.pasos-activacion li { margin-bottom: 6px; }
+.codigo-equipo { font-family: monospace; letter-spacing: 1px; font-weight: 600; }
+/* Aviso de versión nueva / "El sistema se actualizó" */
+.pharmacy-app .aviso-version { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 12px; margin-bottom: 10px; }
+.pharmacy-app .aviso-version-botones { display: inline-flex; gap: 6px; flex-wrap: wrap; }

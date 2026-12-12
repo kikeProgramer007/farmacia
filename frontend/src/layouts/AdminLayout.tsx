@@ -8,6 +8,10 @@ import { useAjustesAce } from '@/shared/lib/ajustesAce';
 import { LimiteError } from '@/shared/ui/LimiteError';
 import { useAplicarSonidos } from '@/features/configuracion/sonidos/hooks';
 import { AvisoCajaDiaAnterior } from '@/features/caja/AvisoCajaDiaAnterior';
+import { useLicencia } from '@/features/licencia/hooks';
+import { BarraPrueba } from '@/features/licencia/BarraPrueba';
+import { PantallaBloqueo } from '@/features/licencia/PantallaBloqueo';
+import { AvisoVersion } from '@/features/actualizaciones/AvisoVersion';
 
 const CLAVE_MENU_MINIMIZADO = 'farmacia.menuMinimizado';
 
@@ -28,6 +32,8 @@ export function AdminLayout() {
   const [anio] = useState(() => new Date().getFullYear());
   const { ajustes, cambiar, cambiarSkin, restablecer } = useAjustesAce();
   useAplicarSonidos(); // los sonidos del sistema suenan en todas las pantallas
+  const { data: licencia } = useLicencia();
+  const bloqueado = licencia?.estado === 'vencida';
 
   const alternarMinimizado = () => {
     setMinimizado((v) => {
@@ -45,7 +51,15 @@ export function AdminLayout() {
       <a href="#main-content" className="skip-link">
         Ir al contenido principal
       </a>
-      <Navbar fija={ajustes.barraFija} contenedor={ajustes.contenedor} onAlternarMenuMovil={() => setMenuMovil((v) => !v)} />
+      <Navbar fija={ajustes.barraFija} contenedor={ajustes.contenedor} bloqueado={bloqueado} onAlternarMenuMovil={() => setMenuMovil((v) => !v)} />
+      {bloqueado && licencia ? (
+        // Terminó la prueba: solo la pantalla para activar (los datos siguen guardados).
+        <div className={`main-container${ajustes.contenedor ? ' container' : ''}`} id="main-container">
+          <main className="main-content" id="main-content" tabIndex={-1}>
+            <PantallaBloqueo licencia={licencia} />
+          </main>
+        </div>
+      ) : (
       <div className={`main-container${ajustes.contenedor ? ' container' : ''}`} id="main-container">
         <Sidebar
           minimizado={minimizado}
@@ -82,6 +96,8 @@ export function AdminLayout() {
                   </ol>
                 </div>
               )}
+              <AvisoVersion />
+              {licencia && <BarraPrueba licencia={licencia} />}
               <AvisoCajaDiaAnterior />
               <LimiteError key={pathname + search}>
                 <Outlet />
@@ -96,6 +112,7 @@ export function AdminLayout() {
           </div>
         </main>
       </div>
+      )}
     </div>
   );
 }

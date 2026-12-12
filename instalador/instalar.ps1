@@ -107,9 +107,12 @@ try {
   Start-Service $Servicio -ErrorAction Stop
 
   # 5) Firewall: permitir que entren las otras PCs de la red local (no desde internet).
+  #    -Profile Any: Windows marca casi todas las redes Wi-Fi como "Públicas"; con solo Privada/Dominio
+  #    las otras PCs no podían entrar. -RemoteAddress LocalSubnet: solo equipos de la misma red local.
+  #    No se cambia el tipo de red de Windows: al desinstalar se quita solo esta regla y todo queda como estaba.
   #    Se rehace siempre por si cambió el puerto.
   Get-NetFirewallRule -DisplayName 'Sistema de Farmacia' -ErrorAction SilentlyContinue | Remove-NetFirewallRule
-  New-NetFirewallRule -DisplayName 'Sistema de Farmacia' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Domain, Private | Out-Null
+  New-NetFirewallRule -DisplayName 'Sistema de Farmacia' -Description 'Sistema de Farmacia: acceso desde las PCs de la red local' -Direction Inbound -Protocol TCP -LocalPort $Puerto -Action Allow -Profile Any -RemoteAddress LocalSubnet | Out-Null
 
   # 6) Esperar a que responda
   $listo = $false
@@ -127,15 +130,28 @@ try {
   }
   if (-not $listo) { throw "El servicio no respondió. Revisa $Datos\logs\farmacia.log" }
 
-  # 7) Cómo entrar desde las otras PCs
-  $ips = Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
-    Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | ForEach-Object { $_.IPAddress }
+  # 7) Cómo entrar desde las otras PCs.
+  #    Solo las IPs de la red real (con puerta de enlace), sin adaptadores virtuales (VirtualBox, WSL, Hyper-V, VPN).
+  $virtuales = 'VirtualBox|VMware|Hyper-V|vEthernet|WSL|Loopback|Bluetooth|TAP|VPN|Tailscale|ZeroTier'
+  $ips = @(Get-NetIPConfiguration -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPv4DefaultGateway -and $_.NetAdapter.Status -eq 'Up' -and "$($_.InterfaceAlias) $($_.InterfaceDescription)" -notmatch $virtuales } |
+    ForEach-Object { $_.IPv4Address.IPAddress } | Where-Object { $_ -and $_ -notlike '169.254.*' })
+  if (-not $ips) {
+    $ips = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+      Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and $_.InterfaceAlias -notmatch $virtuales } | ForEach-Object { $_.IPAddress })
+  }
+  $principal = if ($ips) { $ips[0] } else { $env:COMPUTERNAME }
   $texto = @(
     'SISTEMA DE FARMACIA - CÓMO ENTRAR',
     '',
     "En esta PC:            http://localhost:$Puerto",
     "Desde otras PCs:       http://$($env:COMPUTERNAME):$Puerto"
   ) + ($ips | ForEach-Object { "                       http://${_}:$Puerto" }) + @(
+    '',
+    'RECOMENDADO para las otras PCs: instalar el acceso de colaborador. Busca solo esta PC',
+    'aunque cambie su dirección y abre el sistema en una ventana propia:',
+    "  http://${principal}:$Puerto/descargas/FarmaciaColaborador.exe",
+    '  (o, dentro del sistema: menú del usuario > Compartir acceso, para enviarlo por WhatsApp)',
     '',
     'Primer ingreso: usuario admin / contraseña CambiaEsta123 (cámbiala en el menú del usuario).',
     "Respaldos diarios: $Datos\respaldos"

@@ -57,6 +57,10 @@ export async function crearAppDePrueba(): Promise<AppDePrueba> {
   process.env.SWAGGER = 'false';
   process.env.RESPALDOS_DIR = join(carpeta, 'respaldos');
   process.env.RESPALDOS_AUTOMATICOS = 'false';
+  process.env.ACTUALIZACIONES_AUTOMATICAS = 'false'; // las pruebas no consultan internet
+  // Licencia: archivo propio de cada prueba y un equipo fijo (sin consultar la placa de la PC).
+  process.env.LICENCIA_ARCHIVO = join(carpeta, 'licencia.json');
+  process.env.LICENCIA_EQUIPO ??= 'equipo-de-pruebas';
 
   // Import dinámico: los módulos leen las variables de entorno al cargarse.
   const { AppModule } = await import('../../src/app.module.js');

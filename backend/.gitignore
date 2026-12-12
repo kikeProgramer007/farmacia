@@ -9,3 +9,6 @@ coverage/
 src/generated/
 *.tsbuildinfo
 
+
+# Licencia y período de prueba (en la PC del cliente: C:\ProgramData\Farmacia\licencia.json)
+licencia.json

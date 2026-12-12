@@ -7,19 +7,37 @@
 1. Cierra el sistema en modo desarrollo (`npm run dev` y `npm run start:dev`, con Ctrl+C).
 2. En PowerShell:
    ```powershell
-   cd C:\xampp\htdocs\farmacia
-   powershell -ExecutionPolicy Bypass -File instalador\empaquetar.ps1 -Version 2.1.0
+   cd D:\Desarrollo\BITSYS\farmacia
+   powershell -ExecutionPolicy Bypass -File instalador\empaquetar.ps1 -Version 2.3.0
    ```
    Agrega `-SinPruebas` si ya corriste las pruebas.
-3. Resultado: `instalador\salida\FarmaciaSetup-2.1.0.exe`. El código va ofuscado.
+3. Resultado (el código va ofuscado):
+   - `instalador\salida\FarmaciaSetup-2.3.0.exe`: el sistema, para la PC principal.
+   - `instalador\salida\FarmaciaColaborador-2.3.0.exe`: el acceso para las demás PCs. También va **dentro**
+     del sistema, así se descarga desde la red (`http://PC:3000/descargas/FarmaciaColaborador.exe`) o
+     se envía por WhatsApp desde *Compartir acceso*.
 4. Guarda una copia de cada `.exe` entregado (ej: `D:\Entregas\Farmacia\2.1.0\`).
    Te sirve para volver atrás si una actualización falla.
 
 ## 2. Instalar en la PC del cliente
 
-- Ejecuta el `.exe` como administrador.
+- Ejecuta `FarmaciaSetup-x.y.z.exe` como administrador en la **PC principal** (acepta los términos).
 - Primer ingreso: `admin` / `CambiaEsta123`. Cámbiala enseguida.
-- Para entrar desde otras PCs: `http://NOMBRE-PC:3000`. Si el puerto 3000 está ocupado por otro programa, el instalador elige otro libre (3080, 3081…). Las direcciones exactas quedan en `C:\ProgramData\Farmacia\COMO-ENTRAR.txt`.
+- Queda en **prueba 30 días**. Actívalo con el serial: ver [Licencias](licencias.md).
+- **Demás PCs**: en el sistema, menú del usuario → **Compartir acceso** → enviar por WhatsApp. En cada PC
+  se instala `FarmaciaColaborador.exe` (no pide administrador): crea el icono "Farmacia", que busca solo
+  la PC principal aunque cambie su IP. También se puede entrar con el navegador a la dirección que muestra
+  *Compartir acceso* o `C:\ProgramData\Farmacia\COMO-ENTRAR.txt`.
+- Si el puerto 3000 está ocupado por otro programa, el instalador elige otro libre (3080, 3081…).
+
+**Qué muestra el instalador** (lo detecta solo, según lo que ya hay en la PC):
+
+| Caso | Pantallas |
+|---|---|
+| Instalación nueva | Bienvenida, términos y condiciones, *Instalar*. |
+| Versión más nueva encima | *"Se actualizará de 2.2.0 a 2.3.0. Tus datos se conservan…"*, sin términos, botón **Actualizar**. |
+| Misma versión | *"Reparar"*: vuelve a configurar servicio, firewall y accesos; no toca los datos. |
+| Versión más vieja | Pregunta antes (solo si lo indicó Bitsys; ver sección 4). |
 
 ## 3. Sacar una versión nueva (sistema ya en producción)
 
@@ -48,6 +66,17 @@
    git push origin v2-node-react --tags
    ```
 6. **Genera el instalador:** `empaquetar.ps1 -Version 2.1.1`.
+7. **Publícala para que les llegue el aviso a los clientes** (opcional, pero recomendado):
+   en https://apilicencias.bitsys.com.bo/docs → **Authorize** → `POST /api/admin/versiones`:
+   - `archivo`: el `FarmaciaSetup-2.1.1.exe`
+   - `sistema`: `farmacia` · `version`: `2.1.1`
+   - `notas`: qué cambió, en palabras del cliente (se muestran en "Ver novedades")
+   - `publicar`: `true` · `obligatoria`: `true` solo si corrige algo grave (el aviso no se puede ocultar)
+
+   Cada sistema instalado consulta al arrancar y cada 6 horas. El administrador ve
+   *"Hay una versión nueva del sistema: 2.1.1 · Ver novedades · Descargar"*, y en
+   *Configuración → Licencia* hay un botón **Buscar actualizaciones**.
+   Para ocultar una versión publicada por error: `PATCH /api/admin/versiones/{id}` `{ "publicada": false }`.
 
 ### En la PC del cliente
 
@@ -57,7 +86,7 @@
    - guarda un respaldo `respaldos\antes-de-actualizar_<fecha>.db`,
    - aplica solo las migraciones nuevas (los datos se conservan),
    - vuelve a iniciar el servicio.
-3. En cada PC, recarga el navegador con **Ctrl+F5**.
+3. Las demás PCs muestran solas *"El sistema se actualizó · Recargar"* (si no, Ctrl+F5).
 4. Verifica: ingresa, abre una venta y revisa un reporte.
 
 > No cambies el `AppId` de `instalador\farmacia.iss`: es lo que permite instalar encima de la versión anterior.

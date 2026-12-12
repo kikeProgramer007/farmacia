@@ -268,3 +268,10 @@ html.modo-oscuro .pharmacy-app.tema-compacto .pestanas-reporte > li.active > a:h
 
 /* Botones blancos sin color (ej: "Unidad" en la caja): texto legible */
 html.modo-oscuro .pharmacy-app .btn-white:not(.btn-primary):not(.btn-info):not(.btn-danger):not(.btn-success):not(.btn-warning) { color: var(--o-texto) !important; }
+
+/* ───────── Licencia: pantalla cuando terminó la prueba ───────── */
+html.modo-oscuro .pharmacy-app .pantalla-bloqueo-caja {
+  background: var(--o-superficie);
+  border-color: var(--o-borde, #333c47);
+  box-shadow: none;
+}
