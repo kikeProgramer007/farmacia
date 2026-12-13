@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Modal } from '@/shared/ui/Modal';
 import { notificar } from '@/shared/lib/notificar';
@@ -128,8 +128,17 @@ export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCa
       notificar.error(e);
     }
   };
+  const q = turno.cuentaQr;
+  const resultado =
+    diferencia === null
+      ? { clase: 'vacio', icono: 'hand-o-left', texto: 'Escribe cuánto contaste' }
+      : diferencia === 0
+        ? { clase: 'cuadra', icono: 'check-circle', texto: 'La caja cuadra' }
+        : diferencia > 0
+          ? { clase: 'sobra', icono: 'arrow-circle-up', texto: `Sobran Bs ${aMonto(diferencia)}` }
+          : { clase: 'falta', icono: 'arrow-circle-down', texto: `Faltan Bs ${aMonto(-diferencia)}` };
   return (
-    <Modal abierto tamano="sm" icono="lock" titulo="Cerrar caja" onCerrar={onCerrar} ocupado={cerrar.isPending}
+    <Modal abierto tamano="md" icono="lock" titulo="Cerrar caja" onCerrar={onCerrar} ocupado={cerrar.isPending}
       pie={
         <>
           <button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>Cancelar</button>
@@ -139,51 +148,72 @@ export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCa
         </>
       }>
       <form onSubmit={(e) => { e.preventDefault(); void enviar(); }}>
-        <table className="table table-condensed tabla-cierre">
-          <tbody>
-            <tr><td>Fondo inicial</td><td className="text-right">{turno.montoInicial}</td></tr>
-            <tr><td>Cobrado en efectivo ({turno.ventas} ventas)</td><td className="text-right">{turno.efectivo}</td></tr>
-            {turno.gastos.cantidad > 0 && (
-              <tr><td>Gastos pagados de la caja ({turno.gastos.cantidad})</td><td className="text-right text-danger">-{turno.gastos.total}</td></tr>
-            )}
-            {turno.compras.cantidad > 0 && (
-              <tr><td>Compras pagadas de la caja ({turno.compras.cantidad})</td><td className="text-right text-danger">-{turno.compras.total}</td></tr>
-            )}
-            {turno.otrosIngresos.cantidad > 0 && (
-              <tr><td>Otros ingresos en efectivo ({turno.otrosIngresos.cantidad})</td><td className="text-right">{turno.otrosIngresos.total}</td></tr>
-            )}
-            <tr className="fila-total"><td>Debe haber en el cajón</td><td className="text-right">Bs {turno.esperado}</td></tr>
-          </tbody>
-        </table>
-        <table className="table table-condensed tabla-cierre tabla-cierre-qr">
-          <caption><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Cuenta QR <small className="text-muted">(referencia)</small></caption>
-          <tbody>
-            <tr><td>Saldo QR al abrir</td><td className="text-right">{turno.cuentaQr.inicial}</td></tr>
-            <tr><td>Cobrado por QR</td><td className="text-right">{turno.cuentaQr.ventas}</td></tr>
-            {Number(turno.cuentaQr.otrosIngresos) > 0 && <tr><td>Otros ingresos por QR</td><td className="text-right">{turno.cuentaQr.otrosIngresos}</td></tr>}
-            {Number(turno.cuentaQr.gastos) > 0 && <tr><td>Gastos pagados por QR</td><td className="text-right text-danger">-{turno.cuentaQr.gastos}</td></tr>}
-            {Number(turno.cuentaQr.compras) > 0 && <tr><td>Compras pagadas por QR</td><td className="text-right text-danger">-{turno.cuentaQr.compras}</td></tr>}
-            <tr className="fila-total"><td>Debe haber en la cuenta QR</td><td className="text-right">Bs {turno.cuentaQr.esperado}</td></tr>
-          </tbody>
-        </table>
-        <div className={`form-group form-group-sm${contado.trim() && contadoC === null ? ' has-error' : ''}`}>
-          <label htmlFor="contadoCaja">Efectivo contado</label>
-          <div className="input-group">
-            <span className="input-group-addon">Bs</span>
-            <InputMonto id="contadoCaja" className="form-control text-right" placeholder="0.00" autoFocus value={contado} onChange={(e) => setContado(e.target.value)} />
+        <p className="cierre-paso"><span className="cierre-paso-numero">1</span> Esto es lo que debería haber según el sistema</p>
+        <div className="cierre-cuentas">
+          <CuentaCierre icono="money" titulo="Efectivo" total={turno.esperado} pie="Debe haber en el cajón">
+            <Movimiento texto="Fondo inicial" monto={turno.montoInicial} />
+            <Movimiento texto={`Ventas en efectivo (${turno.ventas})`} monto={turno.efectivo} />
+            {turno.otrosIngresos.cantidad > 0 && <Movimiento texto={`Otros ingresos (${turno.otrosIngresos.cantidad})`} monto={turno.otrosIngresos.total} />}
+            {turno.gastos.cantidad > 0 && <Movimiento texto={`Gastos (${turno.gastos.cantidad})`} monto={turno.gastos.total} sale />}
+            {Number(turno.compras.total) > 0 && <Movimiento texto="Compras" monto={turno.compras.total} sale />}
+          </CuentaCierre>
+          <CuentaCierre icono="qrcode" titulo="QR" total={q.esperado} pie="Debe haber en la cuenta QR">
+            <Movimiento texto="Saldo al abrir" monto={q.inicial} />
+            <Movimiento texto="Ventas por QR" monto={q.ventas} />
+            {Number(q.otrosIngresos) > 0 && <Movimiento texto="Otros ingresos" monto={q.otrosIngresos} />}
+            {Number(q.gastos) > 0 && <Movimiento texto="Gastos" monto={q.gastos} sale />}
+            {Number(q.compras) > 0 && <Movimiento texto="Compras" monto={q.compras} sale />}
+          </CuentaCierre>
+        </div>
+        <p className="cierre-nota-qr text-muted">
+          <i className="ace-icon fa fa-info-circle" aria-hidden="true" /> El QR es solo referencia: compáralo con la app del banco.
+        </p>
+
+        <p className="cierre-paso"><span className="cierre-paso-numero">2</span> Cuenta el efectivo del cajón (billetes y monedas, con el fondo)</p>
+        <div className="cierre-conteo">
+          <div className={`input-group input-group-lg cierre-contado${contado.trim() && contadoC === null ? ' has-error' : ''}`}>
+            <span className="input-group-addon"><i className="ace-icon fa fa-money" aria-hidden="true" /> Bs</span>
+            <InputMonto id="contadoCaja" className="form-control text-right" placeholder="0.00" autoFocus aria-label="Efectivo contado"
+              value={contado} onChange={(e) => setContado(e.target.value)} />
+          </div>
+          <div className={`cierre-resultado cierre-${resultado.clase}`} aria-live="polite">
+            <i className={`ace-icon fa fa-${resultado.icono}`} aria-hidden="true" /> {resultado.texto}
           </div>
         </div>
-        {diferencia !== null && (
-          <p className={`diferencia-caja ${diferencia === 0 ? 'green' : diferencia > 0 ? 'blue' : 'red'}`}>
-            {diferencia === 0 ? 'La caja cuadra' : `${diferencia > 0 ? 'Sobrante' : 'Faltante'}: Bs ${aMonto(Math.abs(diferencia))}`}
-          </p>
-        )}
-        <div className="form-group form-group-sm">
-          <label htmlFor="obsCaja">Observación {diferencia ? '(explica la diferencia)' : '(opcional)'}</label>
+
+        <div className="form-group form-group-sm cierre-observacion">
+          <label htmlFor="obsCaja">
+            <i className="ace-icon fa fa-comment-o" aria-hidden="true" /> Observación {diferencia ? <span className="text-danger">(explica la diferencia)</span> : '(opcional)'}
+          </label>
           <textarea id="obsCaja" className="form-control" rows={2} maxLength={300} value={observacion} onChange={(e) => setObservacion(e.target.value)} />
         </div>
       </form>
     </Modal>
+  );
+}
+
+/** Tarjeta del cierre (Efectivo o QR): sus movimientos y lo que debe haber. */
+function CuentaCierre({ icono, titulo, total, pie, children }: { icono: string; titulo: string; total: string; pie: string; children: ReactNode }) {
+  return (
+    <section className="cuenta-cierre">
+      <h6 className="cuenta-cierre-titulo"><i className={`ace-icon fa fa-${icono}`} aria-hidden="true" /> {titulo}</h6>
+      <ul className="cuenta-cierre-lista">{children}</ul>
+      <div className="cuenta-cierre-total">
+        <span>{pie}</span>
+        <strong>Bs {total}</strong>
+      </div>
+    </section>
+  );
+}
+
+/** Línea de movimiento: + verde (entra) o − rojo (sale). */
+function Movimiento({ texto, monto, sale }: { texto: string; monto: string; sale?: boolean }) {
+  return (
+    <li className={sale ? 'sale' : 'entra'}>
+      <i className={`ace-icon fa fa-${sale ? 'minus' : 'plus'}-circle`} aria-hidden="true" />
+      <span>{texto}</span>
+      <strong>{sale ? '−' : '+'} {monto}</strong>
+    </li>
   );
 }
 

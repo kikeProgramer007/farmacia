@@ -7,6 +7,11 @@ import { ReportesService } from './reportes.service.js';
 import { ReportesPdfService } from './reportes-pdf.service.js';
 import { ReportesExcelService } from './reportes-excel.service.js';
 import { anioSchema, periodoSchema, rotacionSchema, type AnioQuery, type PeriodoQuery, type RotacionQuery } from './reportes.schemas.js';
+import { ProductosVendidosService } from './productos-vendidos.service.js';
+import { DetalleVentasService } from './detalle-ventas.service.js';
+import { detalleVentasSchema, exportarDetalleVentasSchema, type DetalleVentasQuery, type ExportarDetalleVentasQuery } from './reportes.schemas.js';
+import { ExportacionService } from '../exportacion/exportacion.service.js';
+import { exportarProductosVendidosSchema, productosVendidosSchema, type ExportarProductosVendidosQuery, type ProductosVendidosQuery } from './reportes.schemas.js';
 
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -20,7 +25,43 @@ export class ReportesController {
     private readonly reportes: ReportesService,
     private readonly pdf: ReportesPdfService,
     private readonly excel: ReportesExcelService,
+    private readonly vendidos: ProductosVendidosService,
+    private readonly detalleVentas: DetalleVentasService,
+    private readonly exportacion: ExportacionService,
   ) {}
+
+  // GET /api/reportes/detalle-ventas?desde&hasta&usuarioIds&metodos -> "Reporte de ventas": una fila por venta (costo y ganancia solo admin)
+  @Get('detalle-ventas')
+  detalleDeVentas(@Query({ schema: detalleVentasSchema }) query: DetalleVentasQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.detalleVentas.listar(query, usuario);
+  }
+
+  // GET /api/reportes/detalle-ventas/exportar?formato=pdf|excel&…mismos filtros
+  @Get('detalle-ventas/exportar')
+  async detalleDeVentasExportar(
+    @Query({ schema: exportarDetalleVentasSchema }) query: ExportarDetalleVentasQuery,
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Res() res: Response,
+  ) {
+    await this.exportacion.enviar(res, query.formato, await this.detalleVentas.exportar(query, usuario), usuario);
+  }
+
+  // GET /api/reportes/productos-vendidos?desde&hasta&tipo=productos|servicios&usuarioIds&q
+  // (costo y ganancia solo para el administrador)
+  @Get('productos-vendidos')
+  productosVendidos(@Query({ schema: productosVendidosSchema }) query: ProductosVendidosQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.vendidos.listar(query, usuario);
+  }
+
+  // GET /api/reportes/productos-vendidos/exportar?formato=pdf|excel&…mismos filtros
+  @Get('productos-vendidos/exportar')
+  async productosVendidosExportar(
+    @Query({ schema: exportarProductosVendidosSchema }) query: ExportarProductosVendidosQuery,
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Res() res: Response,
+  ) {
+    await this.exportacion.enviar(res, query.formato, await this.vendidos.exportar(query, usuario), usuario);
+  }
 
   // GET /api/reportes/ventas?desde=2026-11-01&hasta=2026-11-30
   @Get('ventas')
@@ -53,7 +94,7 @@ export class ReportesController {
     enviarExcel(res, await this.excel.rotacion(query, usuario), `rotacion_${query.desde}_a_${query.hasta}.xlsx`);
   }
 
-  // GET /api/reportes/mensual?anio=2026 -> ventas por mes (la ganancia solo con permiso "arqueo")
+  // GET /api/reportes/mensual?anio=2026 -> ventas por mes (la ganancia solo para el administrador)
   @Get('mensual')
   mensual(@Query({ schema: anioSchema }) query: AnioQuery, @UsuarioActual() usuario: UsuarioSesion) {
     return this.reportes.mensual(query, veGanancia(usuario));
@@ -120,7 +161,7 @@ function enviarExcel(res: Response, archivo: Buffer, nombre: string) {
   res.send(archivo);
 }
 
-/** La ganancia la ven el administrador y quien tenga el permiso de arqueo. */
+/** La ganancia solo la ve el administrador (decisión de la farmacia). */
 function veGanancia(usuario: UsuarioSesion) {
-  return usuario.esAdmin || usuario.permisos.includes('arqueo');
+  return usuario.esAdmin;
 }

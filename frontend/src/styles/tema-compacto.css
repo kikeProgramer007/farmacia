@@ -1027,3 +1027,47 @@ button.btn-enlace { padding: 0; border: 0; background: none; }
 /* Arqueo: selector de caja y aviso cuando se ve todo el día */
 .pharmacy-app .filtros-arqueo .caja-arqueo { width: 300px; }
 .pharmacy-app .vs-elegir-caja { margin: 4px 0 10px; }
+/* Arqueo: montos del árbol que abren su detalle */
+.pharmacy-app .arbol-valor-enlace { background: none; border: 0; padding: 0; color: var(--c-primario); font: inherit; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.pharmacy-app .arbol-valor-enlace:hover { text-decoration-style: solid; }
+.pharmacy-app .tabla-detalle-arqueo .fila-total td { font-weight: 700; }
+
+/* ───────── Cerrar caja: paso 1 (lo que debe haber, Efectivo y QR) y paso 2 (contar el cajón) ───────── */
+.pharmacy-app .cierre-paso { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-weight: 600; color: var(--c-texto); }
+.pharmacy-app .cierre-paso-numero { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: var(--c-primario); color: #fff; font-size: 12px; flex-shrink: 0; }
+.pharmacy-app .cierre-cuentas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 600px) { .pharmacy-app .cierre-cuentas { grid-template-columns: 1fr; } }
+.pharmacy-app .cuenta-cierre { display: flex; flex-direction: column; border: 1px solid var(--c-borde); border-radius: 6px; overflow: hidden; }
+.pharmacy-app .cuenta-cierre-titulo { margin: 0; padding: 7px 10px; font-size: 13px; font-weight: 700; color: var(--c-primario); background: var(--verde-tinte); }
+.pharmacy-app .cuenta-cierre-lista { list-style: none; margin: 0; padding: 6px 10px; flex: 1; }
+.pharmacy-app .cuenta-cierre-lista li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 3px 0; font-size: 12.5px; color: var(--c-texto-2); }
+.pharmacy-app .cuenta-cierre-lista li strong { font-weight: 600; white-space: nowrap; }
+.pharmacy-app .cuenta-cierre-lista li.entra .ace-icon, .pharmacy-app .cuenta-cierre-lista li.entra strong { color: #4f8a2c; }
+.pharmacy-app .cuenta-cierre-lista li.sale .ace-icon, .pharmacy-app .cuenta-cierre-lista li.sale strong { color: #c1453a; }
+.pharmacy-app .cuenta-cierre-total { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--c-borde); background: var(--c-fondo); font-size: 12px; color: var(--c-texto-2); }
+.pharmacy-app .cuenta-cierre-total strong { font-size: 18px; color: var(--c-texto); white-space: nowrap; }
+.pharmacy-app .cierre-nota-qr { margin: 6px 0 14px; font-size: 11.5px; }
+.pharmacy-app .cierre-conteo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; align-items: stretch; margin-bottom: 12px; }
+@media (max-width: 600px) { .pharmacy-app .cierre-conteo { grid-template-columns: 1fr; } }
+.pharmacy-app .cierre-conteo .form-control { font-size: 20px; font-weight: 700; }
+.pharmacy-app .cierre-resultado { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 6px; font-size: 16px; font-weight: 700; padding: 8px; }
+.pharmacy-app .cierre-resultado .ace-icon { font-size: 22px; }
+.pharmacy-app .cierre-vacio { background: var(--c-fondo); color: var(--c-texto-3); font-weight: normal; font-size: 13px; }
+.pharmacy-app .cierre-cuadra { background: rgba(105, 170, 70, .14); color: #4f8a2c; }
+.pharmacy-app .cierre-sobra { background: rgba(39, 123, 182, .12); color: #277bb6; }
+.pharmacy-app .cierre-falta { background: rgba(209, 91, 71, .12); color: #c1453a; }
+.pharmacy-app .cierre-observacion label .ace-icon { color: var(--c-primario); }
+/* Cerrar caja: "Bs" y el campo del efectivo contado con la misma altura (Ace redondea y achica los addon) */
+.pharmacy-app.tema-compacto .cierre-contado > .input-group-addon,
+.pharmacy-app.tema-compacto .cierre-contado > .form-control { height: 46px; }
+.pharmacy-app.tema-compacto .cierre-contado > .input-group-addon { display: table-cell; vertical-align: middle; padding: 0 12px; font-size: 14px; line-height: 1; }
+.pharmacy-app.tema-compacto .cierre-contado > .form-control { padding: 0 12px; border-radius: 0 !important; }
+.pharmacy-app .cierre-resultado { min-height: 46px; }
+/* Reporte de productos vendidos: filtros y resumen "Vendiste / Te costó / Te quedó" */
+.pharmacy-app .filtro-vendedor-vendido { width: 240px; }
+.pharmacy-app .filtro-buscar-vendido { width: 240px; }
+.pharmacy-app .resumen-vendidos { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 10px 12px; border-top: 1px solid var(--c-borde); }
+.pharmacy-app .resumen-vendidos div { display: flex; gap: 8px; align-items: baseline; }
+.pharmacy-app .resumen-vendidos span { color: var(--c-texto-2); }
+.pharmacy-app .resumen-vendidos strong { font-size: 15px; color: var(--c-texto); }
+.pharmacy-app .resumen-vendidos .ganancia strong { color: var(--c-primario); }

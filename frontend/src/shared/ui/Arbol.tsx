@@ -15,6 +15,8 @@ export interface NodoArbol {
   plegado?: boolean;
   /** Texto de ayuda (ícono ⓘ con tooltip). */
   ayuda?: string;
+  /** Si viene, el valor es un enlace que abre su detalle (ej: la lista de ventas). */
+  onVerDetalle?: () => void;
 }
 
 /**
@@ -52,7 +54,14 @@ function Rama({ nodo, nivel }: { nodo: NodoArbol; nivel: number }) {
             </Tooltip>
           )}
         </span>
-        {nodo.valor !== undefined && <span className="arbol-valor">{nodo.valor}</span>}
+        {nodo.valor !== undefined &&
+          (nodo.onVerDetalle ? (
+            <button type="button" className="arbol-valor arbol-valor-enlace" onClick={nodo.onVerDetalle} title="Ver el detalle">
+              {nodo.valor}
+            </button>
+          ) : (
+            <span className="arbol-valor">{nodo.valor}</span>
+          ))}
       </div>
       {conHijos && abierto && (
         <ul className="arbol-hijos" role="group">

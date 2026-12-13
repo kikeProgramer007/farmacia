@@ -62,7 +62,18 @@ const parametros = (fecha: string, usuarioId: number | null, caja: CajaArqueo, c
     ...(contado ? { contado } : {}),
   });
 
+/** Lista detrás de cada monto del arqueo (solo consulta). */
+export type TipoDetalleArqueo = 'ventas' | 'anuladas' | 'productos' | 'servicios' | 'gastos' | 'ingresos' | 'compras';
+export interface DetalleArqueo {
+  titulo: string;
+  columnas: { titulo: string; derecha?: boolean }[];
+  filas: string[][];
+  total: string;
+}
+
 export const cajaApi = {
+  detalle: (fecha: string, usuarioId: number | null, caja: CajaArqueo, tipo: TipoDetalleArqueo) =>
+    http<DetalleArqueo>(`/caja/arqueo/detalle?${parametros(fecha, usuarioId, caja)}&tipo=${tipo}`),
   arqueo: (fecha: string, usuarioId: number | null, caja: CajaArqueo) => http<Arqueo>(`/caja/arqueo?${parametros(fecha, usuarioId, caja)}`),
   arqueoPdf: (fecha: string, usuarioId: number | null, caja: CajaArqueo, contado?: string) =>
     httpArchivo(`/caja/arqueo/pdf?${parametros(fecha, usuarioId, caja, contado)}`),

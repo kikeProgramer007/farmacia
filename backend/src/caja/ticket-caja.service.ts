@@ -66,8 +66,9 @@ export class TicketCajaService {
     this.titulo(doc, 'MOVIMIENTOS EN SISTEMA');
     const i = m.ingresos, e = m.egresos;
     this.subtitulo(doc, 'INGRESOS');
-    this.fila(doc, 'Saldo inicial en caja (efectivo)', i.fondo, 1);
-    if (Number(i.fondoQr)) this.fila(doc, 'Saldo inicial cuenta QR', i.fondoQr, 1);
+    this.fila(doc, 'Fondo inicial', aMonto(Math.round((Number(i.fondo) + Number(i.fondoQr)) * 100)), 1);
+    this.fila(doc, 'Efectivo', i.fondo, 2);
+    this.fila(doc, 'QR', i.fondoQr, 2);
     this.fila(doc, `Ventas (${t.ventas})`, i.ventas.total, 1);
     this.fila(doc, 'Efectivo', i.ventas.efectivo, 2);
     this.fila(doc, 'QR', i.ventas.qr, 2);
@@ -81,11 +82,11 @@ export class TicketCajaService {
 
     this.subtitulo(doc, 'EGRESOS');
     this.fila(doc, 'Gastos', e.gastos.total, 1);
-    this.fila(doc, 'Efectivo (de la caja)', e.gastos.efectivo, 2);
+    this.fila(doc, 'Efectivo', e.gastos.efectivo, 2);
     this.fila(doc, 'QR', e.gastos.qr, 2, { subrayar: !e.compras.cantidad });
     if (e.compras.cantidad) {
       this.fila(doc, `Compras pagadas de la caja (${e.compras.cantidad})`, e.compras.total, 1);
-      this.fila(doc, 'Efectivo (de la caja)', e.compras.efectivo, 2);
+      this.fila(doc, 'Efectivo', e.compras.efectivo, 2);
       this.fila(doc, 'QR', e.compras.qr, 2, { subrayar: true });
     }
     this.fila(doc, 'TOTAL EGRESOS', e.total, 0, { negrita: true });
@@ -112,7 +113,7 @@ export class TicketCajaService {
     }
     // Cuenta QR: solo referencia (el dueño puede retirar de la cuenta cuando quiera)
     doc.moveDown(0.3);
-    this.fila(doc, 'QR en sistema (debe haber en la cuenta)', t.cuentaQr.esperado, 0, { negrita: true });
+    this.fila(doc, 'QR en sistema', t.cuentaQr.esperado, 0, { negrita: true });
 
     // ---- Firmas (solo en el cierre)
     if (!t.abierta) {

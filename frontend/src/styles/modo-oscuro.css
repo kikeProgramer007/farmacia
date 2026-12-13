@@ -292,3 +292,6 @@ html.modo-oscuro .vencimiento-por_vencer { color: #f0b35a; }
 html.modo-oscuro .ficha-foto { background: var(--c-superficie); }
 html.modo-oscuro .metodo-cobro-marca { background: var(--c-superficie); }
 html.modo-oscuro .panel-cobro .cobro-falta, html.modo-oscuro .panel-cobro .cobro-falta .ace-icon { color: #ef8a7c !important; }
+html.modo-oscuro .cuenta-cierre-lista li.entra .ace-icon, html.modo-oscuro .cuenta-cierre-lista li.entra strong, html.modo-oscuro .cierre-cuadra { color: #9fd17e; }
+html.modo-oscuro .cuenta-cierre-lista li.sale .ace-icon, html.modo-oscuro .cuenta-cierre-lista li.sale strong, html.modo-oscuro .cierre-falta { color: #ef8a7c; }
+html.modo-oscuro .cierre-sobra { color: #6fb3e8; }

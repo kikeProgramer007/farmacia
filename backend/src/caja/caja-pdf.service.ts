@@ -106,34 +106,33 @@ export class CajaPdfService {
       [
         ['INGRESOS', miles(r.ingresos.total)],
         [rama(1, `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`), miles(r.ingresos.fondo.total)],
-        ...(Number(r.ingresos.fondo.qr)
-          ? [[rama(2, 'Efectivo'), miles(r.ingresos.fondo.efectivo)], [rama(2, 'Saldo cuenta QR'), miles(r.ingresos.fondo.qr)]]
-          : []),
+        [rama(2, 'Efectivo'), miles(r.ingresos.fondo.efectivo)],
+        [rama(2, 'QR'), miles(r.ingresos.fondo.qr)],
         [rama(1, 'Ventas'), miles(r.ingresos.ventas.total)],
         [rama(2, 'Efectivo'), miles(r.ingresos.ventas.efectivo)],
         [rama(2, 'QR'), miles(r.ingresos.ventas.qr)],
         ...(Number(r.ingresos.otros.total)
           ? [
               [rama(1, 'Otros ingresos'), miles(r.ingresos.otros.total)],
-              [rama(2, 'Efectivo (a la caja)'), miles(r.ingresos.otros.efectivo)],
+              [rama(2, 'Efectivo'), miles(r.ingresos.otros.efectivo)],
               [rama(2, 'QR'), miles(r.ingresos.otros.qr)],
             ]
           : []),
         [rama(1, 'Descuentos otorgados (referencia)'), miles(r.ingresos.descuentos)],
         ['EGRESOS', miles(r.egresos.total)],
         [rama(1, 'Gastos'), miles(r.egresos.gastos.total)],
-        [rama(2, 'Efectivo (de la caja)'), miles(r.egresos.gastos.efectivo)],
+        [rama(2, 'Efectivo'), miles(r.egresos.gastos.efectivo)],
         [rama(2, 'QR'), miles(r.egresos.gastos.qr)],
         ...(r.egresos.compras.cantidad
           ? [
               [rama(1, `Compras pagadas de la caja (${r.egresos.compras.cantidad})`), miles(r.egresos.compras.total)],
-              [rama(2, 'Efectivo (de la caja)'), miles(r.egresos.compras.efectivo)],
+              [rama(2, 'Efectivo'), miles(r.egresos.compras.efectivo)],
               [rama(2, 'QR'), miles(r.egresos.compras.qr)],
             ]
           : []),
         ['SALDO NETO', miles(r.saldo.total)],
-        [rama(1, 'Efectivo (debe haber en el cajón)'), miles(r.saldo.efectivo)],
-        [rama(1, 'QR (debe haber en la cuenta, referencia)'), miles(r.saldo.cuentas)],
+        [rama(1, 'Efectivo'), miles(r.saldo.efectivo)],
+        [rama(1, 'QR'), miles(r.saldo.cuentas)],
       ],
       undefined,
       (fila) => (TITULOS.includes(fila[0]) ? '#222222' : undefined),

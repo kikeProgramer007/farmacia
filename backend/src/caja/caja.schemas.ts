@@ -12,6 +12,13 @@ export const arqueoSchema = z.object({
 });
 export type ArqueoQuery = z.infer<typeof arqueoSchema>;
 
+// GET /api/caja/arqueo/detalle?fecha&turnoId&usuarioId&tipo=… -> lista detrás de un monto del arqueo
+export const TIPOS_DETALLE_ARQUEO = ['ventas', 'anuladas', 'productos', 'servicios', 'gastos', 'ingresos', 'compras'] as const;
+export const detalleArqueoSchema = arqueoSchema.extend({
+  tipo: z.enum(TIPOS_DETALLE_ARQUEO, { error: 'Detalle no válido' }),
+});
+export type DetalleArqueoQuery = z.infer<typeof detalleArqueoSchema>;
+
 export const abrirTurnoSchema = z.object({
   // Fondo de cambio con el que se abre la caja
   montoInicial: montoSchema('Monto inicial no válido').optional().default(0),

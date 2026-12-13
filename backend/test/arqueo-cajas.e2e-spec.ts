@@ -62,4 +62,17 @@ describe('Arqueo por caja', () => {
     const una = (await arqueo(admin, `&turnoId=${deOtra.id}`).expect(200)).body;
     expect(una).toMatchObject({ total: '50.00', caja: { id: deOtra.id, usuario: { id: otra.id } } });
   });
+
+  it('cada monto abre su detalle (solo consulta), con las mismas reglas de caja', async () => {
+    const deOtra = await miCaja(otra.token);
+    const productos = (await arqueo(admin, `&turnoId=${deOtra.id}`).expect(200)) && (await t.http().get(`/api/caja/arqueo/detalle?fecha=${hoy()}&turnoId=${deOtra.id}&tipo=productos`).set(auth(admin)).expect(200)).body;
+    expect(productos.filas).toHaveLength(1);
+    expect(productos.filas[0].slice(1)).toEqual(['5', '50.00']);
+    expect(productos.total).toBe('50.00');
+    const ventas = (await t.http().get(`/api/caja/arqueo/detalle?fecha=${hoy()}&turnoId=${deOtra.id}&tipo=ventas`).set(auth(admin)).expect(200)).body;
+    expect(ventas.filas).toHaveLength(1);
+    // La cajera no puede ver el detalle de otra caja.
+    await t.http().get(`/api/caja/arqueo/detalle?fecha=${hoy()}&turnoId=${deOtra.id}&tipo=ventas`).set(auth(cajera.token)).expect(403);
+    await t.http().get(`/api/caja/arqueo/detalle?fecha=${hoy()}&tipo=inventado`).set(auth(admin)).expect(400);
+  });
 });

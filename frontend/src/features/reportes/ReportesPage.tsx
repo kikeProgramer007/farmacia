@@ -4,9 +4,13 @@ import { ReporteMensual } from './ReporteMensual';
 import { ReporteHoras } from './ReporteHoras';
 import { ReporteRotacion } from './ReporteRotacion';
 import { ReporteInventario } from './ReporteInventario';
+import { ReporteProductosVendidos } from './ReporteProductosVendidos';
+import { ReporteDetalleVentas } from './ReporteDetalleVentas';
 
 const PESTANAS = [
   { id: 'ventas', icono: 'line-chart', texto: 'Ventas', componente: ReporteVentas },
+  { id: 'detalle', icono: 'list-ol', texto: 'Reporte de ventas', componente: ReporteDetalleVentas },
+  { id: 'vendidos', icono: 'list-alt', texto: 'Vendidos', componente: ReporteProductosVendidos },
   { id: 'mensual', icono: 'calendar', texto: 'Por mes', componente: ReporteMensual },
   { id: 'horas', icono: 'clock-o', texto: 'Hora pico', componente: ReporteHoras },
   { id: 'rotacion', icono: 'refresh', texto: 'Rotación', componente: ReporteRotacion },

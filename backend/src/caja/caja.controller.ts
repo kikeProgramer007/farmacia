@@ -11,10 +11,12 @@ import {
   abrirTurnoSchema,
   arqueoSchema,
   cerrarTurnoSchema,
+  detalleArqueoSchema,
   fechaSchema,
   type AbrirTurnoDto,
   type ArqueoQuery,
   type CerrarTurnoDto,
+  type DetalleArqueoQuery,
   type FechaQuery,
 } from './caja.schemas.js';
 
@@ -87,6 +89,12 @@ export class CajaController {
   @Get('arqueo')
   arqueo(@Query({ schema: arqueoSchema }) query: ArqueoQuery, @UsuarioActual() usuario: UsuarioSesion) {
     return this.caja.arqueo(query, usuario);
+  }
+
+  // GET /api/caja/arqueo/detalle?fecha=…&turnoId=…&tipo=servicios -> lista detrás de un monto (solo consulta)
+  @Get('arqueo/detalle')
+  arqueoDetalle(@Query({ schema: detalleArqueoSchema }) query: DetalleArqueoQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.caja.detalle(query, usuario);
   }
 
   // GET /api/caja/arqueo/pdf?fecha=2026-11-29&contado=350.50
