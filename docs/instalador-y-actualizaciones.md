@@ -13,8 +13,8 @@
    Agrega `-SinPruebas` si ya corriste las pruebas.
 3. Resultado (el código va ofuscado):
    - `instalador\salida\FarmaciaSetup-2.3.0.exe`: el sistema, para la PC principal.
-   - `instalador\salida\FarmaciaColaborador-2.3.0.exe`: el acceso para las demás PCs. También va **dentro**
-     del sistema, así se descarga desde la red (`http://PC:3000/descargas/FarmaciaColaborador.exe`) o
+   - `instalador\salida\FarmaciaConnect-2.3.0.exe`: el acceso para las demás PCs. También va **dentro**
+     del sistema, así se descarga desde la red (`http://PC:3000/descargas/FarmaciaConnect.exe`) o
      se envía por WhatsApp desde *Compartir acceso*.
 4. Guarda una copia de cada `.exe` entregado (ej: `D:\Entregas\Farmacia\2.1.0\`).
    Te sirve para volver atrás si una actualización falla.
@@ -25,7 +25,7 @@
 - Primer ingreso: `admin` / `CambiaEsta123`. Cámbiala enseguida.
 - Queda en **prueba 30 días**. Actívalo con el serial: ver [Licencias](licencias.md).
 - **Demás PCs**: en el sistema, menú del usuario → **Compartir acceso** → enviar por WhatsApp. En cada PC
-  se instala `FarmaciaColaborador.exe` (no pide administrador): crea el icono "Farmacia", que busca solo
+  se instala `FarmaciaConnect.exe` (no pide administrador): crea el icono "Farmacia Connect", que busca solo
   la PC principal aunque cambie su IP. También se puede entrar con el navegador a la dirección que muestra
   *Compartir acceso* o `C:\ProgramData\Farmacia\COMO-ENTRAR.txt`.
 - Si el puerto 3000 está ocupado por otro programa, el instalador elige otro libre (3080, 3081…).
@@ -73,7 +73,11 @@
    - `notas`: qué cambió, en palabras del cliente (se muestran en "Ver novedades")
    - `publicar`: `true` · `obligatoria`: `true` solo si corrige algo grave (el aviso no se puede ocultar)
 
-   Cada sistema instalado consulta al arrancar y cada 6 horas. El administrador ve
+   La PC maestra consulta a Bitsys a los 15 segundos de arrancar y luego cada 15 minutos.
+   Si falla, reintenta tras 1, 2, 4, 8 y después 15 minutos. Tras la primera consulta se
+   añaden hasta 30 segundos aleatorios para repartir la carga. Las pantallas reciben
+   los cambios por Socket.IO y consultan la PC maestra cada 5 minutos como respaldo.
+   El administrador ve
    *"Hay una versión nueva del sistema: 2.1.1 · Ver novedades · Descargar"*, y en
    *Configuración → Licencia* hay un botón **Buscar actualizaciones**.
    Para ocultar una versión publicada por error: `PATCH /api/admin/versiones/{id}` `{ "publicada": false }`.

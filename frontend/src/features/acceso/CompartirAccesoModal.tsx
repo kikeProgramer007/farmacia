@@ -98,6 +98,14 @@ export function CompartirAccesoModal({ onCerrar }: { onCerrar: () => void }) {
             Comparte esta dirección con quienes usan el sistema en otras PCs{enlace.publico ? '.' : ' conectadas a la misma red de la farmacia.'}
           </p>
 
+          {enlace.descarga && !sinRed && !enlace.publico && (
+            <p>
+              <a className="btn btn-sm btn-primary" href={enlace.descarga} download>
+                <i className="ace-icon fa fa-download" aria-hidden="true" /> Descargar Farmacia Connect
+              </a>
+            </p>
+          )}
+
           {sinRed && (
             <div className="alert alert-warning">
               <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> Esta PC no está conectada a ninguna red: las otras PCs no podrán entrar.

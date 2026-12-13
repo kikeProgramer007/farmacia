@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 /** Nombre del instalador de colaboradores que se ofrece para descargar desde el servidor. */
-export const INSTALADOR_COLABORADOR = 'FarmaciaColaborador.exe';
+export const INSTALADOR_COLABORADOR = 'FarmaciaConnect.exe';
 
 /**
  * Carpeta "descargas" junto a backend/ y frontend/ (en la PC del cliente: ...\app\descargas).

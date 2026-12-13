@@ -148,9 +148,9 @@ try {
     "Desde otras PCs:       http://$($env:COMPUTERNAME):$Puerto"
   ) + ($ips | ForEach-Object { "                       http://${_}:$Puerto" }) + @(
     '',
-    'RECOMENDADO para las otras PCs: instalar el acceso de colaborador. Busca solo esta PC',
+    'RECOMENDADO para las otras PCs: instalar Farmacia Connect. Busca solo esta PC',
     'aunque cambie su dirección y abre el sistema en una ventana propia:',
-    "  http://${principal}:$Puerto/descargas/FarmaciaColaborador.exe",
+    "  http://${principal}:$Puerto/descargas/FarmaciaConnect.exe",
     '  (o, dentro del sistema: menú del usuario > Compartir acceso, para enviarlo por WhatsApp)',
     '',
     'Primer ingreso: usuario admin / contraseña CambiaEsta123 (cámbiala en el menú del usuario).',

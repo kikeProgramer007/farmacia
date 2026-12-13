@@ -8,7 +8,7 @@
   Requisitos: Node 22 (el mismo que se empaqueta), npm 11 e Inno Setup 6 o 7 (https://jrsoftware.org/isdl.php).
   Antes de ejecutarlo, cierra el sistema en modo desarrollo (npm run dev / npm run start:dev):
   Windows no deja reemplazar archivos que están en uso.
-  Resultado: instalador\salida\FarmaciaSetup-<versión>.exe y FarmaciaColaborador-<versión>.exe
+  Resultado: instalador\salida\FarmaciaSetup-<versión>.exe y FarmaciaConnect-<versión>.exe
 #>
 param(
   [string]$Version = '2.0.0',
@@ -86,10 +86,10 @@ if ($LASTEXITCODE -ne 0) { throw 'No se pudo compilar el lanzador de colaborador
 if ($iscc) {
   & $iscc '/Q' "/DVersion=$Version" "$PSScriptRoot\colaborador.iss"
   if ($LASTEXITCODE -ne 0) { throw 'Inno Setup no pudo generar el instalador de colaboradores.' }
-  # Va dentro del sistema: el servidor lo ofrece en http://PC:3000/descargas/FarmaciaColaborador.exe ("Compartir acceso").
+  # Va dentro del sistema: el servidor lo ofrece en http://PC:3000/descargas/FarmaciaConnect.exe ("Compartir acceso").
   New-Item -ItemType Directory -Force "$Paquete\app\descargas" | Out-Null
-  Copy-Item "$Salida\FarmaciaColaborador-$Version.exe" "$Paquete\app\descargas\FarmaciaColaborador.exe"
-  Write-Host "Instalador de colaboradores: $Salida\FarmaciaColaborador-$Version.exe"
+  Copy-Item "$Salida\FarmaciaConnect-$Version.exe" "$Paquete\app\descargas\FarmaciaConnect.exe"
+  Write-Host "Instalador de colaboradores: $Salida\FarmaciaConnect-$Version.exe"
 } else {
   Write-Warning 'Sin Inno Setup no se genera el instalador de colaboradores: "Compartir acceso" enviará solo la dirección.'
 }
@@ -172,7 +172,7 @@ if ($iscc) {
   & $iscc "/DVersion=$Version" "$PSScriptRoot\farmacia.iss"
   if ($LASTEXITCODE -ne 0) { throw 'Inno Setup no pudo generar el instalador.' }
   Write-Host "`nListo: $Salida\FarmaciaSetup-$Version.exe" -ForegroundColor Green
-  Write-Host "       $Salida\FarmaciaColaborador-$Version.exe (también va dentro del sistema)" -ForegroundColor Green
+  Write-Host "       $Salida\FarmaciaConnect-$Version.exe (también va dentro del sistema)" -ForegroundColor Green
 } else {
   Write-Host "`nListo: carpeta $Paquete (instala Inno Setup 6 para generar el .exe)" -ForegroundColor Yellow
 }

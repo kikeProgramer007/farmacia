@@ -7,6 +7,8 @@ import type { JwtPayload } from '../auth/auth.types.js';
 
 // Eventos que el servidor envía a todas las pantallas abiertas (tiempo real).
 export interface EventosServidor {
+  'version:actualizada': Record<string, never>;
+  'turnos:actualizados': Record<string, never>;
   /** Cambió el stock o los datos de uno o más productos. */
   'productos:actualizados': { ids: number[]; motivo: 'venta' | 'edicion' | 'anulacion' | 'compra' };
   /** Se registró una venta en alguna caja. */

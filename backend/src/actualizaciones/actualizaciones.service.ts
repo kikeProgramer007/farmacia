@@ -1,8 +1,9 @@
 import { Injectable, Logger, ServiceUnavailableException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { compararVersiones, versionSistema } from '../common/version.js';
 import { SISTEMA, urlLicencias } from '../licencia/clave-publica.js';
 
-const CADA_6_HORAS = 6 * 60 * 60 * 1000;
+const INTERVALO = 15 * 60_000;
 
 /** Última versión publicada en el servicio de Bitsys (apilicencias.bitsys.com.bo). */
 export interface VersionNueva {
@@ -30,20 +31,26 @@ export class ActualizacionesService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger('Actualizaciones');
   private nueva: VersionNueva | null = null;
   private revisadoEn: Date | null = null;
-  private temporizadores: NodeJS.Timeout[] = [];
+  private temporizador?: NodeJS.Timeout;
+  private pendiente?: Promise<EstadoVersion>;
+  private detenido = false;
+  private espera = 60_000;
+
+  constructor(private readonly eventos: EventosGateway) {}
 
   onModuleInit() {
-    if (process.env.ACTUALIZACIONES_AUTOMATICAS === 'false') return;
-    // Al rato de arrancar (no demora el inicio) y luego cada 6 horas. Sin internet no pasa nada.
-    const primera = setTimeout(() => void this.revisarEnSilencio(), 30_000);
-    const siguientes = setInterval(() => void this.revisarEnSilencio(), CADA_6_HORAS);
-    primera.unref();
-    siguientes.unref();
-    this.temporizadores = [primera, siguientes];
+    if (process.env.ACTUALIZACIONES_AUTOMATICAS !== 'false') this.programar(15_000);
   }
 
   onModuleDestroy() {
-    this.temporizadores.forEach((t) => clearTimeout(t));
+    this.detenido = true;
+    clearTimeout(this.temporizador);
+  }
+
+  private programar(ms: number) {
+    if (this.detenido) return;
+    this.temporizador = setTimeout(() => void this.revisarEnSilencio(), ms);
+    this.temporizador.unref();
   }
 
   estado(): EstadoVersion {
@@ -53,7 +60,14 @@ export class ActualizacionesService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Consulta ahora al servicio de Bitsys ("Buscar actualizaciones"). */
-  async revisar(): Promise<EstadoVersion> {
+  revisar(): Promise<EstadoVersion> {
+    // Si coinciden la búsqueda manual y el temporizador, compartir la petición.
+    return (this.pendiente ??= this.consultar().finally(() => {
+      this.pendiente = undefined;
+    }));
+  }
+
+  private async consultar(): Promise<EstadoVersion> {
     const actual = versionSistema();
     const parametros = new URLSearchParams({ sistema: SISTEMA });
     if (/^\d+\.\d+\.\d+$/.test(actual)) parametros.set('actual', actual);
@@ -70,7 +84,9 @@ export class ActualizacionesService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
+    const anterior = this.estado().nueva;
     this.revisadoEn = new Date();
+    this.espera = 60_000;
     this.nueva = datos?.version
       ? {
           version: datos.version,
@@ -82,15 +98,23 @@ export class ActualizacionesService implements OnModuleInit, OnModuleDestroy {
         }
       : null;
     const estado = this.estado();
-    if (estado.nueva) this.log.log(`Hay una versión nueva: ${estado.nueva.version} (instalada: ${actual})`);
+    if (JSON.stringify(anterior) !== JSON.stringify(estado.nueva)) {
+      this.eventos.emitir('version:actualizada', {});
+    }
+    if (estado.nueva && anterior?.version !== estado.nueva.version) this.log.log(`Hay una versión nueva: ${estado.nueva.version} (instalada: ${actual})`);
     return estado;
   }
 
   private async revisarEnSilencio() {
+    let demora = INTERVALO;
     try {
       await this.revisar();
     } catch {
-      /* sin internet: se intenta de nuevo en 6 horas */
+      // Conservar el último aviso y reintentar a los 1, 2, 4, 8 y 15 minutos.
+      demora = this.espera;
+      this.espera = Math.min(INTERVALO, demora * 2);
     }
+    // Desfasar las farmacias que arrancaron al mismo tiempo.
+    this.programar(demora + Math.floor(Math.random() * 30_000));
   }
 }

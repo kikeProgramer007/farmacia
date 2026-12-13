@@ -1,4 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { NotificacionesService } from '../notificaciones/notificaciones.service.js';
 import { aMonto } from '../common/dinero.js';
@@ -26,6 +27,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notificaciones: NotificacionesService,
+    private readonly eventos: EventosGateway,
   ) {}
 
   onModuleInit() {
@@ -85,6 +87,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       data: { usuarioId: usuario.id, montoInicialCentavos: dto.montoInicial, montoInicialQrCentavos: dto.montoInicialQr },
       include: { usuario: { select: { nombre: true } } },
     });
+    this.eventos.emitir('turnos:actualizados', {});
     return this.conResumen(turno);
   }
 
@@ -107,6 +110,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       },
     });
     if (count === 0) throw new ConflictException('La caja ya fue cerrada.');
+    this.eventos.emitir('turnos:actualizados', {});
     const diferencia = dto.contado - esperado;
     if (diferencia !== 0) {
       void this.notificaciones.sistema({

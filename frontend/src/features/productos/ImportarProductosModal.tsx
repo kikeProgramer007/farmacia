@@ -18,10 +18,9 @@ interface FilaRevisada {
   stock: { cantidad: number; costo: string } | null;
 }
 interface Revision {
-  resumen: { total: number; crear: number; actualizar: number; sin_cambios: number; error: number; conStock: number };
+  resumen: { total: number; crear: number; actualizar: number; sin_cambios: number; error: number; conStock: number; stockOmitido: number };
   catalogosNuevos: { tipos: string[]; presentaciones: string[]; laboratorios: string[] };
-  /** true = el sistema aún no tiene compras ni ventas: se importa el stock actual. */
-  cargaInicial: boolean;
+
   filas: FilaRevisada[];
 }
 interface Resultado {
@@ -122,7 +121,7 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
             <strong>Descarga la plantilla y llénala en Excel</strong>
             <p className="text-muted">
               Una fila por producto. Si el código ya existe, se actualiza (celdas vacías no cambian nada).
-              La columna de stock se importa <strong>solo en la carga inicial</strong> (antes de registrar la primera compra o venta).
+              El stock inicial se carga <strong>una vez por producto</strong>, si está en cero y no tiene compras, ventas, lotes ni ajustes.
               Después, la mercadería entra con <strong>Nueva compra</strong>, que registra lotes con vencimiento.
             </p>
             <div className="importar-botones">
@@ -183,10 +182,10 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
             ))}
             {r.resumen.conStock > 0 && <span className="text-muted"><i className="ace-icon fa fa-cubes" aria-hidden="true" /> {r.resumen.conStock} con stock inicial</span>}
           </div>
-          {!r.cargaInicial && r.filas.some((f) => f.avisos.some((a) => a.startsWith('El stock solo se importa'))) && (
+          {r.resumen.stockOmitido > 0 && (
             <div className="alert alert-warning alerta-compacta">
-              <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> El sistema ya tiene compras o ventas: la columna de stock <strong>se ignora</strong>.
-              Se actualizarán los demás datos; registra la mercadería con <strong>Nueva compra</strong>.
+              <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> <strong>Filas sin carga de stock por existencias o historial previo: {r.resumen.stockOmitido}.</strong>{' '}
+              Los demás cambios se aplicarán. Para reponer unidades usa <strong>Nueva compra</strong>.
             </div>
           )}
           {nuevos.length > 0 && (

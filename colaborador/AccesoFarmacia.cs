@@ -30,10 +30,10 @@ using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
-[assembly: AssemblyTitle("Acceso Farmacia")]
+[assembly: AssemblyTitle("Farmacia Connect")]
 [assembly: AssemblyDescription("Abre el Sistema de Farmacia desde las PCs de los colaboradores")]
 [assembly: AssemblyCompany("Bitsys")]
-[assembly: AssemblyProduct("Sistema de Farmacia")]
+[assembly: AssemblyProduct("Farmacia Connect")]
 [assembly: AssemblyVersion("1.0.0.0")]
 [assembly: AssemblyFileVersion("1.0.0.0")]
 
@@ -348,7 +348,7 @@ namespace AccesoFarmacia
             }
             if (anfitrion == "" || puerto <= 0)
             {
-                MessageBox.Show("Escribe la dirección así: 172.30.4.205:3000", "Acceso Farmacia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show("Escribe la dirección así: 172.30.4.205:3000", "Farmacia Connect", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return null;
             }
 
@@ -369,13 +369,13 @@ namespace AccesoFarmacia
             if (s == null)
             {
                 MessageBox.Show("No se encontró el sistema de farmacia en " + escrita + ".\n\nRevisa que la PC servidor esté encendida y que esta PC esté en la misma red.",
-                    "Acceso Farmacia", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    "Farmacia Connect", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return null;
             }
             if (config.Instalacion != "" && s.Instalacion != config.Instalacion)
             {
                 var r = MessageBox.Show("Esa dirección es de otra farmacia: \"" + s.Farmacia + "\".\n\n¿Conectarse a esa farmacia de ahora en adelante?",
-                    "Acceso Farmacia", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+                    "Farmacia Connect", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
                 if (r != DialogResult.Yes) return null;
             }
             return s;
@@ -507,9 +507,9 @@ namespace AccesoFarmacia
 
         public VentanaBuscando()
         {
-            Estilo.Preparar(this, "Acceso Farmacia", 400, 140);
+            Estilo.Preparar(this, "Farmacia Connect", 400, 140);
             ShowInTaskbar = true;
-            var titulo = new Label { Text = "Sistema de Farmacia", Font = Estilo.Titulo, ForeColor = Estilo.Verde, AutoSize = true, Location = new Point(20, 16) };
+            var titulo = new Label { Text = "Farmacia Connect", Font = Estilo.Titulo, ForeColor = Estilo.Verde, AutoSize = true, Location = new Point(20, 16) };
             estado = new Label { Text = "Buscando el sistema…", AutoSize = false, Location = new Point(20, 46), Size = new Size(360, 22) };
             var barra = new ProgressBar { Style = ProgressBarStyle.Marquee, MarqueeAnimationSpeed = 30, Location = new Point(20, 72), Size = new Size(360, 12) };
             var cancelar = Estilo.Boton("Cancelar", false);
@@ -533,7 +533,7 @@ namespace AccesoFarmacia
         public static Servidor Elegir(List<Servidor> opciones)
         {
             var f = new Form();
-            Estilo.Preparar(f, "Acceso Farmacia", 440, 230);
+            Estilo.Preparar(f, "Farmacia Connect", 440, 230);
             var texto = new Label { Text = "Se encontró más de una farmacia en la red. ¿A cuál te conectas?", AutoSize = false, Location = new Point(20, 16), Size = new Size(400, 36) };
             var lista = new ListBox { Location = new Point(20, 56), Size = new Size(400, 120), IntegralHeight = false };
             foreach (var o in opciones) lista.Items.Add(o);
@@ -558,7 +558,7 @@ namespace AccesoFarmacia
         public static string Pedir(Config config)
         {
             var f = new Form();
-            Estilo.Preparar(f, "Acceso Farmacia", 440, 210);
+            Estilo.Preparar(f, "Farmacia Connect", 440, 210);
             var texto = new Label
             {
                 Text = "No se encontró el sistema" + (config.Farmacia == "" ? "" : " de " + config.Farmacia) + " en la red.\n" +

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import type { Prisma } from '../generated/prisma/client.js';
 import ExcelJS from 'exceljs';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
@@ -30,7 +31,7 @@ const COLUMNAS: { clave: Clave; titulo: string; alias?: string; ancho: number; o
   { clave: 'empaque', titulo: 'Empaque', ancho: 12, nota: `Opcional (por defecto Tira). Cómo se vende además de la unidad: ${NOMBRES_EMPAQUE.join(', ')}.` },
   { clave: 'unidadesPorTira', titulo: 'Unidades por empaque', alias: 'Unidades por tira', ancho: 12, nota: 'Opcional. Déjalo vacío si solo se vende por unidad. Ej: 30 si el frasco trae 30 cápsulas.' },
   { clave: 'precioTira', titulo: 'Precio del empaque (Bs)', alias: 'Precio por tira', ancho: 13, nota: 'Obligatorio si indicaste unidades por empaque. Precio del empaque completo.' },
-  { clave: 'cantidad', titulo: 'Stock inicial (unidades)', ancho: 14, nota: 'Opcional, solo en la carga inicial (antes de la primera compra o venta): unidades que tienes ahora.' },
+  { clave: 'cantidad', titulo: 'Stock inicial (unidades)', ancho: 14, nota: 'Unidades iniciales de un producto nuevo o sin existencias ni historial de inventario.' },
   { clave: 'nombreGenerico', titulo: 'Nombre genérico', alias: 'Genérico', ancho: 22, nota: 'Opcional. Principio activo (ej: Ibuprofeno para Mebidox). También se busca por este nombre.' },
 ];
 const OBLIGATORIAS_CREAR: Clave[] = ['descripcion', 'tipo', 'presentacion', 'laboratorio', 'precio'];
@@ -46,7 +47,8 @@ export interface FilaRevisada {
   avisos: string[];
   /** Campos que cambian (al actualizar). */
   cambios: string[];
-  /** Unidades que se sumarán al stock. */
+  stockOmitido?: boolean;
+  /** Unidades que se cargarán como stock inicial. */
   stock: { cantidad: number; costo: string } | null;
 }
 
@@ -72,11 +74,17 @@ type Catalogo = 'tipo' | 'presentacion' | 'laboratorio';
 interface Analisis {
   filas: FilaInterna[];
   nuevos: Record<Catalogo, Set<string>>;
-  /** true = el sistema aún no tiene compras ni ventas: se puede importar el stock actual (carga inicial). */
-  cargaInicial: boolean;
 }
 
-const AVISO_STOCK_IGNORADO = 'El stock solo se importa en la carga inicial (el sistema ya tiene compras o ventas): esta cantidad se ignora. Registra la mercadería con Nueva compra.';
+// Un producto agotado conserva su historial. Las ventas de servicios no tienen producto.
+const SIN_INVENTARIO = {
+  activo: true,
+  existencia: 0,
+  detallesCompra: { none: {} },
+  detalles: { none: {} },
+  ajustes: { none: {} },
+  lotes: { none: {} },
+} satisfies Prisma.ProductoWhereInput;
 
 /** Sin tildes, minúsculas y espacios simples: "  Analgésico " = "analgesico". */
 const normalizar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -193,7 +201,7 @@ export class ImportacionProductosService {
       ['2.', 'Las columnas verdes (*) son obligatorias para productos NUEVOS. Las azules son opcionales; las grises cargan stock.'],
       ['3.', 'Si el código ya existe en el sistema, el producto se ACTUALIZA con los datos de la fila (las celdas vacías no cambian nada).'],
       ['4.', 'Tipo, Presentación y Laboratorio: elige de la lista o escribe uno nuevo; se crea automáticamente.'],
-      ['5.', 'Stock inicial: cantidad de UNIDADES que tienes. Solo se importa en la carga inicial, antes de registrar la primera compra o venta; después, la mercadería entra con Nueva compra.'],
+      ['5.', 'Indica el stock inicial en unidades. Solo se carga en productos nuevos o sin existencias, compras, ventas, lotes ni ajustes. Para reponer usa Nueva compra.'],
       ['6.', 'En el sistema: Productos > Importar > elige este archivo. Verás una vista previa antes de guardar.'],
     ];
     for (const p of pasos) ayuda.addRow(p).alignment = { wrapText: true, vertical: 'top' };
@@ -218,7 +226,7 @@ export class ImportacionProductosService {
     const analisis = await this.analizar(archivo);
     const { filas } = analisis;
     const validas = filas.filter((f) => f.accion === 'crear' || f.accion === 'actualizar');
-    if (!validas.length) throw new BadRequestException('No hay filas para importar: corrige los errores del archivo.');
+    if (!validas.length) throw new BadRequestException(analisis.filas.some((f) => f.errores.length) ? 'No hay filas para importar: corrige los errores del archivo.' : 'No hay cambios para importar.');
 
     const ids = await this.prisma.$transaction(
       async (tx) => {
@@ -261,11 +269,20 @@ export class ImportacionProductosService {
             tipoId: await idDe('tipo', d.tipo),
             presentacionId: await idDe('presentacion', d.presentacion),
             laboratorioId: await idDe('laboratorio', d.laboratorio),
-            ...(d.stock ? { existencia: { increment: d.stock.cantidad } } : {}),
           };
-          const id = d.productoId
-            ? (await tx.producto.update({ where: { id: d.productoId }, data: datos })).id
-            : (await tx.producto.create({ data: { codigo: f.codigo, ...datos, existencia: d.stock?.cantidad ?? 0 } })).id;
+          let id = d.productoId;
+          if (id === null) {
+            id = (await tx.producto.create({ data: { codigo: f.codigo, ...datos, existencia: d.stock?.cantidad ?? 0 } })).id;
+          } else if (d.stock) {
+            // Volver a comprobar al escribir por si otra caja registró un movimiento.
+            const cambio = await tx.producto.updateMany({
+              where: { id, codigo: f.codigo, ...SIN_INVENTARIO },
+              data: { ...datos, existencia: d.stock.cantidad },
+            });
+            if (!cambio.count) throw new ConflictException(`Cambió el inventario de ${f.codigo}. Vuelve a revisar el Excel.`);
+          } else {
+            await tx.producto.update({ where: { id }, data: datos });
+          }
           // El stock de la carga inicial queda en un lote (sin vencimiento), con su costo.
           if (d.stock) await asegurarCoberturaLotes(tx, id);
           tocados.push(id);
@@ -282,7 +299,7 @@ export class ImportacionProductosService {
 
   // ---------------------------------------------------------------------------
 
-  private resultado({ filas, nuevos, cargaInicial }: Analisis) {
+  private resultado({ filas, nuevos }: Analisis) {
     const cuenta = (a: AccionFila) => filas.filter((f) => f.accion === a).length;
     return {
       resumen: {
@@ -291,10 +308,10 @@ export class ImportacionProductosService {
         actualizar: cuenta('actualizar'),
         sin_cambios: cuenta('sin_cambios'),
         error: cuenta('error'),
+        stockOmitido: filas.filter((f) => f.stockOmitido && !f.errores.length).length,
         conStock: filas.filter((f) => (f.accion === 'crear' || f.accion === 'actualizar') && f.stock).length,
       },
       catalogosNuevos: { tipos: [...nuevos.tipo], presentaciones: [...nuevos.presentacion], laboratorios: [...nuevos.laboratorio] },
-      cargaInicial,
       filas: filas.map(({ datos: _datos, ...f }) => f),
     };
   }
@@ -325,15 +342,14 @@ export class ImportacionProductosService {
       throw new BadRequestException('No se encontró la columna "Código" en la primera fila. Usa la plantilla del sistema.');
     }
 
-    // Carga inicial: todavía no hay compras ni ventas. Después, el stock entra solo con Nueva compra.
-    const [compras, ventas] = await Promise.all([this.prisma.compra.count(), this.prisma.venta.count()]);
-    const cargaInicial = compras + ventas === 0;
-    const [productos, tipos, presentaciones, laboratorios] = await Promise.all([
+    const [inicializables, productos, tipos, presentaciones, laboratorios] = await Promise.all([
+      columna.has('cantidad') ? this.prisma.producto.findMany({ where: SIN_INVENTARIO, select: { id: true } }) : [],
       this.prisma.producto.findMany({ include: { tipo: true, presentacion: true, laboratorio: true } }),
       this.prisma.tipo.findMany({ where: { activo: true }, select: { nombre: true } }),
       this.prisma.presentacion.findMany({ where: { activo: true }, select: { nombre: true } }),
       this.prisma.laboratorio.findMany({ where: { activo: true }, select: { nombre: true } }),
     ]);
+    const sinInventario = new Set(inicializables.map((p) => p.id));
     const porCodigo = new Map(productos.map((p) => [p.codigo, p]));
     const existentes: Record<Catalogo, Map<string, string>> = {
       tipo: new Map(tipos.map((x) => [normalizar(x.nombre), x.nombre])),
@@ -432,8 +448,16 @@ export class ImportacionProductosService {
       if ((precioTiraFinal ?? null) !== null && unidadesFinal <= 1) error('Para vender por empaque, las unidades del empaque deben ser más de 1');
 
       const cantidad = entero('cantidad', 1, 1_000_000);
-      if (cantidad && cargaInicial) r.stock = { cantidad, costo: aMonto(precioCompra ?? actual?.precioCompraCentavos ?? 0) };
-      else if (cantidad) r.avisos.push(AVISO_STOCK_IGNORADO);
+      if (cantidad && !r.errores.length) {
+        if (!actual || sinInventario.has(actual.id)) {
+          r.stock = { cantidad, costo: aMonto(precioCompra ?? actual?.precioCompraCentavos ?? 0) };
+        } else {
+          r.stockOmitido = true;
+          r.avisos.push(actual.existencia !== 0
+            ? 'Stock omitido porque el producto ya tiene existencias.'
+            : 'Stock omitido porque el producto ya tiene historial de inventario.');
+        }
+      }
 
       if (r.errores.length) {
         r.avisos = r.avisos.filter((a) => !a.startsWith('Se creará'));
@@ -486,7 +510,7 @@ export class ImportacionProductosService {
       if (!f.datos) continue;
       for (const c of ['tipo', 'presentacion', 'laboratorio'] as const) if (!originales[c].has(normalizar(f.datos[c]))) nuevos[c].add(f.datos[c]);
     }
-    return { filas, nuevos, cargaInicial };
+    return { filas, nuevos };
   }
 }
 

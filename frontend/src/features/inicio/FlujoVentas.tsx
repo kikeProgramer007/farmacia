@@ -20,12 +20,14 @@ const fechaCorta = (iso: string) => {
 };
 const horaDe = (iso: string) => new Date(iso).toLocaleTimeString('es-BO', { hour: '2-digit', minute: '2-digit' });
 
-// Flujo de ventas en el inicio: por defecto el de la caja abierta; con permiso de ventas, cualquier período.
+// El administrador inicia con el día completo aunque tenga caja propia.
 export function FlujoVentas() {
-  const { puede } = useAuth();
+  const { puede, usuario } = useAuth();
   const verTodo = puede('ventas') || puede('arqueo');
-  const [alcance, setAlcance] = useState<AlcanceTablero>({ alcance: 'caja' });
-  const [periodo, setPeriodo] = useState<Periodo>(PERIODOS.mes());
+  const [periodo, setPeriodo] = useState<Periodo>(() => PERIODOS.hoy());
+  const [alcance, setAlcance] = useState<AlcanceTablero>(() =>
+    usuario?.esAdmin ? { alcance: 'periodo', ...periodo } : { alcance: 'caja' },
+  );
   const { data: t, error, isFetching } = useTableroVentas(alcance, true);
 
   const elegirPeriodo = (p: Periodo) => {
@@ -128,5 +130,5 @@ function descripcion(t: TableroVentas, periodo: Periodo) {
       : `· ${t.cajas.length} cajas abiertas (${t.cajas.map((c) => c.usuario).join(', ')})`;
   }
   if (t.tipo === 'hoy') return '· Hoy';
-  return `· ${textoPeriodo(periodo)}`;
+  return `· ${textoPeriodo(periodo)} (todas las cajas)`;
 }

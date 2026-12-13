@@ -3,7 +3,7 @@
 ; Solo instala el lanzador AccesoFarmacia.exe (no el sistema ni la base): no pide ser administrador
 ; ni toca el firewall de esa PC.
 
-#define MiApp "Sistema de Farmacia - Acceso"
+#define MiApp "Farmacia Connect"
 #ifndef Version
   #define Version "1.0.0"
 #endif
@@ -24,7 +24,7 @@ DisableReadyPage=yes
 ; Sin permisos de administrador: se instala para el usuario actual
 PrivilegesRequired=lowest
 OutputDir=salida
-OutputBaseFilename=FarmaciaColaborador-{#Version}
+OutputBaseFilename=FarmaciaConnect-{#Version}
 SetupIconFile=recursos\farmacia.ico
 UninstallDisplayIcon={app}\AccesoFarmacia.exe
 Compression=lzma2/max
@@ -35,17 +35,45 @@ WizardStyle=modern
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Messages]
-WelcomeLabel1=Acceso al Sistema de Farmacia
+WelcomeLabel1=Farmacia Connect
 WelcomeLabel2=Esto instala en esta PC el acceso al Sistema de Farmacia.%n%nEl sistema funciona en la PC principal de la farmacia: este acceso la busca solo en la red, aunque cambie su dirección, y abre el sistema en una ventana propia.%n%nEsta PC tiene que estar conectada a la misma red que la PC principal.
-FinishedLabel=Listo. Abre el icono "Farmacia" del escritorio para entrar al sistema con tu usuario.
+FinishedLabel=Listo. Abre el icono "Farmacia Connect" del escritorio para entrar al sistema con tu usuario.
 
 [Files]
 Source: "..\colaborador\salida\AccesoFarmacia.exe"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autodesktop}\Farmacia"; Filename: "{app}\AccesoFarmacia.exe"
-Name: "{autoprograms}\Farmacia"; Filename: "{app}\AccesoFarmacia.exe"
-Name: "{autoprograms}\Farmacia - Buscar el sistema de nuevo"; Filename: "{app}\AccesoFarmacia.exe"; Parameters: "/buscar"
+Name: "{autodesktop}\Farmacia Connect"; Filename: "{app}\AccesoFarmacia.exe"
+Name: "{autoprograms}\Farmacia Connect"; Filename: "{app}\AccesoFarmacia.exe"
+Name: "{autoprograms}\Farmacia Connect - Buscar el sistema de nuevo"; Filename: "{app}\AccesoFarmacia.exe"; Parameters: "/buscar"
 
 [Run]
-Filename: "{app}\AccesoFarmacia.exe"; Description: "Abrir el Sistema de Farmacia"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\AccesoFarmacia.exe"; Description: "Abrir Farmacia Connect"; Flags: postinstall nowait skipifsilent
+
+[Code]
+// Solo retirar accesos del usuario que apuntan al lanzador anterior.
+procedure RetirarAccesoAnterior(Ruta: String);
+var
+  Shell, Enlace: Variant;
+  Destino: String;
+begin
+  if not FileExists(Ruta) then Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Enlace := Shell.CreateShortcut(Ruta);
+    Destino := Enlace.TargetPath;
+    if CompareText(Destino, ExpandConstant('{app}\AccesoFarmacia.exe')) = 0 then
+      DeleteFile(Ruta);
+  except
+    Log('No se pudo comprobar el acceso anterior: ' + Ruta);
+  end;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then begin
+    RetirarAccesoAnterior(ExpandConstant('{userdesktop}\Farmacia.lnk'));
+    RetirarAccesoAnterior(ExpandConstant('{userprograms}\Farmacia.lnk'));
+    RetirarAccesoAnterior(ExpandConstant('{userprograms}\Farmacia - Buscar el sistema de nuevo.lnk'));
+  end;
+end;

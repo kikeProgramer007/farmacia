@@ -5,7 +5,7 @@ ENTRAR
   - En esta PC: icono "Farmacia" del escritorio (o http://localhost:3000)
   - Desde otras PCs de la red (recomendado): en el sistema, menu del usuario >
     "Compartir acceso" > enviar por WhatsApp. En cada PC se instala
-    FarmaciaColaborador.exe: crea el icono "Farmacia", que encuentra esta PC
+    FarmaciaConnect.exe: crea el icono "Farmacia Connect", que encuentra esta PC
     aunque cambie su direccion.
   - Tambien con el navegador: http://NOMBRE-DE-ESTA-PC:3000
     (si el puerto 3000 estaba ocupado se usa otro, ej: 3080; las direcciones

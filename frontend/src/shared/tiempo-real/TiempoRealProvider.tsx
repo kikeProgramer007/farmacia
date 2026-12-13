@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { io, type Socket } from 'socket.io-client';
+import { versionKey } from '@/features/actualizaciones/hooks';
 import { useAuth } from '@/features/auth/AuthContext';
 import { tokenStorage } from '@/shared/api/tokenStorage';
 import { estiloDe } from '@/features/notificaciones/presentacion';
@@ -41,17 +42,39 @@ export function TiempoRealProvider({ children }: { children: ReactNode }) {
       reconnectionDelayMax: 5000,
     });
 
+    let conectadoAntes = false;
     socket.on('connect', () => {
       setEstado('conectado');
+      // Al reconectar, recuperar los cambios perdidos sin modificar los filtros.
+      if (conectadoAntes) {
+        const modulos = new Set(['ventas', 'compras', 'productos', 'clientes', 'gastos', 'ingresos', 'notificaciones']);
+        void queryClient.invalidateQueries({ predicate: (q) => modulos.has(String(q.queryKey[0])) });
+      }
+      conectadoAntes = true;
       // Volvió la conexión (ej: el servidor se reinició al actualizarse): revisar si cambió la versión.
-      void queryClient.invalidateQueries({ queryKey: ['version-sistema'] });
+      void queryClient.invalidateQueries({ queryKey: versionKey });
     });
     socket.on('disconnect', () => setEstado('desconectado'));
     socket.on('connect_error', () => setEstado('desconectado'));
 
-    socket.on('productos:actualizados', () => {
+    socket.on('version:actualizada', () => {
+      if (puedeRef.current('configuracion')) void queryClient.invalidateQueries({ queryKey: versionKey });
+    });
+
+    socket.on('turnos:actualizados', () => {
+      void queryClient.invalidateQueries({ queryKey: ['ventas'] });
+    });
+
+    socket.on('productos:actualizados', ({ motivo }) => {
       void queryClient.invalidateQueries({ queryKey: ['productos'] });
-      void queryClient.invalidateQueries({ queryKey: ['ventas', 'buscar'] });
+      if (motivo === 'compra') {
+        void queryClient.invalidateQueries({ queryKey: ['compras'] });
+        void queryClient.invalidateQueries({ queryKey: ['ventas'] });
+      } else if (motivo === 'edicion') {
+        void queryClient.invalidateQueries({ queryKey: ['ventas', 'buscar'] });
+        void queryClient.invalidateQueries({ queryKey: ['ventas', 'rotacion'] });
+      }
+      // Ventas y anulaciones ya refrescan ['ventas'] en sus propios eventos.
     });
 
     socket.on('venta:registrada', (venta) => {
