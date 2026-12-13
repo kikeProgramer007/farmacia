@@ -17,13 +17,13 @@ describe('ipsDeRed', () => {
     expect(lista.map((r) => r.ip)).toEqual(['172.30.4.205', '10.176.172.30']);
   });
 
-  it('VirtualBox con nombre genérico ("Ethernet 2") va al final; la de la ruta principal va primero', () => {
+  it('VirtualBox con nombre genérico ("Ethernet 2") se descarta; la de la ruta principal va primero', () => {
     const interfaces = {
       'Ethernet 2': [ip('192.168.56.1')],
       'Wi-Fi': [ip('172.30.4.205')],
       'Ethernet 3': [ip('10.176.172.30')],
     };
-    expect(ipsDeRed(interfaces).map((r) => r.ip)).toEqual(['172.30.4.205', '10.176.172.30', '192.168.56.1']);
+    expect(ipsDeRed(interfaces).map((r) => r.ip)).toEqual(['172.30.4.205', '10.176.172.30']);
     expect(ipsDeRed(interfaces, '10.176.172.30')[0].ip).toBe('10.176.172.30');
   });
 });

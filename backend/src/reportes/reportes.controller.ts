@@ -49,8 +49,8 @@ export class ReportesController {
 
   @ApiProduces(XLSX)
   @Get('rotacion/excel')
-  async rotacionExcel(@Query({ schema: rotacionSchema }) query: RotacionQuery, @Res() res: Response) {
-    enviarExcel(res, await this.excel.rotacion(query), `rotacion_${query.desde}_a_${query.hasta}.xlsx`);
+  async rotacionExcel(@Query({ schema: rotacionSchema }) query: RotacionQuery, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
+    enviarExcel(res, await this.excel.rotacion(query, usuario), `rotacion_${query.desde}_a_${query.hasta}.xlsx`);
   }
 
   // GET /api/reportes/mensual?anio=2026 -> ventas por mes (la ganancia solo con permiso "arqueo")
@@ -68,8 +68,8 @@ export class ReportesController {
   // GET /api/reportes/vencimientos/excel -> .xlsx con vencidos en rojo y por vencer en naranja
   @ApiProduces(XLSX)
   @Get('vencimientos/excel')
-  async vencimientosExcel(@Res() res: Response) {
-    enviarExcel(res, await this.excel.vencimientos(), `vencimientos_${new Date().toLocaleDateString('en-CA')}.xlsx`);
+  async vencimientosExcel(@UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
+    enviarExcel(res, await this.excel.vencimientos(usuario), `vencimientos_${new Date().toLocaleDateString('en-CA')}.xlsx`);
   }
 
   // GET /api/reportes/inventario

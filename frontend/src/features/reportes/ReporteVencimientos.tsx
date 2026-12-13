@@ -5,6 +5,8 @@ import { Widget } from '@/shared/ui/Widget';
 import { formatearFecha, hoyISO } from '@/features/productos/fechas';
 import { reportesApi } from './api';
 import { useReporteVencimientos } from './hooks';
+import { useOrdenLocal } from '@/shared/hooks/useOrdenLocal';
+import { ThOrdenable } from '@/shared/ui/ThOrdenable';
 import { ReportePdfModal } from './ReportePdfModal';
 import { AlertaError } from '@/shared/ui/AlertaError';
 
@@ -13,6 +15,13 @@ export function ReporteVencimientos() {
   const { data, isLoading, error } = useReporteVencimientos();
   const [verPdf, setVerPdf] = useState(false);
   const [bajando, setBajando] = useState(false);
+  const lotes = useOrdenLocal(data?.lotes, {
+    producto: (l) => l.descripcion, lote: (l) => l.numero, vence: (l) => l.vencimiento, dias: (l) => l.diasRestantes,
+    saldo: (l) => l.existencia, estado: (l) => (l.estado === 'vencido' ? 0 : 1),
+  });
+  const th = (campo: string, texto: string, className?: string) => (
+    <ThOrdenable campo={campo} orden={lotes.orden} onOrdenar={lotes.ordenar} className={className}>{texto}</ThOrdenable>
+  );
 
   const excel = async () => {
     setBajando(true);
@@ -49,15 +58,15 @@ export function ReporteVencimientos() {
           <p className="padding-8 text-muted"><i className="ace-icon fa fa-check-circle green" aria-hidden="true" /> No hay lotes vencidos ni por vencer.</p>
         ) : (
           <div className="table-responsive">
-            <table className="table table-condensed table-bordered tabla-vencimientos">
+            <table className="table table-condensed table-bordered tabla-vencimientos dataTable">
               <thead>
                 <tr>
-                  <th>Producto</th><th className="hidden-xs">Lote</th><th className="text-center">Vence</th>
-                  <th className="text-right">Días</th><th className="text-right">Saldo</th><th>Estado</th>
+                  {th('producto', 'Producto')}{th('lote', 'Lote', 'hidden-xs')}{th('vence', 'Vence', 'text-center')}
+                  {th('dias', 'Días', 'text-right')}{th('saldo', 'Saldo', 'text-right')}{th('estado', 'Estado')}
                 </tr>
               </thead>
               <tbody>
-                {data.lotes.map((l) => (
+                {lotes.filas.map((l) => (
                   <tr key={l.loteId} className={l.estado === 'vencido' ? 'fila-vencida' : 'fila-por-vencer'}>
                     <td><strong className="producto-nombre">{l.descripcion}</strong><small className="producto-sub">{l.codigo} · {l.laboratorio}</small></td>
                     <td className="hidden-xs">{l.numero || '—'}</td>

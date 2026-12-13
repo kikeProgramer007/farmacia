@@ -10,7 +10,11 @@ import { CampoFecha } from '@/shared/ui/CampoFecha';
 import { hoyISO } from '@/features/ventas/fechas';
 import { useRegistrarCompra } from './hooks';
 import { SelectorProveedor } from '@/features/proveedores/SelectorProveedor';
-import type { ItemCompraPayload, ProductoCompra } from './types';
+import type { ItemCompraPayload, MetodoPagoCompra, ProductoCompra } from './types';
+import { PagoCompra, repartirPagoCompra } from './PagoCompra';
+import { useConfiguracion } from '@/features/configuracion/hooks';
+import { useTurnoActual } from '@/features/caja/turnos';
+import { Interruptor } from '@/shared/ui/Interruptor';
 
 interface Linea {
   clave: number;
@@ -36,13 +40,20 @@ const aCentavos = (v: string) => Math.round(Number(v || 0) * 100);
 const aMonto = (c: number) => (c / 100).toFixed(2);
 
 /**
- * Modal de compra con proveedor.
+ * Modal de compra: la única forma de ingresar mercadería (proveedor y factura opcionales; un lote por línea).
  * Fecha de compra en cabecera (hoy por defecto) y se aplica a todos los lotes.
  */
 export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
   const [proveedorId, setProveedorId] = useState<number | null>(null);
   const [fechaCompra, setFechaCompra] = useState(hoyISO);
   const [observacion, setObservacion] = useState('');
+  const [metodoPago, setMetodoPago] = useState<MetodoPagoCompra>('efectivo');
+  const [montoQr, setMontoQr] = useState('');
+  // Configuración > Control de caja habilita el switch; en cada compra se decide si el efectivo sale de la caja.
+  const opcionCaja = useConfiguracion().data?.comprasDescuentanCaja ?? false;
+  const [descontarDeCaja, setDescontarDeCaja] = useState(false);
+  const descuentaCaja = opcionCaja && descontarDeCaja;
+  const turno = useTurnoActual(opcionCaja);
   const [lineas, setLineas] = useState<Linea[]>([]);
   const [intentado, setIntentado] = useState(false);
   const [siguiente, setSiguiente] = useState(1);
@@ -90,6 +101,11 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
     setIntentado(true);
     if (lineas.length === 0) return notificar.error('Agrega al menos un producto');
     if (conErrores) return notificar.error('Revisa los campos marcados en rojo');
+    const reparto = repartirPagoCompra(metodoPago, montoQr, resumen.total);
+    if (reparto.error) return notificar.error(reparto.error);
+    if (descuentaCaja && turno.data === null) {
+      return notificar.error('Abre tu caja para descontar la compra de la caja, o desmarca "Descontar de caja".');
+    }
     const items: ItemCompraPayload[] = lineas.map((l) => ({
       productoId: l.producto.id,
       cantidad: Number(l.cantidad),
@@ -104,6 +120,9 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
         observacion: observacion.trim(),
         fecha: fechaCompra,
         items,
+        metodoPago,
+        ...(metodoPago === 'mixto' ? { pagoEfectivo: (reparto.efectivo / 100).toFixed(2) } : {}),
+        descontarDeCaja: descuentaCaja,
       });
       notificar.exito(`Compra N° ${String(compra.id).padStart(5, '0')} registrada. El stock ya está disponible para la venta.`);
       onCerrar();
@@ -140,7 +159,7 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
       }
     >
       <p className="ingreso-stock-ayuda text-muted">
-        Usa <strong>Nueva compra</strong> cuando registres con proveedor. Si solo repones mercadería, usa <strong>Ingreso de stock</strong>.
+        Registra aquí toda la mercadería que llega: el proveedor y la factura son opcionales; cada línea es un lote con su vencimiento.
       </p>
 
       <div className="row datos-compra ingreso-stock-datos">
@@ -274,9 +293,50 @@ export function NuevaCompraModal({ onCerrar }: { onCerrar: () => void }) {
                 );
               })}
             </tbody>
+            <tfoot>
+              <tr className="fila-total-compra">
+                <td colSpan={4} className="text-right">
+                  Total de la compra
+                </td>
+                <td className="text-right col-subtotal">Bs {aMonto(resumen.total)}</td>
+                <td className="col-quitar" />
+              </tr>
+            </tfoot>
           </table>
+        </div>
+      )}
+
+      {lineas.length > 0 && (
+        <div className="pie-compra">
+          {opcionCaja ? (
+            <div className="descontar-caja">
+              <Interruptor id="compra-descontar-caja" checked={descuentaCaja}
+                onChange={(e) => setDescontarDeCaja(e.target.checked)}
+                etiqueta="Descontar de caja" />
+              <small className="help-block">
+                {descuentaCaja
+                  ? textoDescuento(metodoPago, repartirPagoCompra(metodoPago, montoQr, resumen.total))
+                  : 'Márcalo si pagas al proveedor con el dinero de tu caja (efectivo del cajón o la cuenta QR).'}
+              </small>
+            </div>
+          ) : (
+            <span />
+          )}
+          <div className="pago-compra-panel">
+            <span className="control-label-pago">Forma de pago</span>
+            <PagoCompra metodo={metodoPago} onCambiarMetodo={setMetodoPago} montoQr={montoQr} onCambiarQr={setMontoQr}
+              total={resumen.total} descuentaCaja={descuentaCaja} turno={turno.data} intentado={intentado} />
+          </div>
         </div>
       )}
     </Modal>
   );
+}
+
+/** Qué sale de la caja al marcar "Descontar de caja". */
+function textoDescuento(metodo: MetodoPagoCompra, r: { efectivo: number; qr: number }) {
+  const bs = (c: number) => `Bs ${(c / 100).toFixed(2)}`;
+  if (metodo === 'efectivo') return `${bs(r.efectivo)} salen del cajón y se restan del efectivo esperado al cerrar.`;
+  if (metodo === 'qr') return `${bs(r.qr)} salen de la cuenta QR y se restan del QR esperado al cerrar.`;
+  return `${bs(r.efectivo)} salen del cajón y ${bs(r.qr)} de la cuenta QR; se restan de lo esperado al cerrar.`;
 }

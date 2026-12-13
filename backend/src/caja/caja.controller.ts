@@ -79,21 +79,21 @@ export class CajaController {
 
   // GET /api/caja/turnos?fecha=2026-11-29 -> cierres de caja del día
   @Get('turnos')
-  turnosDelDia(@Query({ schema: fechaSchema }) query: FechaQuery) {
-    return this.turnos.delDia(query.fecha);
+  turnosDelDia(@Query({ schema: fechaSchema }) query: FechaQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.turnos.delDia(query.fecha, usuario);
   }
 
   // GET /api/caja/arqueo?fecha=2026-11-29&usuarioId=2
   @Get('arqueo')
-  arqueo(@Query({ schema: arqueoSchema }) query: ArqueoQuery) {
-    return this.caja.arqueo(query);
+  arqueo(@Query({ schema: arqueoSchema }) query: ArqueoQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.caja.arqueo(query, usuario);
   }
 
   // GET /api/caja/arqueo/pdf?fecha=2026-11-29&contado=350.50
   @ApiProduces('application/pdf')
   @Get('arqueo/pdf')
   async arqueoPdf(@Query({ schema: arqueoSchema }) query: ArqueoQuery, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
-    const pdf = await this.pdf.arqueo(query, usuario.nombre);
+    const pdf = await this.pdf.arqueo(query, usuario);
     res.set({
       'Content-Type': 'application/pdf',
       'Content-Disposition': `inline; filename="arqueo_${query.fecha}.pdf"`,

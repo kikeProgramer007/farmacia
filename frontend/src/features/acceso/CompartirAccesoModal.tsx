@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Modal } from '@/shared/ui/Modal';
 import { Campo } from '@/shared/ui/Campo';
@@ -6,35 +5,76 @@ import { AlertaError } from '@/shared/ui/AlertaError';
 import { CargandoPagina } from '@/shared/ui/Cargando';
 import { copiarTexto } from '@/shared/lib/copiar';
 import { notificar } from '@/shared/lib/notificar';
-import { accesoApi } from './api';
-import { armarMensaje, enlaceWhatsApp, normalizarNumero, ultimoNumero } from './mensaje';
+import { accesoApi, type EnlaceAcceso } from './api';
+import { MESSENGER_WEB, enlacesCompartir, esCelular, puedeCompartirNativo, textoCompartir } from './mensaje';
+
+interface Destino {
+  id: string;
+  nombre: string;
+  /** Ícono Font Awesome (sin fa-). */
+  icono: string;
+  /** Clase de color del círculo (ver .compartir-circulo en farmacia.css). */
+  color: string;
+  accion: (e: EnlaceAcceso) => void | Promise<void>;
+}
+
+const abrir = (url: string) => {
+  window.open(url, '_blank', 'noopener');
+};
+
+const copiar = async (texto: string, que = 'Enlace') => {
+  if (await copiarTexto(texto)) {
+    notificar.exito(`${que} copiado`);
+    return true;
+  }
+  notificar.error('No se pudo copiar. Selecciona la dirección y cópiala con Ctrl+C.');
+  return false;
+};
+
+const DESTINOS: Destino[] = [
+  { id: 'whatsapp', nombre: 'WhatsApp', icono: 'whatsapp', color: 'whatsapp', accion: (e) => abrir(enlacesCompartir.whatsapp(e)) },
+  {
+    id: 'messenger',
+    nombre: 'Messenger',
+    icono: 'comment',
+    color: 'messenger',
+    accion: async (e) => {
+      if (esCelular()) {
+        window.location.href = enlacesCompartir.messengerMovil(e);
+        return;
+      }
+      // En PC: se copia el enlace y se abre Messenger para pegarlo en el chat.
+      if (await copiarTexto(e.url)) notificar.info('Enlace copiado: pégalo en el chat de Messenger con Ctrl+V.');
+      abrir(MESSENGER_WEB);
+    },
+  },
+  { id: 'telegram', nombre: 'Telegram', icono: 'paper-plane', color: 'telegram', accion: (e) => abrir(enlacesCompartir.telegram(e)) },
+  { id: 'correo', nombre: 'Correo', icono: 'envelope', color: 'correo', accion: (e) => void (window.location.href = enlacesCompartir.correo(e)) },
+  { id: 'copiar', nombre: 'Copiar enlace', icono: 'link', color: 'copiar', accion: (e) => void copiar(e.url) },
+];
+
+const MAS_OPCIONES: Destino = {
+  id: 'mas',
+  nombre: 'Más opciones',
+  icono: 'share-alt',
+  color: 'mas',
+  accion: async (e) => {
+    try {
+      await navigator.share({ title: textoCompartir(e), text: textoCompartir(e), url: e.url });
+    } catch {
+      /* el usuario cerró el menú de compartir */
+    }
+  },
+};
 
 // "Compartir acceso" (menú del usuario, permiso "configuracion"):
-// dirección actual del sistema para entrar desde otras PCs de la red, para copiar o enviar por WhatsApp.
+// dirección base del sistema para entrar desde otras PCs, con botones para compartirla.
 export function CompartirAccesoModal({ onCerrar }: { onCerrar: () => void }) {
   // Siempre se pide de nuevo: la IP de la PC puede haber cambiado.
   const consulta = useQuery({ queryKey: ['acceso', 'enlace'], queryFn: accesoApi.enlace, staleTime: 0, gcTime: 0 });
   const enlace = consulta.data;
-  const [mensajeEditado, setMensajeEditado] = useState<string | null>(null);
-  const [numero, setNumero] = useState(ultimoNumero.leer);
-
-  const mensaje = mensajeEditado ?? (enlace ? armarMensaje(enlace) : '');
   const sinRed = enlace?.url.includes('localhost') ?? false;
-
-  const copiar = async (texto: string, que: string) => {
-    if (await copiarTexto(texto)) notificar.exito(`${que} copiado`);
-    else notificar.error('No se pudo copiar. Selecciona el texto y cópialo con Ctrl+C.');
-  };
-
-  const enviarWhatsApp = () => {
-    const destino = normalizarNumero(numero);
-    if (destino && destino.length < 10) {
-      notificar.error('Revisa el número: escribe el celular de 8 dígitos o déjalo vacío para elegir el contacto.');
-      return;
-    }
-    ultimoNumero.guardar(numero.trim());
-    window.open(enlaceWhatsApp(destino, mensaje), '_blank', 'noopener');
-  };
+  const destinos = puedeCompartirNativo() ? [...DESTINOS, MAS_OPCIONES] : DESTINOS;
 
   return (
     <Modal
@@ -44,17 +84,9 @@ export function CompartirAccesoModal({ onCerrar }: { onCerrar: () => void }) {
       titulo="Compartir acceso al sistema"
       onCerrar={onCerrar}
       pie={
-        <>
-          <button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>
-            Cerrar
-          </button>
-          <button type="button" className="btn btn-sm btn-primary" disabled={!enlace} onClick={() => void copiar(mensaje, 'Mensaje')}>
-            <i className="ace-icon fa fa-copy" aria-hidden="true" /> Copiar mensaje
-          </button>
-          <button type="button" className="btn btn-sm btn-success" disabled={!enlace} onClick={enviarWhatsApp}>
-            <i className="ace-icon fa fa-whatsapp" aria-hidden="true" /> Enviar por WhatsApp
-          </button>
-        </>
+        <button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>
+          Cerrar
+        </button>
       }
     >
       {consulta.isLoading && <CargandoPagina texto="Buscando la dirección del sistema…" />}
@@ -83,46 +115,19 @@ export function CompartirAccesoModal({ onCerrar }: { onCerrar: () => void }) {
             </div>
           </Campo>
 
-          {enlace.alternativas.length > 0 && (
-            <details className="form-group form-group-sm">
-              <summary className="text-muted">Otras direcciones de esta PC (si la anterior no funciona)</summary>
-              <ul className="list-unstyled" style={{ marginTop: 6 }}>
-                {enlace.alternativas.map((url) => (
-                  <li key={url}>
-                    <code>{url}</code>{' '}
-                    <button type="button" className="btn btn-minier btn-white" onClick={() => void copiar(url, 'Dirección')}>
-                      <i className="ace-icon fa fa-copy" aria-hidden="true" /> Copiar
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          )}
-
-          {!enlace.descarga && !enlace.publico && (
-            <p className="small text-muted">
-              <i className="ace-icon fa fa-info-circle" aria-hidden="true" /> El instalador para colaboradores aún no está en este servidor: por ahora se comparte solo la dirección.
-            </p>
-          )}
-
-          <Campo id="acceso-mensaje" etiqueta="Mensaje (puedes editarlo)">
-            <textarea id="acceso-mensaje" className="form-control" rows={7} style={{ minHeight: 150, height: 'auto', resize: 'vertical' }} value={mensaje} onChange={(e) => setMensajeEditado(e.target.value)} />
-          </Campo>
-
-          <Campo id="acceso-numero" etiqueta="Número de WhatsApp">
-            <input
-              id="acceso-numero"
-              className="form-control"
-              inputMode="tel"
-              placeholder="Ej: 71234567 (vacío = elegir el contacto en WhatsApp)"
-              value={numero}
-              onChange={(e) => setNumero(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && enviarWhatsApp()}
-            />
-          </Campo>
-          <p className="small text-muted">
-            Se abre WhatsApp con el mensaje listo; solo falta pulsar enviar. Necesita internet en esta PC.
-          </p>
+          <div className="compartir-en">
+            <div className="compartir-en-titulo">Compartir en</div>
+            <div className="compartir-en-opciones">
+              {destinos.map((d) => (
+                <button key={d.id} type="button" className="compartir-opcion" onClick={() => void d.accion(enlace)} title={d.nombre}>
+                  <span className={`compartir-circulo compartir-${d.color}`}>
+                    <i className={`ace-icon fa fa-${d.icono}`} aria-hidden="true" />
+                  </span>
+                  <span className="compartir-nombre">{d.nombre}</span>
+                </button>
+              ))}
+            </div>
+          </div>
         </>
       )}
     </Modal>

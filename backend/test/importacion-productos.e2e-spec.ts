@@ -83,6 +83,25 @@ describe('Importar productos desde Excel', () => {
     const { datos } = (await t.http().get('/api/productos?q=NUEVO-1').set(auth()).expect(200)).body;
     expect(datos[0]).toMatchObject({ descripcion: 'Ibuprofeno 400 mg', precio: '0.80', precioTira: '12.50', existencia: 100, unidadesPorTira: 20, empaque: 'BLISTER' });
     expect((await t.http().get(`/api/productos/${existente.id}`).set(auth()).expect(200)).body.precio).toBe('15.00');
+    // El stock de la carga inicial queda en un lote (con su costo), no "suelto".
+    const lotes = await t.prisma.lote.findMany({ where: { productoId: datos[0].id } });
+    expect(lotes).toHaveLength(1);
+    expect(lotes[0]).toMatchObject({ existencia: 100, costoCentavos: 40 });
+  });
+
+  it('con compras o ventas registradas ya no importa stock: lo ignora con aviso y actualiza lo demás', async () => {
+    const usuario = await t.prisma.usuario.findFirstOrThrow({ where: { usuario: 'admin' } });
+    await t.prisma.compra.create({ data: { usuarioId: usuario.id, documento: '', observacion: '', totalCentavos: 0 } });
+    const xlsx = await archivo([['EXIST-1', '', '', '', '', '', 16, '', '', '', '', 50]]);
+    const r = (await subir('/api/productos/importar/revisar', xlsx).expect(200)).body;
+    expect(r.cargaInicial).toBe(false);
+    expect(r.resumen.conStock).toBe(0);
+    expect(r.filas[0].stock).toBeNull();
+    expect(r.filas[0].avisos[0]).toContain('solo se importa en la carga inicial');
+    const antes = await t.stock(existente.id);
+    await subir('/api/productos/importar', xlsx).expect(200);
+    expect(await t.stock(existente.id)).toBe(antes);
+    expect((await t.http().get(`/api/productos/${existente.id}`).set(auth()).expect(200)).body.precio).toBe('16.00');
   });
 
   it('rechaza archivos que no son Excel y pide el permiso de productos', async () => {

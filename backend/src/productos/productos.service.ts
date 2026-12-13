@@ -3,17 +3,60 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
-import { paginar } from '../common/paginacion.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
-import type { AjusteDto, CrearProductoDto, ExportarProductosQuery, ListadoProductosQuery, ProductoDto } from './productos.schemas.js';
+import type { AjusteDto, VistaAjusteQuery, CrearProductoDto, ExportarProductosQuery, ListadoProductosQuery, ProductoDto } from './productos.schemas.js';
 import { MAXIMO_FILAS, filtro, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import { urlImagen } from './producto-imagen.service.js';
+import { ajustarLotes, estadoLote, fechaCorta, loteConStock, ordenLotes, referenciaVencimiento, type EstadoLote } from '../inventario/inventario.js';
+import { ConfiguracionService } from '../configuracion/configuracion.service.js';
+import { fechaADate, hoyLocal } from '../common/fechas.js';
+
+/** Lote que cambia con un ajuste (para mostrarlo antes de guardar). */
+export interface LoteAjustado {
+  id: number;
+  numero: string;
+  vencimiento: string | null;
+  vencido: boolean;
+  antes: number;
+  despues: number;
+}
+
+export interface VistaAjuste {
+  existenciaFinal: number;
+  /** Motivo por el que no se puede guardar (ej: restar más de lo que hay); null si se puede. */
+  error: string | null;
+  lotes: LoteAjustado[];
+}
+
+/** Se lanza para deshacer la transacción de la vista previa llevándose el resultado. */
+class Simulacion extends Error {
+  constructor(readonly resultado: VistaAjuste) {
+    super('simulacion');
+  }
+}
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_PRODUCTOS: Record<string, (d: Direccion) => Prisma.ProductoOrderByWithRelationInput> = {
+  codigo: (d) => ({ codigo: d }),
+  descripcion: (d) => ({ descripcion: d }),
+  tipo: (d) => ({ tipo: { nombre: d } }),
+  presentacion: (d) => ({ presentacion: { nombreCorto: d } }),
+  precio: (d) => ({ precioCentavos: d }),
+  stock: (d) => ({ existencia: d }),
+  vence: (d) => ({ proximoVencimiento: { sort: d, nulls: 'last' } }),
+};
 
 const incluir = {
   tipo: { select: { id: true, nombre: true } },
   presentacion: { select: { id: true, nombre: true, nombreCorto: true } },
   laboratorio: { select: { id: true, nombre: true } },
+  // Cuántos lotes tienen stock (para el "+2 lotes" de la columna Vence)
+  _count: { select: { lotes: { where: loteConStock } } },
 } satisfies Prisma.ProductoInclude;
+
+/** Fechas de vencimiento: hoy y hasta cuándo se considera "por vencer" (días de Configuración). */
+type ReferenciaVencimiento = ReturnType<typeof referenciaVencimiento>;
 
 type ProductoConRelaciones = Prisma.ProductoGetPayload<{ include: typeof incluir }>;
 
@@ -22,7 +65,12 @@ export class ProductosService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly eventos: EventosGateway,
+    private readonly configuracion: ConfiguracionService,
   ) {}
+
+  private async referencia(): Promise<ReferenciaVencimiento> {
+    return referenciaVencimiento(await this.configuracion.diasPorVencer());
+  }
 
   private filtroListado(query: Omit<ListadoProductosQuery, 'pagina' | 'porPagina'>): Prisma.ProductoWhereInput {
     const minimo = this.prisma.producto.fields.stockMinimo;
@@ -41,9 +89,10 @@ export class ProductosService {
 
   async exportar(query: ExportarProductosQuery): Promise<Exportable> {
     const where = this.filtroListado(query);
+    const ref = await this.referencia();
     const nombres = { select: { nombre: true }, orderBy: { nombre: 'asc' } } as const;
     const [productos, tipos, presentaciones, laboratorios] = await Promise.all([
-      this.prisma.producto.findMany({ where, include: incluir, orderBy: { descripcion: 'asc' }, take: MAXIMO_FILAS + 1 }),
+      this.prisma.producto.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_PRODUCTOS, [{ descripcion: 'asc' }]), take: MAXIMO_FILAS + 1 }),
       query.tipoIds.length ? this.prisma.tipo.findMany({ where: { id: { in: query.tipoIds } }, ...nombres }) : [],
       query.presentacionIds.length ? this.prisma.presentacion.findMany({ where: { id: { in: query.presentacionIds } }, ...nombres }) : [],
       query.laboratorioIds.length ? this.prisma.laboratorio.findMany({ where: { id: { in: query.laboratorioIds } }, ...nombres }) : [],
@@ -57,7 +106,7 @@ export class ProductosService {
     filtro(filtros, presentaciones.length > 1 ? 'Presentaciones' : 'Presentación', unidos(presentaciones));
     filtro(filtros, laboratorios.length > 1 ? 'Laboratorios' : 'Laboratorio', unidos(laboratorios));
     filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
-    const lista = productos.slice(0, MAXIMO_FILAS).map(formatear);
+    const lista = productos.slice(0, MAXIMO_FILAS).map((p) => formatear(p, ref));
     const estado = (p: (typeof lista)[number]) => (p.existencia <= 0 ? 'Agotado' : p.existencia <= p.stockMinimo ? 'Stock bajo' : 'OK');
     return {
       titulo: 'Catálogo de productos',
@@ -76,6 +125,7 @@ export class ProductosService {
         { titulo: 'Stock (unid.)', ancho: 11, tipo: 'entero' },
         { titulo: 'Mínimo', ancho: 8, tipo: 'entero' },
         { titulo: 'Estado', ancho: 11 },
+        { titulo: 'Vence', ancho: 12 },
       ],
       filas: lista.map((p) => [
         p.codigo,
@@ -89,6 +139,7 @@ export class ProductosService {
         p.existencia,
         p.stockMinimo,
         estado(p),
+        p.vence ? `${p.vence.fecha.slice(8, 10)}/${p.vence.fecha.slice(5, 7)}/${p.vence.fecha.slice(0, 4)}${p.vence.estado === 'vencido' ? ' (vencido)' : ''}` : '',
       ]),
       resaltar: (f) => (f[10] === 'Agotado' ? 'rojo' : undefined),
       recortado: productos.length > MAXIMO_FILAS,
@@ -97,17 +148,18 @@ export class ProductosService {
 
   async listar(query: ListadoProductosQuery) {
     const where = this.filtroListado(query);
+    const ref = await this.referencia();
     const [productos, total] = await this.prisma.$transaction([
       this.prisma.producto.findMany({
         where,
         include: incluir,
-        orderBy: { id: 'desc' },
+        orderBy: ordenListado(query, ORDEN_PRODUCTOS, [{ id: 'desc' }]),
         skip: (query.pagina - 1) * query.porPagina,
         take: query.porPagina,
       }),
       this.prisma.producto.count({ where }),
     ]);
-    return paginar(productos.map(formatear), total, query);
+    return paginar(productos.map((p) => formatear(p, ref)), total, query);
   }
 
   async resumen() {
@@ -123,18 +175,41 @@ export class ProductosService {
   async obtener(id: number) {
     const producto = await this.prisma.producto.findFirst({ where: { id, activo: true }, include: incluir });
     if (!producto) throw new NotFoundException('Producto no encontrado');
-    return formatear(producto);
+    return formatear(producto, await this.referencia());
+  }
+
+  /** Lotes con stock del producto (primero el que vence antes), para la ficha "Ver". */
+  async lotes(productoId: number) {
+    const producto = await this.prisma.producto.findFirst({ where: { id: productoId, activo: true }, select: { id: true } });
+    if (!producto) throw new NotFoundException('Producto no encontrado');
+    const dias = await this.configuracion.diasPorVencer();
+    const ref = referenciaVencimiento(dias);
+    const lotes = await this.prisma.lote.findMany({
+      where: { productoId, ...loteConStock },
+      orderBy: ordenLotes,
+      include: { compra: { select: { id: true, documento: true, proveedor: { select: { nombre: true } } } } },
+    });
+    return {
+      diasPorVencer: dias,
+      lotes: lotes.map((l) => ({
+        id: l.id,
+        numero: l.numero,
+        vencimiento: fechaCorta(l.vencimiento),
+        fabricado: fechaCorta(l.fabricado),
+        comprado: fechaCorta(l.comprado ?? l.creadoEn),
+        estado: estadoLote(l.vencimiento, ref),
+        cantidadInicial: l.cantidadInicial,
+        existencia: l.existencia,
+        costo: aMonto(l.costoCentavos),
+        compra: l.compra ? { id: l.compra.id, documento: l.compra.documento, proveedor: l.compra.proveedor?.nombre ?? '' } : null,
+      })),
+    };
   }
 
   async crear(dto: CrearProductoDto) {
     await this.validarReferencias(dto);
     await this.validarCodigo(dto.codigo);
-    const id = await this.prisma.$transaction(async (tx) => {
-      const producto = await tx.producto.create({
-        data: { ...aDatos(dto), existencia: dto.stockInicial?.cantidad ?? 0 },
-      });
-      return producto.id;
-    });
+    const { id } = await this.prisma.producto.create({ data: aDatos(dto), select: { id: true } });
     this.eventos.emitir('productos:actualizados', { ids: [id], motivo: 'edicion' });
     return this.obtener(id);
   }
@@ -160,23 +235,70 @@ export class ProductosService {
     return { ok: true };
   }
 
-  /** Corrige el stock del producto dejando registro (rotura, conteo físico...). */
+  /**
+   * Corrección por conteo físico (rotura, vencidos, diferencia al contar…), con registro de quién y por qué.
+   * Se aplica sobre los lotes (ver ajustarLotes), así la existencia y los lotes siempre coinciden.
+   */
   async ajustar(productoId: number, dto: AjusteDto, usuario: UsuarioSesion) {
     await this.prisma.$transaction(async (tx) => {
       const producto = await tx.producto.findFirst({ where: { id: productoId, activo: true } });
       if (!producto) throw new NotFoundException('Producto no encontrado');
-      const { count } = await tx.producto.updateMany({
-        where: { id: productoId, existencia: { gte: Math.max(0, -dto.cantidad) } },
-        data: { existencia: { increment: dto.cantidad } },
-      });
-      if (count === 0) {
-        const actual = await tx.producto.findUniqueOrThrow({ where: { id: productoId }, select: { existencia: true } });
-        throw new BadRequestException(`No puedes restar ${-dto.cantidad}: el producto tiene ${actual.existencia}.`);
+      try {
+        await ajustarLotes(tx, productoId, dto.cantidad);
+      } catch (e) {
+        throw new BadRequestException(e instanceof Error ? e.message : 'No se pudo ajustar el stock.');
       }
       await tx.ajusteInventario.create({ data: { productoId, usuarioId: usuario.id, cantidad: dto.cantidad, motivo: dto.motivo } });
     });
     this.eventos.emitir('productos:actualizados', { ids: [productoId], motivo: 'edicion' });
     return this.obtener(productoId);
+  }
+
+  /**
+   * Muestra qué lotes cambiarían con el ajuste SIN guardarlo: corre el mismo ajustarLotes dentro de una
+   * transacción y la deshace al final. Así la vista previa siempre coincide con lo que hará "Guardar".
+   */
+  async vistaPreviaAjuste(productoId: number, { cantidad }: VistaAjusteQuery): Promise<VistaAjuste> {
+    const leerLotes = (tx: Prisma.TransactionClient) =>
+      tx.lote.findMany({
+        where: { productoId, activo: true },
+        orderBy: ordenLotes,
+        select: { id: true, numero: true, vencimiento: true, existencia: true },
+      });
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        const producto = await tx.producto.findFirst({ where: { id: productoId, activo: true }, select: { existencia: true } });
+        if (!producto) throw new NotFoundException('Producto no encontrado');
+        const antes = new Map((await leerLotes(tx)).map((l) => [l.id, l.existencia]));
+        let error: string | null = null;
+        let existenciaFinal = producto.existencia;
+        if (cantidad !== 0) {
+          try {
+            existenciaFinal = await ajustarLotes(tx, productoId, cantidad);
+          } catch (e) {
+            error = e instanceof Error ? e.message : 'No se pudo calcular el ajuste.';
+          }
+        }
+        const hoy = fechaADate(hoyLocal());
+        const lotes = error
+          ? []
+          : (await leerLotes(tx))
+              .map((l) => ({
+                id: l.id,
+                numero: l.numero,
+                vencimiento: fechaCorta(l.vencimiento),
+                vencido: l.vencimiento !== null && l.vencimiento < hoy,
+                antes: antes.get(l.id) ?? 0,
+                despues: l.existencia,
+              }))
+              .filter((l) => l.antes !== l.despues);
+        throw new Simulacion({ existenciaFinal: error ? producto.existencia : existenciaFinal, error, lotes });
+      });
+    } catch (e) {
+      if (e instanceof Simulacion) return e.resultado;
+      throw e;
+    }
+    throw new Error('La vista previa no devolvió resultado');
   }
 
   private async validarCodigo(codigo: string, idActual?: number) {
@@ -220,7 +342,10 @@ function aDatos(dto: ProductoDto) {
   };
 }
 
-function formatear(p: ProductoConRelaciones) {
+function formatear(p: ProductoConRelaciones, ref: ReferenciaVencimiento) {
+  const vence: { fecha: string; estado: EstadoLote } | null = p.proximoVencimiento
+    ? { fecha: fechaCorta(p.proximoVencimiento)!, estado: estadoLote(p.proximoVencimiento, ref) }
+    : null;
   return {
     id: p.id,
     codigo: p.codigo,
@@ -240,5 +365,8 @@ function formatear(p: ProductoConRelaciones) {
     presentacion: p.presentacion,
     laboratorio: p.laboratorio,
     imagen: urlImagen(p.id, p.imagenVersion),
+    /** Vencimiento más próximo entre los lotes con stock; null = ninguno controla vencimiento. */
+    vence,
+    lotesConStock: p._count.lotes,
   };
 }

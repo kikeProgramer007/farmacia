@@ -21,6 +21,8 @@ export const configuracionSchema = z.object({
     .max(72, 'Máximo 72 horas')
     .optional()
     .default(12),
+  // true = en cada compra aparece el switch "Descontar de caja" (el efectivo sale de la caja de quien la registra).
+  comprasDescuentanCaja: z.boolean({ error: 'Valor no válido' }).optional().default(false),
   // Hasta 3 líneas cortas al final del ticket. Vacío = el ticket no lleva pie.
   pieTicket: z
     .string()

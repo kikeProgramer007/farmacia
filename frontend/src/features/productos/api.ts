@@ -1,6 +1,6 @@
 import { http } from '@/shared/api/http';
 import type { Paginado } from '@/shared/api/types';
-import type { ParametrosProductos, Producto, ProductoPayload, ResumenProductos } from './types';
+import type { ParametrosProductos, Producto, ProductoPayload, ResumenProductos, VistaAjuste, LotesProducto } from './types';
 
 export const productosApi = {
   listar: (params: ParametrosProductos, signal?: AbortSignal) =>
@@ -13,4 +13,7 @@ export const productosApi = {
   desactivar: (id: number) => http<{ ok: boolean }>(`/productos/${id}`, { method: 'DELETE' }),
   ajustar: (id: number, cantidad: number, motivo: string) =>
     http<Producto>(`/productos/${id}/ajustes`, { method: 'POST', body: { cantidad, motivo } }),
+  lotes: (id: number, signal?: AbortSignal) => http<LotesProducto>(`/productos/${id}/lotes`, { signal }),
+  vistaAjuste: (id: number, cantidad: number, signal?: AbortSignal) =>
+    http<VistaAjuste>(`/productos/${id}/ajustes/vista-previa`, { query: { cantidad }, signal }),
 };

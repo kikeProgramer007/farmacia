@@ -3,6 +3,8 @@ import { descargarCsv } from '@/shared/lib/csv';
 import { GraficoColumnas } from '@/shared/ui/GraficoColumnas';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
+import { useOrdenLocal } from '@/shared/hooks/useOrdenLocal';
+import { ThOrdenable } from '@/shared/ui/ThOrdenable';
 import { reportesApi } from './api';
 import { useReporteMensual } from './hooks';
 import { ReportePdfModal } from './ReportePdfModal';
@@ -17,6 +19,14 @@ export function ReporteMensual() {
   const [verPdf, setVerPdf] = useState(false);
   const { data, isFetching, error } = useReporteMensual(anio);
   const t = data?.totales;
+  const numero = (s: string | undefined) => (s ? Number(s.replace(/,/g, '')) : null);
+  const meses = useOrdenLocal(data?.meses, {
+    mes: (m) => m.mes, ventas: (m) => m.ventas, productos: (m) => numero(m.productos), servicios: (m) => numero(m.servicios),
+    efectivo: (m) => numero(m.efectivo), qr: (m) => numero(m.qr), ganancia: (m) => numero(m.ganancia), total: (m) => m.totalCentavos,
+  });
+  const th = (campo: string, texto: string, className?: string) => (
+    <ThOrdenable campo={campo} orden={meses.orden} onOrdenar={meses.ordenar} className={className}>{texto}</ThOrdenable>
+  );
 
   return (
     <>
@@ -65,16 +75,16 @@ export function ReporteMensual() {
           </button>
         }>
         <div className="table-responsive">
-          <table className="table table-condensed table-striped">
+          <table className="table table-condensed table-striped dataTable">
             <thead>
               <tr>
-                <th>Mes</th><th className="text-right">Ventas</th><th className="text-right hidden-xs">Productos</th><th className="text-right hidden-xs">Servicios</th>
-                <th className="text-right hidden-xs">Efectivo</th><th className="text-right hidden-xs">QR</th>
-                {data?.conGanancia && <th className="text-right">Ganancia</th>}<th className="text-right">Total</th>
+                {th('mes', 'Mes')}{th('ventas', 'Ventas', 'text-right')}{th('productos', 'Productos', 'text-right hidden-xs')}{th('servicios', 'Servicios', 'text-right hidden-xs')}
+                {th('efectivo', 'Efectivo', 'text-right hidden-xs')}{th('qr', 'QR', 'text-right hidden-xs')}
+                {data?.conGanancia && th('ganancia', 'Ganancia', 'text-right')}{th('total', 'Total', 'text-right')}
               </tr>
             </thead>
             <tbody>
-              {data?.meses.map((m) => (
+              {data && meses.filas.map((m) => (
                 <tr key={m.mes} className={m.ventas ? undefined : 'text-muted'}>
                   <td>{MESES[m.mes - 1]}</td><td className="text-right">{m.ventas}</td>
                   <td className="text-right hidden-xs">{m.productos}</td><td className="text-right hidden-xs">{m.servicios}</td>

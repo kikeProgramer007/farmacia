@@ -4,6 +4,8 @@ import { BarraDato } from '@/shared/ui/BarraDato';
 import { GraficoColumnas } from '@/shared/ui/GraficoColumnas';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
+import { useOrdenLocal } from '@/shared/hooks/useOrdenLocal';
+import { ThOrdenable } from '@/shared/ui/ThOrdenable';
 import { useReporteVentas } from './hooks';
 import { reportesApi } from './api';
 import { ReportePdfModal } from './ReportePdfModal';
@@ -18,6 +20,11 @@ export function ReporteVentas() {
   const [verPdf, setVerPdf] = useState(false);
   const { desde, hasta } = periodo === 'rango' ? rango : fechasDe(periodo);
   const { data, isLoading, isFetching, error } = useReporteVentas(desde, hasta);
+  // Orden por columna de cada tabla (en el navegador: los datos ya están completos).
+  const puesto = new Map(data?.productos.map((p, i) => [p.id, i + 1]));
+  const dias = useOrdenLocal(data?.porDia, { fecha: (d) => d.fecha, ventas: (d) => d.ventas, total: (d) => d.totalCentavos });
+  const productos = useOrdenLocal(data?.productos, { puesto: (p) => puesto.get(p.id), producto: (p) => p.descripcion, unidades: (p) => p.unidades, total: (p) => p.totalCentavos });
+  const vendedores = useOrdenLocal(data?.vendedores, { nombre: (v) => v.nombre, ventas: (v) => v.ventas, total: (v) => v.totalCentavos });
   const sufijo = `${desde}_a_${hasta}`;
 
   const filtros = (
@@ -83,9 +90,15 @@ export function ReporteVentas() {
           <p className="padding-8 text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Calculando…</p>
         ) : verTabla ? (
           <div className="tabla-scroll">
-            <table className="table table-condensed">
-              <thead><tr><th>Fecha</th><th className="text-right">Ventas</th><th className="text-right">Total (Bs)</th></tr></thead>
-              <tbody>{data.porDia.map((d) => <tr key={d.fecha}><td>{diaLargo(d.fecha)}</td><td className="text-right">{d.ventas}</td><td className="text-right">{d.total}</td></tr>)}</tbody>
+            <table className="table table-condensed dataTable">
+              <thead>
+                <tr>
+                  <ThOrdenable campo="fecha" orden={dias.orden} onOrdenar={dias.ordenar}>Fecha</ThOrdenable>
+                  <ThOrdenable campo="ventas" orden={dias.orden} onOrdenar={dias.ordenar} className="text-right">Ventas</ThOrdenable>
+                  <ThOrdenable campo="total" orden={dias.orden} onOrdenar={dias.ordenar} className="text-right">Total (Bs)</ThOrdenable>
+                </tr>
+              </thead>
+              <tbody>{dias.filas.map((d) => <tr key={d.fecha}><td>{diaLargo(d.fecha)}</td><td className="text-right">{d.ventas}</td><td className="text-right">{d.total}</td></tr>)}</tbody>
             </table>
           </div>
         ) : (
@@ -118,12 +131,19 @@ export function ReporteVentas() {
             }
           >
             <TablaVacia vacia={!!data && data.productos.length === 0}>
-              <table className="table table-condensed">
-                <thead><tr><th>#</th><th>Producto</th><th className="text-right">Unid.</th><th className="col-barra">Total (Bs)</th></tr></thead>
+              <table className="table table-condensed dataTable">
+                <thead>
+                  <tr>
+                    <ThOrdenable campo="puesto" orden={productos.orden} onOrdenar={productos.ordenar}>#</ThOrdenable>
+                    <ThOrdenable campo="producto" orden={productos.orden} onOrdenar={productos.ordenar}>Producto</ThOrdenable>
+                    <ThOrdenable campo="unidades" orden={productos.orden} onOrdenar={productos.ordenar} className="text-right">Unid.</ThOrdenable>
+                    <ThOrdenable campo="total" orden={productos.orden} onOrdenar={productos.ordenar} className="col-barra">Total (Bs)</ThOrdenable>
+                  </tr>
+                </thead>
                 <tbody>
-                  {data?.productos.map((p, i) => (
+                  {productos.filas.map((p) => (
                     <tr key={p.id}>
-                      <td className="col-id">{i + 1}</td>
+                      <td className="col-id">{puesto.get(p.id)}</td>
                       <td><strong className="producto-nombre">{p.descripcion}</strong><small className="producto-sub">{p.codigo}</small></td>
                       <td className="text-right">{p.unidades}</td>
                       <td className="col-barra"><BarraDato valor={p.totalCentavos} maximo={maxProducto} texto={p.total} /></td>
@@ -147,10 +167,16 @@ export function ReporteVentas() {
             }
           >
             <TablaVacia vacia={!!data && data.vendedores.length === 0}>
-              <table className="table table-condensed">
-                <thead><tr><th>Vendedor</th><th className="text-right">Ventas</th><th className="col-barra">Total (Bs)</th></tr></thead>
+              <table className="table table-condensed dataTable">
+                <thead>
+                  <tr>
+                    <ThOrdenable campo="nombre" orden={vendedores.orden} onOrdenar={vendedores.ordenar}>Vendedor</ThOrdenable>
+                    <ThOrdenable campo="ventas" orden={vendedores.orden} onOrdenar={vendedores.ordenar} className="text-right">Ventas</ThOrdenable>
+                    <ThOrdenable campo="total" orden={vendedores.orden} onOrdenar={vendedores.ordenar} className="col-barra">Total (Bs)</ThOrdenable>
+                  </tr>
+                </thead>
                 <tbody>
-                  {data?.vendedores.map((v) => (
+                  {vendedores.filas.map((v) => (
                     <tr key={v.nombre}>
                       <td>{v.nombre}</td>
                       <td className="text-right">{v.ventas}</td>

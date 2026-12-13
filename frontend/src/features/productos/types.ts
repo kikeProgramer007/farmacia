@@ -25,6 +25,32 @@ export interface Producto {
   tipo: { id: number; nombre: string };
   presentacion: { id: number; nombre: string; nombreCorto: string };
   laboratorio: { id: number; nombre: string };
+  /** Vencimiento más próximo entre los lotes con stock; null = ninguno controla vencimiento. */
+  vence: { fecha: string; estado: EstadoVencimiento } | null;
+  /** Cuántos lotes tienen stock. */
+  lotesConStock: number;
+}
+
+/** vencido | por_vencer (dentro de los días de Configuración) | ok */
+export type EstadoVencimiento = 'vencido' | 'por_vencer' | 'ok';
+
+/** Lote con stock, para la ficha del producto. */
+export interface LoteProducto {
+  id: number;
+  numero: string;
+  vencimiento: string | null;
+  fabricado: string | null;
+  comprado: string | null;
+  estado: EstadoVencimiento;
+  cantidadInicial: number;
+  existencia: number;
+  costo: string;
+  compra: { id: number; documento: string; proveedor: string } | null;
+}
+
+export interface LotesProducto {
+  diasPorVencer: number;
+  lotes: LoteProducto[];
 }
 
 export type AlertaProducto = 'agotados' | 'stock_bajo';
@@ -56,4 +82,21 @@ export interface ProductoPayload {
   tipoId: number;
   presentacionId: number;
   laboratorioId: number;
+}
+
+/** Lote que cambia con una corrección de stock (vista previa antes de guardar). */
+export interface LoteAjustado {
+  id: number;
+  numero: string;
+  vencimiento: string | null;
+  vencido: boolean;
+  antes: number;
+  despues: number;
+}
+
+export interface VistaAjuste {
+  existenciaFinal: number;
+  /** Por qué no se puede guardar (ej: restar más de lo que hay); null si se puede. */
+  error: string | null;
+  lotes: LoteAjustado[];
 }

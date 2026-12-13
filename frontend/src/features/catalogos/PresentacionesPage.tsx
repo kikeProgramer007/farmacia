@@ -22,8 +22,8 @@ const config: ConfigCatalogo<Presentacion, PresentacionPayload> = {
     { nombre: 'nombreCorto', etiqueta: 'Nombre corto', placeholder: 'Ej: CJ10', maxLength: 10 },
   ],
   columnas: [
-    { titulo: 'Nombre', celda: (p) => p.nombre },
-    { titulo: 'Nombre corto', celda: (p) => <span className="label label-lg label-light">{p.nombreCorto}</span> },
+    { titulo: 'Nombre', orden: 'nombre', valorOrden: (p) => p.nombre, celda: (p) => p.nombre },
+    { titulo: 'Nombre corto', orden: 'nombreCorto', valorOrden: (p) => p.nombreCorto, celda: (p) => <span className="label label-lg label-light">{p.nombreCorto}</span> },
   ],
   textoBuscable: (p) => `${p.nombre} ${p.nombreCorto}`,
   exportar: 'presentaciones',

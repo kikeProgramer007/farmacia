@@ -11,6 +11,8 @@ export interface TurnoCaja {
   /** Sigue abierta desde un día anterior (se debía cerrar ese día). */
   deDiaAnterior?: boolean;
   montoInicial: string;
+  /** Saldo de la cuenta QR al abrir (referencia) */
+  montoInicialQr: string;
   ventas: number;
   total: string;
   efectivo: string;
@@ -20,7 +22,11 @@ export interface TurnoCaja {
   gastos: { cantidad: number; total: string };
   /** Otros ingresos recibidos en efectivo en esta caja */
   otrosIngresos: { cantidad: number; total: string };
-  /** Fondo + efectivo cobrado + otros ingresos en efectivo − gastos en efectivo */
+  /** Compras pagadas desde esta caja: total = efectivo del cajón; qr = de la cuenta QR */
+  compras: { cantidad: number; total: string; qr: string };
+  /** Cuenta QR (referencia): saldo al abrir, entradas, salidas y lo que debería haber */
+  cuentaQr: { inicial: string; ventas: string; otrosIngresos: string; gastos: string; compras: string; esperado: string };
+  /** Fondo + efectivo cobrado + otros ingresos en efectivo − gastos y compras en efectivo */
   esperado: string;
   contado: string | null;
   diferencia: string | null;
@@ -32,7 +38,8 @@ const oNulo = (t: TurnoCaja | null | undefined | Record<string, never>) => (t &&
 
 export const turnosApi = {
   actual: () => http<TurnoCaja | null>('/caja/turno').then(oNulo),
-  abrir: (montoInicial: string) => http<TurnoCaja>('/caja/turno/abrir', { method: 'POST', body: { montoInicial } }),
+  abrir: ({ montoInicial, montoInicialQr }: { montoInicial: string; montoInicialQr: string }) =>
+    http<TurnoCaja>('/caja/turno/abrir', { method: 'POST', body: { montoInicial, montoInicialQr } }),
   cerrar: (contado: string, observacion: string) => http<TurnoCaja>('/caja/turno/cerrar', { method: 'POST', body: { contado, observacion } }),
   delDia: (fecha: string) => http<TurnoCaja[]>(`/caja/turnos?fecha=${fecha}`),
   pdf: (id: number) => httpArchivo(`/caja/turnos/${id}/pdf`),

@@ -5,6 +5,7 @@ import { aMonto } from '../common/dinero.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { AbrirTurnoDto, CerrarTurnoDto } from './caja.schemas.js';
 import { esDeDiaAnterior } from './control-caja.js';
+import { partesDeSuma } from '../common/pago-mixto.js';
 
 /** Cada cuánto se revisan las cajas abiertas por mucho tiempo, y cada cuánto se repite el aviso. */
 const REVISAR_CADA = 10 * 60_000;
@@ -13,7 +14,9 @@ const REPETIR_AVISO = 24 * 3_600_000;
 /**
  * Turnos de caja: cada vendedor abre su caja con un fondo de cambio, vende, y al final
  * cuenta el efectivo. Esperado = fondo + efectivo cobrado (sin ventas anuladas) + otros ingresos en efectivo
- * − gastos pagados con efectivo de la caja.
+ * − gastos y compras pagados con efectivo de la caja.
+ * Igual con la cuenta QR (solo referencia): QR esperado = saldo QR al abrir + cobrado por QR + otros ingresos QR
+ * − gastos QR − compras pagadas por QR desde la caja.
  */
 @Injectable()
 export class TurnosService implements OnModuleInit, OnModuleDestroy {
@@ -79,7 +82,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
     const abierto = await this.prisma.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } });
     if (abierto) throw new ConflictException('Ya tienes la caja abierta.');
     const turno = await this.prisma.cajaTurno.create({
-      data: { usuarioId: usuario.id, montoInicialCentavos: dto.montoInicial },
+      data: { usuarioId: usuario.id, montoInicialCentavos: dto.montoInicial, montoInicialQrCentavos: dto.montoInicialQr },
       include: { usuario: { select: { nombre: true } } },
     });
     return this.conResumen(turno);
@@ -88,14 +91,16 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
   async cerrar(usuario: UsuarioSesion, dto: CerrarTurnoDto) {
     const turno = await this.prisma.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } });
     if (!turno) throw new ConflictException('No tienes una caja abierta.');
-    const { efectivo, gastosEfectivo, ingresosEfectivo } = await this.totales(turno.id);
-    const esperado = turno.montoInicialCentavos + efectivo + ingresosEfectivo - gastosEfectivo;
+    const x = await this.totales(turno.id);
+    const esperado = turno.montoInicialCentavos + x.efectivo + x.ingresosEfectivo - x.gastosEfectivo - x.comprasEfectivo;
+    const esperadoQr = qrEsperado(turno.montoInicialQrCentavos, x);
     // Solo cierra si sigue abierta (evita doble cierre desde dos pestañas).
     const { count } = await this.prisma.cajaTurno.updateMany({
       where: { id: turno.id, cerradaEn: null },
       data: {
         cerradaEn: new Date(),
         esperadoCentavos: esperado,
+        esperadoQrCentavos: esperadoQr,
         contadoCentavos: dto.contado,
         diferenciaCentavos: dto.contado - esperado,
         observacion: dto.observacion,
@@ -116,22 +121,23 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
     return this.obtener(turno.id, usuario);
   }
 
-  /** Turnos abiertos ese día (todos los vendedores), para el administrador. */
-  async delDia(fecha: string) {
+  /** Cajas abiertas ese día: todas para el administrador; las propias para los demás. */
+  async delDia(fecha: string, usuario: UsuarioSesion) {
     const [a, m, d] = fecha.split('-').map(Number);
     const turnos = await this.prisma.cajaTurno.findMany({
-      where: { abiertaEn: { gte: new Date(a, m - 1, d), lt: new Date(a, m - 1, d + 1) } },
+      // El administrador ve las cajas de todos; los demás, solo las suyas.
+      where: { abiertaEn: { gte: new Date(a, m - 1, d), lt: new Date(a, m - 1, d + 1) }, ...(usuario.esAdmin ? {} : { usuarioId: usuario.id }) },
       include: { usuario: { select: { nombre: true } } },
       orderBy: { id: 'asc' },
     });
     return Promise.all(turnos.map((t) => this.conResumen(t)));
   }
 
-  /** Un turno: lo ve su dueño, o quien tiene el permiso de arqueo. */
+  /** Una caja: la ve su dueño o el administrador (los demás no ven montos de otras cajas). */
   async obtener(id: number, usuario: UsuarioSesion) {
     const turno = await this.prisma.cajaTurno.findUnique({ where: { id }, include: { usuario: { select: { nombre: true } } } });
     if (!turno) throw new NotFoundException('Turno no encontrado');
-    if (turno.usuarioId !== usuario.id && !usuario.esAdmin && !usuario.permisos.includes('arqueo')) {
+    if (turno.usuarioId !== usuario.id && !usuario.esAdmin) {
       throw new ForbiddenException('No puedes ver la caja de otro usuario.');
     }
     return this.conResumen(turno);
@@ -143,58 +149,70 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
    */
   async movimientos(id: number, usuario: UsuarioSesion) {
     const turno = await this.obtener(id, usuario);
-    const metodos = (filas: { metodo: string; _sum: { montoCentavos: number | null } }[]) => {
-      const de = (m: string) => filas.find((f) => f.metodo === m)?._sum.montoCentavos ?? 0;
-      return { efectivo: de('efectivo'), qr: de('qr') };
-    };
     const [gastos, ingresos, descuentos, ultima] = await Promise.all([
-      this.prisma.gasto.groupBy({ by: ['metodo'], where: { turnoId: id, anulado: false }, _sum: { montoCentavos: true }, orderBy: { metodo: 'asc' } }),
-      this.prisma.otroIngreso.groupBy({ by: ['metodo'], where: { turnoId: id, anulado: false }, _sum: { montoCentavos: true }, orderBy: { metodo: 'asc' } }),
+      this.prisma.gasto.aggregate({ where: { turnoId: id, anulado: false }, _sum: { montoCentavos: true, montoQrCentavos: true } }),
+      this.prisma.otroIngreso.aggregate({ where: { turnoId: id, anulado: false }, _sum: { montoCentavos: true, montoQrCentavos: true } }),
       this.prisma.detalleVenta.aggregate({ where: { venta: { turnoId: id, anulada: false, activo: true } }, _sum: { descuentoCentavos: true } }),
       this.prisma.venta.findFirst({ where: { turnoId: id }, orderBy: { id: 'desc' }, select: { id: true } }),
     ]);
     const c = (m: string) => Math.round(Number(m) * 100);
-    const g = metodos(gastos);
-    const i = metodos(ingresos);
+    const g = partesDeSuma(gastos._sum);
+    const i = partesDeSuma(ingresos._sum);
     const fondo = c(turno.montoInicial);
+    const fondoQr = c(turno.montoInicialQr);
     const ventasEfectivo = c(turno.efectivo);
     const ventasQr = c(turno.qr);
-    const totalIngresos = fondo + ventasEfectivo + ventasQr + i.efectivo + i.qr;
-    const totalEgresos = g.efectivo + g.qr;
-    const efectivoSistema = fondo + ventasEfectivo + i.efectivo - g.efectivo;
+    const totalIngresos = fondo + fondoQr + ventasEfectivo + ventasQr + i.efectivo + i.qr;
+    const comprasEfectivo = c(turno.compras.total);
+    const comprasQr = c(turno.compras.qr);
+    const totalEgresos = g.efectivo + g.qr + comprasEfectivo + comprasQr;
+    const efectivoSistema = fondo + ventasEfectivo + i.efectivo - g.efectivo - comprasEfectivo;
+    const qrSistema = fondoQr + ventasQr + i.qr - g.qr - comprasQr;
     return {
       turno,
       ultimoTicket: ultima?.id ?? null,
       ingresos: {
         total: aMonto(totalIngresos),
         fondo: aMonto(fondo),
+        // Saldo de la cuenta QR al abrir (referencia)
+        fondoQr: aMonto(fondoQr),
         ventas: { total: aMonto(ventasEfectivo + ventasQr), efectivo: aMonto(ventasEfectivo), qr: aMonto(ventasQr) },
         otros: { total: aMonto(i.efectivo + i.qr), efectivo: aMonto(i.efectivo), qr: aMonto(i.qr) },
         descuentos: aMonto(descuentos._sum.descuentoCentavos ?? 0),
       },
       egresos: {
         total: aMonto(totalEgresos),
-        gastos: { total: aMonto(totalEgresos), efectivo: aMonto(g.efectivo), qr: aMonto(g.qr) },
+        gastos: { total: aMonto(g.efectivo + g.qr), efectivo: aMonto(g.efectivo), qr: aMonto(g.qr) },
+        // Compras pagadas desde esta caja (efectivo del cajón y/o la cuenta QR)
+        compras: { cantidad: turno.compras.cantidad, total: aMonto(comprasEfectivo + comprasQr), efectivo: aMonto(comprasEfectivo), qr: aMonto(comprasQr) },
       },
       saldo: {
         total: aMonto(totalIngresos - totalEgresos),
         efectivo: aMonto(efectivoSistema),
-        cuentas: aMonto(ventasQr + i.qr - g.qr),
+        // Lo que debería haber en la cuenta QR (referencia)
+        cuentas: aMonto(qrSistema),
       },
     };
   }
 
   private async totales(turnoId: number) {
-    const [validas, anuladas, gastos, ingresos] = await Promise.all([
+    const [validas, anuladas, gastos, ingresos, compras, gastosCaja, ingresosCaja] = await Promise.all([
       this.prisma.venta.aggregate({
         where: { turnoId, anulada: false, activo: true },
         _count: true,
         _sum: { totalCentavos: true, pagoEfectivoCentavos: true, pagoQrCentavos: true },
       }),
       this.prisma.venta.aggregate({ where: { turnoId, anulada: true }, _count: true, _sum: { totalCentavos: true } }),
-      this.prisma.gasto.aggregate({ where: { turnoId, anulado: false, metodo: 'efectivo' }, _count: true, _sum: { montoCentavos: true } }),
-      this.prisma.otroIngreso.aggregate({ where: { turnoId, anulado: false, metodo: 'efectivo' }, _count: true, _sum: { montoCentavos: true } }),
+      // Sumas de todo (efectivo = monto − parte QR) y cuántos movieron efectivo del cajón (efectivo o mixto)
+      this.prisma.gasto.aggregate({ where: { turnoId, anulado: false }, _sum: { montoCentavos: true, montoQrCentavos: true } }),
+      this.prisma.otroIngreso.aggregate({ where: { turnoId, anulado: false }, _sum: { montoCentavos: true, montoQrCentavos: true } }),
+      // Compras pagadas desde esta caja ("Descontar de caja"): la parte en efectivo sale del cajón y la de QR de la cuenta.
+      this.prisma.compra.aggregate({ where: { turnoId, anulada: false }, _count: true, _sum: { pagoEfectivoCentavos: true, pagoQrCentavos: true } }),
+      this.prisma.gasto.count({ where: { turnoId, anulado: false, metodo: { in: ['efectivo', 'mixto'] } } }),
+      this.prisma.otroIngreso.count({ where: { turnoId, anulado: false, metodo: { in: ['efectivo', 'mixto'] } } }),
     ]);
+    const g = partesDeSuma(gastos._sum);
+    const i = partesDeSuma(ingresos._sum);
     return {
       ventas: validas._count,
       total: validas._sum.totalCentavos ?? 0,
@@ -202,10 +220,15 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       qr: validas._sum.pagoQrCentavos ?? 0,
       anuladas: anuladas._count,
       totalAnulado: anuladas._sum.totalCentavos ?? 0,
-      gastos: gastos._count,
-      gastosEfectivo: gastos._sum.montoCentavos ?? 0,
-      ingresos: ingresos._count,
-      ingresosEfectivo: ingresos._sum.montoCentavos ?? 0,
+      gastos: gastosCaja,
+      gastosEfectivo: g.efectivo,
+      ingresos: ingresosCaja,
+      ingresosEfectivo: i.efectivo,
+      compras: compras._count,
+      comprasEfectivo: compras._sum.pagoEfectivoCentavos ?? 0,
+      comprasQr: compras._sum.pagoQrCentavos ?? 0,
+      gastosQr: g.qr,
+      ingresosQr: i.qr,
     };
   }
 
@@ -215,7 +238,9 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
     abiertaEn: Date;
     cerradaEn: Date | null;
     montoInicialCentavos: number;
+    montoInicialQrCentavos: number;
     esperadoCentavos: number | null;
+    esperadoQrCentavos: number | null;
     contadoCentavos: number | null;
     diferenciaCentavos: number | null;
     observacion: string;
@@ -223,7 +248,8 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
   }) {
     const x = await this.totales(t.id);
     // Abierta: el esperado se calcula al momento. Cerrada: el que quedó guardado al cerrar.
-    const esperado = t.esperadoCentavos ?? t.montoInicialCentavos + x.efectivo + x.ingresosEfectivo - x.gastosEfectivo;
+    const esperado = t.esperadoCentavos ?? t.montoInicialCentavos + x.efectivo + x.ingresosEfectivo - x.gastosEfectivo - x.comprasEfectivo;
+    const esperadoQr = t.esperadoQrCentavos ?? qrEsperado(t.montoInicialQrCentavos, x);
     return {
       id: t.id,
       usuario: { id: t.usuarioId, nombre: t.usuario.nombre },
@@ -233,6 +259,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       // Sigue abierta desde un día anterior (se debía cerrar ese día)
       deDiaAnterior: t.cerradaEn === null && esDeDiaAnterior(t.abiertaEn),
       montoInicial: aMonto(t.montoInicialCentavos),
+      montoInicialQr: aMonto(t.montoInicialQrCentavos),
       ventas: x.ventas,
       total: aMonto(x.total),
       efectivo: aMonto(x.efectivo),
@@ -240,6 +267,17 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       anuladas: { cantidad: x.anuladas, total: aMonto(x.totalAnulado) },
       // Gastos pagados con efectivo de esta caja (restan del esperado)
       gastos: { cantidad: x.gastos, total: aMonto(x.gastosEfectivo) },
+      // Compras pagadas desde esta caja: total = efectivo (resta del esperado); qr = de la cuenta QR
+      compras: { cantidad: x.compras, total: aMonto(x.comprasEfectivo), qr: aMonto(x.comprasQr) },
+      // Cuenta QR (referencia): saldo al abrir, entradas, salidas y lo que debería haber
+      cuentaQr: {
+        inicial: aMonto(t.montoInicialQrCentavos),
+        ventas: aMonto(x.qr),
+        otrosIngresos: aMonto(x.ingresosQr),
+        gastos: aMonto(x.gastosQr),
+        compras: aMonto(x.comprasQr),
+        esperado: aMonto(esperadoQr),
+      },
       // Otros ingresos recibidos en efectivo en esta caja (suman al esperado)
       otrosIngresos: { cantidad: x.ingresos, total: aMonto(x.ingresosEfectivo) },
       esperado: aMonto(esperado),
@@ -248,4 +286,9 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       observacion: t.observacion,
     };
   }
+}
+
+/** QR que debería haber en la cuenta al cerrar (referencia): saldo al abrir + entradas QR − salidas QR. */
+function qrEsperado(inicialQr: number, x: { qr: number; ingresosQr: number; gastosQr: number; comprasQr: number }) {
+  return inicialQr + x.qr + x.ingresosQr - x.gastosQr - x.comprasQr;
 }

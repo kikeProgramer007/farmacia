@@ -1,30 +1,51 @@
 import PDFDocument from 'pdfkit';
 
 /**
- * Documento PDF tamaño carta para reportes imprimibles.
+ * Documento PDF tamaño carta: el formato único de los reportes impresos del sistema
+ * (listados exportados, reportes, arqueo y cierre de caja).
  *
- * Arma lo que se repite en todos los reportes: encabezado con los datos de la
- * farmacia, cuadros de resumen, tablas que continúan en la página siguiente
- * (repitiendo los títulos de columna) y pie con "Página X de Y".
+ * Letra Courier; encabezado en tres columnas alineadas arriba (se repite en cada página):
+ *   izquierda → logo pequeño y datos de la farmacia
+ *   centro    → título del reporte y subtítulo (filtros o período)
+ *   derecha   → quién lo generó y cuándo
+ * Tablas compactas con borde en cada celda (la cabecera se repite al pasar de página),
+ * totales debajo a la izquierda y "Página X" al pie.
  *
- *   const pdf = new DocumentoCarta({ farmacia, titulo: 'Reporte de ventas', subtitulo, generadoPor });
- *   pdf.resumen([{ etiqueta: 'Total', valor: 'Bs 120.00' }]);
+ *   const pdf = new DocumentoCarta({ farmacia, titulo: 'Laboratorios', subtitulo: 'Sin filtros', generadoPor: 'Ana', logo });
+ *   pdf.resumen([{ etiqueta: 'Total vendido', valor: 'Bs 120.00' }]);
  *   pdf.seccion('Ventas por día');
- *   pdf.tabla(columnas, filas);
+ *   pdf.tabla(columnas, filas, pie);
+ *   pdf.totales([{ etiqueta: 'Registros', valor: '10' }]);
  *   const buffer = await pdf.terminar();
  */
+const MM = 72 / 25.4;
+const MARGEN_X = 12 * MM;
+const MARGEN_ARRIBA = 10 * MM;
+const MARGEN_ABAJO = 16 * MM;
+const CARTA = { ancho: 612, alto: 792 };
+/** Logo pequeño: tamaño máximo (si los datos de la farmacia ocupan menos alto, se achica a su altura). */
+const LOGO = { ancho: 40, alto: 36 };
+/** Datos de la farmacia (arriba a la izquierda): letra pequeña para que el encabezado no crezca. */
+const TAM_NOMBRE = 8.5;
+const TAM_DATOS = 6.5;
+/** Columna central (título) como fracción del ancho útil; las otras dos se reparten el resto. */
+const ANCHO_CENTRO = 0.3;
+const SEPARACION = 8;
 
-const MARGEN = 40;
-const CARTA = { ancho: 612, alto: 792 }; // 8.5" x 11" (x 72 puntos)
-
-const COLOR = {
-  titulo: '#2679b5', // azul de los títulos de Ace
-  texto: '#222222',
-  suave: '#666666',
-  borde: '#d5dee6',
-  cabecera: '#eef3f7',
-  cebra: '#f8fafb',
-};
+const FUENTE = 'Courier';
+const NEGRITA = 'Courier-Bold';
+/** Celdas compactas: texto de 8 pt con el mismo relleno (3 pt) arriba, abajo y a los lados. */
+const TAM_CELDA = 8;
+const RELLENO = 3;
+/** Espacio entre renglones cuando el texto de una celda ocupa más de una línea. */
+const ENTRE_RENGLONES = 1.5;
+/**
+ * La línea de Courier reserva bajo el texto más aire que sobre las mayúsculas (para g, p, y…):
+ * se descuenta ese sobrante del alto de la fila para que el espacio se vea igual arriba y abajo (medido: ~3 pt).
+ */
+const SOBRANTE_INFERIOR = 2.5;
+/** Y se baja el texto apenas para centrarlo entre los bordes de la celda. */
+const AJUSTE_VERTICAL = 0.35;
 
 export interface DatosFarmacia {
   nombre: string;
@@ -41,14 +62,18 @@ export interface ColumnaPdf {
 }
 
 export interface OpcionesDocumento {
+  /** Datos de la farmacia: van arriba a la izquierda, junto al logo. */
   farmacia: DatosFarmacia;
   titulo: string;
+  /** Línea bajo el título (ej: "Período: …" o los filtros usados). */
   subtitulo?: string;
+  /** Usuario que generó el reporte (arriba a la derecha). */
   generadoPor: string;
-  /** Logo de la empresa (PNG o JPG). Va arriba a la izquierda del encabezado. */
+  /** Logo de la empresa (PNG o JPG): arriba a la izquierda. */
   logo?: Buffer | null;
-  /** Hoja horizontal (para tablas con muchas columnas). */
   horizontal?: boolean;
+  /** Fecha de generación (arriba a la derecha, "aaaa-mm-dd hh:mm:ss"). */
+  generado?: Date;
 }
 
 export class DocumentoCarta {
@@ -57,21 +82,21 @@ export class DocumentoCarta {
   private readonly fin: Promise<Buffer>;
   private readonly ancho: number;
   private readonly alto: number;
-  /** Ancho útil (sin márgenes). */
   private readonly util: number;
-  /** Hasta dónde se escribe (deja lugar al pie). */
   private readonly limite: number;
+  /** Cabecera de la tabla en curso: se repite al pasar de página. */
+  private cabeceraActual: (() => void) | null = null;
 
   constructor(private readonly opciones: OpcionesDocumento) {
     this.ancho = opciones.horizontal ? CARTA.alto : CARTA.ancho;
     this.alto = opciones.horizontal ? CARTA.ancho : CARTA.alto;
-    this.util = this.ancho - MARGEN * 2;
-    this.limite = this.alto - MARGEN - 18;
+    this.util = this.ancho - MARGEN_X * 2;
+    this.limite = this.alto - MARGEN_ABAJO;
     this.doc = new PDFDocument({
       size: 'LETTER',
       layout: opciones.horizontal ? 'landscape' : 'portrait',
-      margin: MARGEN,
-      bufferPages: true, // permite escribir "Página X de Y" al final
+      margins: { top: MARGEN_ARRIBA, bottom: 0, left: MARGEN_X, right: MARGEN_X },
+      bufferPages: true,
       info: { Title: opciones.titulo, Author: opciones.farmacia.nombre },
     });
     this.doc.on('data', (p: Buffer) => this.partes.push(p));
@@ -79,185 +104,251 @@ export class DocumentoCarta {
     this.encabezado();
   }
 
-  /** Cuadros con los indicadores principales (hasta 4 por fila). */
-  resumen(datos: { etiqueta: string; valor: string }[]) {
-    const porFila = Math.min(4, datos.length);
-    const separacion = 8;
-    const ancho = (this.util - separacion * (porFila - 1)) / porFila;
-    const alto = 40;
-    for (let i = 0; i < datos.length; i += porFila) {
-      this.asegurarEspacio(alto + 6);
-      const y = this.doc.y;
-      datos.slice(i, i + porFila).forEach((d, j) => {
-        const x = MARGEN + j * (ancho + separacion);
-        this.doc.roundedRect(x, y, ancho, alto, 3).lineWidth(0.7).strokeColor(COLOR.borde).stroke();
-        this.doc.font('Helvetica').fontSize(7).fillColor(COLOR.suave).text(d.etiqueta.toUpperCase(), x + 8, y + 7, { width: ancho - 16, characterSpacing: 0.3 });
-        this.doc.font('Helvetica-Bold').fontSize(12).fillColor(COLOR.texto).text(d.valor, x + 8, y + 19, { width: ancho - 16 });
-      });
-      this.doc.x = MARGEN;
-      this.doc.y = y + alto + 6;
-    }
-    this.doc.moveDown(0.6);
-  }
-
   /**
-   * Cuadro compacto con los filtros usados y quién/cuándo generó el documento.
-   * Ej: "Estado: Válidas · Período: 01/11/2026 al 30/11/2026"  /  "Generado por Ana el 29/11/2026 22:10 · 35 registros"
+   * Datos en una grilla compacta de 3 columnas (4 en hoja horizontal), llenada por filas:
+   * "Etiqueta:" en negrita y el valor al lado, con las etiquetas de cada columna alineadas.
+   * Sirve para los filtros de un listado y para los indicadores de un reporte.
    */
-  filtros(filtros: { etiqueta: string; valor: string }[], detalle: string) {
-    const texto = filtros.length ? filtros.map((f) => `${f.etiqueta}: ${f.valor}`).join('   ·   ') : 'Sin filtros (todos los registros)';
+  resumen(datos: { etiqueta: string; valor: string }[]) {
+    if (!datos.length) return;
     const doc = this.doc;
-    const pad = 7;
-    doc.font('Helvetica').fontSize(8);
-    const alto = doc.heightOfString(texto, { width: this.util - pad * 2 - 50 }) + doc.heightOfString(detalle, { width: this.util - pad * 2 }) + pad * 2 + 3;
-    this.asegurarEspacio(alto + 8);
-    const y = doc.y;
-    doc.roundedRect(MARGEN, y, this.util, alto, 3).fillAndStroke(COLOR.cebra, COLOR.borde);
-    doc.font('Helvetica-Bold').fontSize(8).fillColor(COLOR.suave).text('FILTROS', MARGEN + pad, y + pad, { width: 46 });
-    doc.font('Helvetica').fontSize(8).fillColor(COLOR.texto).text(texto, MARGEN + pad + 50, y + pad, { width: this.util - pad * 2 - 50 });
-    doc.font('Helvetica').fontSize(7.5).fillColor(COLOR.suave).text(detalle, MARGEN + pad, doc.y + 3, { width: this.util - pad * 2 });
-    doc.x = MARGEN;
-    doc.y = y + alto + 10;
+    const columnas = Math.min(datos.length, this.opciones.horizontal ? 4 : 3);
+    const separacion = 10;
+    const anchoColumna = (this.util - separacion * (columnas - 1)) / columnas;
+    const tam = 7.5;
+    // Ancho de las etiquetas de cada columna (la más larga + un espacio), así los valores quedan alineados.
+    doc.font(NEGRITA).fontSize(tam);
+    const anchoEtiqueta = Array.from({ length: columnas }, (_, c) =>
+      Math.min(anchoColumna * 0.55, Math.max(...datos.filter((_, i) => i % columnas === c).map((d) => doc.widthOfString(`${d.etiqueta}:`))) + 6),
+    );
+    for (let i = 0; i < datos.length; i += columnas) {
+      const fila = datos.slice(i, i + columnas);
+      doc.font(FUENTE).fontSize(tam);
+      const alto = Math.max(9.5, ...fila.map((d, c) => doc.heightOfString(d.valor || ' ', { width: anchoColumna - anchoEtiqueta[c] }) + 1.5));
+      this.asegurarEspacio(alto);
+      const y = doc.y;
+      fila.forEach((d, c) => {
+        const x = MARGEN_X + c * (anchoColumna + separacion);
+        doc.font(NEGRITA).fontSize(tam).fillColor('#000').text(`${d.etiqueta}:`, x, y, { width: anchoEtiqueta[c], lineBreak: false, ellipsis: true });
+        doc.font(FUENTE).fontSize(tam).text(d.valor, x + anchoEtiqueta[c], y, { width: anchoColumna - anchoEtiqueta[c] });
+      });
+      doc.x = MARGEN_X;
+      doc.y = y + alto;
+    }
+    doc.y += 2.5 * MM;
   }
 
-  /** Título de sección. Si queda muy abajo en la página, pasa a la siguiente. */
+  /** Totales debajo de la tabla, alineados a su borde izquierdo: "Etiqueta: valor" (etiqueta en negrita). */
+  totales(datos: { etiqueta: string; valor: string }[]) {
+    if (!datos.length) return;
+    let y = this.doc.y - 3 * MM + 4; // pegado a la tabla (tabla() deja 3 mm al final)
+    for (const d of datos) {
+      if (y + 12 > this.limite) {
+        this.nuevaPagina();
+        y = this.doc.y;
+      }
+      const etiqueta = `${d.etiqueta}: `;
+      const anchoEtiqueta = this.doc.font(NEGRITA).fontSize(8).widthOfString(etiqueta);
+      this.doc.fillColor('#000').text(etiqueta, MARGEN_X + RELLENO, y, { lineBreak: false });
+      this.doc.font(FUENTE).text(d.valor, MARGEN_X + RELLENO + anchoEtiqueta, y, { lineBreak: false });
+      y += 12;
+    }
+    this.doc.x = MARGEN_X;
+    this.doc.y = y + 2 * MM;
+  }
+
+  /** Párrafo de aclaración (ej: qué incluye el reporte). */
+  nota(texto: string) {
+    this.doc.font(FUENTE).fontSize(8).fillColor('#000');
+    this.asegurarEspacio(this.doc.heightOfString(texto, { width: this.util }));
+    this.doc.text(texto, MARGEN_X, this.doc.y, { width: this.util, lineGap: 2 });
+    this.doc.y += 3 * MM;
+  }
+
+  /** Título de sección (en negrita) con una nota opcional debajo. Si queda muy abajo, pasa a la página siguiente. */
   seccion(titulo: string, nota?: string) {
-    this.asegurarEspacio(60);
-    this.doc.moveDown(0.4);
-    this.doc.font('Helvetica-Bold').fontSize(11).fillColor(COLOR.titulo).text(titulo, MARGEN, this.doc.y, { width: this.util });
-    if (nota) this.doc.font('Helvetica').fontSize(7.5).fillColor(COLOR.suave).text(nota, { width: this.util });
-    this.doc.moveDown(0.3);
+    this.asegurarEspacio(48);
+    this.doc.y += 1.5 * MM;
+    this.doc.font(NEGRITA).fontSize(9).fillColor('#000').text(titulo, MARGEN_X, this.doc.y, { width: this.util });
+    if (nota) this.doc.font(FUENTE).fontSize(7).fillColor('#444').text(nota, MARGEN_X, this.doc.y + 1, { width: this.util });
+    this.doc.fillColor('#000');
+    this.doc.y += 1.5 * MM;
   }
 
-  /** Párrafo de texto simple (ej: "No hubo ventas en el período"). */
+  /** Párrafo de texto simple (ej: "No hubo ventas en el período" u observaciones). */
   parrafo(texto: string) {
-    this.asegurarEspacio(20);
-    this.doc.font('Helvetica').fontSize(9).fillColor(COLOR.suave).text(texto, MARGEN, this.doc.y, { width: this.util });
-    this.doc.moveDown(0.5);
+    this.nota(texto);
   }
 
   /** Líneas para firmar, una al lado de otra (ej: "Entregué conforme", "Recibí conforme"). */
   firmas(etiquetas: string[]) {
     this.asegurarEspacio(62);
-    const y = this.doc.y + 38;
+    const y = this.doc.y + 36;
     const ancho = this.util / etiquetas.length;
     etiquetas.forEach((etiqueta, i) => {
-      const x = MARGEN + i * ancho + 20;
-      this.doc.moveTo(x, y).lineTo(x + ancho - 40, y).lineWidth(0.7).strokeColor('#555').stroke();
-      this.doc.font('Helvetica').fontSize(8.5).fillColor(COLOR.texto).text(etiqueta, x, y + 4, { width: ancho - 40, align: 'center' });
+      const x = MARGEN_X + i * ancho + 20;
+      this.doc.moveTo(x, y).lineTo(x + ancho - 40, y).lineWidth(0.6).strokeColor('#000').stroke();
+      this.doc.font(FUENTE).fontSize(8).fillColor('#000').text(etiqueta, x, y + 4, { width: ancho - 40, align: 'center' });
     });
-    this.doc.x = MARGEN;
+    this.doc.x = MARGEN_X;
     this.doc.y = y + 20;
   }
 
   /**
-   * Tabla con cebra; si no entra en la página continúa en la siguiente repitiendo la cabecera.
-   * `colorFila` permite resaltar filas (ej: vencidos en rojo).
+   * Tabla con borde en cada celda; si no entra, continúa en otra página repitiendo la cabecera.
+   * `pie`: fila de totales en negrita. `colorFila`: color del texto de una fila (ej: vencidos en rojo).
    */
   tabla(columnas: ColumnaPdf[], filas: string[][], pie?: string[], colorFila?: (fila: string[]) => string | undefined) {
     const anchos = columnas.map((c) => c.ancho * this.util);
-    const xs = anchos.map((_, i) => MARGEN + anchos.slice(0, i).reduce((s, a) => s + a, 0));
-    const pad = 4;
+    const xs = anchos.map((_, i) => MARGEN_X + anchos.slice(0, i).reduce((s, a) => s + a, 0));
+    const opcionesTexto = (i: number) => ({ width: anchos[i] - RELLENO * 2, lineGap: ENTRE_RENGLONES });
 
-    const altoFila = (celdas: string[], fuente: string) => {
-      this.doc.font(fuente).fontSize(8.5);
-      return Math.max(...celdas.map((t, i) => this.doc.heightOfString(t, { width: anchos[i] - pad * 2 }))) + pad * 2;
+    // Alto de la fila: el texto más alto de sus celdas + el mismo relleno arriba y abajo.
+    const alto = (celdas: string[], fuente: string) => {
+      this.doc.font(fuente).fontSize(TAM_CELDA);
+      const texto = Math.max(...celdas.map((t, i) => this.doc.heightOfString(t || ' ', opcionesTexto(i))));
+      return texto - ENTRE_RENGLONES - SOBRANTE_INFERIOR + RELLENO * 2;
     };
 
-    const dibujarFila = (celdas: string[], opciones: { fuente: string; fondo?: string; lineaArriba?: boolean; color?: string }) => {
-      const alto = altoFila(celdas, opciones.fuente);
+    const fila = (celdas: string[], fuente: string, color = '#000') => {
+      const h = alto(celdas, fuente);
       const y = this.doc.y;
-      if (opciones.fondo) this.doc.rect(MARGEN, y, this.util, alto).fill(opciones.fondo);
-      if (opciones.lineaArriba) this.doc.moveTo(MARGEN, y).lineTo(MARGEN + this.util, y).lineWidth(0.8).strokeColor('#999').stroke();
-      this.doc.font(opciones.fuente).fontSize(8.5).fillColor(opciones.color ?? COLOR.texto);
+      this.doc.lineWidth(0.45).strokeColor('#000');
       celdas.forEach((texto, i) => {
-        this.doc.text(texto, xs[i] + pad, y + pad, { width: anchos[i] - pad * 2, align: columnas[i].alinear ?? 'left' });
+        this.doc.rect(xs[i], y, anchos[i], h).stroke();
+        this.doc.font(fuente).fontSize(TAM_CELDA).fillColor(color).text(texto, xs[i] + RELLENO, y + RELLENO + AJUSTE_VERTICAL, {
+          ...opcionesTexto(i),
+          align: columnas[i].alinear ?? 'left',
+        });
       });
-      this.doc.x = MARGEN;
-      this.doc.y = y + alto;
-      return alto;
+      this.doc.fillColor('#000');
+      this.doc.x = MARGEN_X;
+      this.doc.y = y + h;
     };
 
-    const cabecera = () => {
-      dibujarFila(columnas.map((c) => c.titulo), { fuente: 'Helvetica-Bold', fondo: COLOR.cabecera });
-    };
-
-    this.asegurarEspacio(altoFila(columnas.map((c) => c.titulo), 'Helvetica-Bold') + 40);
-    cabecera();
-    filas.forEach((fila, i) => {
-      if (this.doc.y + altoFila(fila, 'Helvetica') > this.limite) {
-        this.doc.addPage();
-        cabecera();
-      }
-      const color = colorFila?.(fila);
-      dibujarFila(fila, { fuente: color ? 'Helvetica-Bold' : 'Helvetica', fondo: i % 2 === 1 ? COLOR.cebra : undefined, color });
-    });
-    if (pie) {
-      if (this.doc.y + altoFila(pie, 'Helvetica-Bold') > this.limite) {
-        this.doc.addPage();
-        cabecera();
-      }
-      dibujarFila(pie, { fuente: 'Helvetica-Bold', lineaArriba: true });
+    if (filas.length === 0) {
+      this.asegurarEspacio(7 * MM);
+      const y = this.doc.y;
+      this.doc.lineWidth(0.45).strokeColor('#000').rect(MARGEN_X, y, this.util, 7 * MM).stroke();
+      this.doc.font(FUENTE).fontSize(9).fillColor('#000').text('No hay registros para los filtros seleccionados.', MARGEN_X, y + 2 * MM, { width: this.util, align: 'center' });
+      this.doc.y = y + 7 * MM + 3 * MM;
+      return;
     }
-    this.doc.moveDown(0.8);
+
+    const titulos = columnas.map((c) => c.titulo);
+    this.cabeceraActual = () => fila(titulos, NEGRITA);
+    if (this.doc.y + alto(titulos, NEGRITA) + alto(filas[0], FUENTE) > this.limite) this.nuevaPagina();
+    else this.cabeceraActual();
+    for (const f of filas) {
+      if (this.doc.y + alto(f, FUENTE) > this.limite) this.nuevaPagina();
+      fila(f, FUENTE, colorFila?.(f));
+    }
+    if (pie) {
+      if (this.doc.y + alto(pie, NEGRITA) > this.limite) this.nuevaPagina();
+      fila(pie, NEGRITA);
+    }
+    this.cabeceraActual = null;
+    this.doc.y += 3 * MM;
   }
 
-  /** Cierra el documento y devuelve el PDF. */
+  /** Cierra el documento y devuelve el PDF (escribe "Página X" en cada hoja). */
   terminar(): Promise<Buffer> {
-    const generado = new Date().toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
     const { start, count } = this.doc.bufferedPageRange();
     for (let i = start; i < start + count; i++) {
       this.doc.switchToPage(i);
-      // Sin margen inferior para que escribir en el pie no cree otra página.
-      const margenOriginal = this.doc.page.margins.bottom;
-      this.doc.page.margins.bottom = 0;
-      const y = this.alto - MARGEN + 6;
-      this.doc.moveTo(MARGEN, y - 6).lineTo(MARGEN + this.util, y - 6).lineWidth(0.5).strokeColor(COLOR.borde).stroke();
-      this.doc.font('Helvetica').fontSize(7).fillColor(COLOR.suave);
-      this.doc.text(`${this.opciones.farmacia.nombre} · ${this.opciones.titulo} · Generado el ${generado} por ${this.opciones.generadoPor}`, MARGEN, y, {
-        width: this.util - 80,
+      this.doc.font(FUENTE).fontSize(7).fillColor('#000').text(`Página ${i - start + 1}`, MARGEN_X, this.alto - 11 * MM, {
+        width: this.util,
+        align: 'center',
         lineBreak: false,
       });
-      this.doc.text(`Página ${i - start + 1} de ${count}`, MARGEN + this.util - 80, y, { width: 80, align: 'right', lineBreak: false });
-      this.doc.page.margins.bottom = margenOriginal;
     }
     this.doc.end();
     return this.fin;
   }
 
+  private nuevaPagina() {
+    this.doc.addPage();
+    this.encabezado();
+    this.cabeceraActual?.();
+  }
+
+  /**
+   * Tres columnas alineadas arriba: izquierda logo + datos de la farmacia; centro título y alcance;
+   * derecha "Generado por" y "Fecha". Va en cada página.
+   */
   private encabezado() {
-    const { farmacia, titulo, subtitulo, logo } = this.opciones;
+    const { farmacia, titulo, subtitulo: alcance, logo, generadoPor } = this.opciones;
     const doc = this.doc;
-    // Logo a la izquierda (máx. 90 x 42 pt, sin deformar); el nombre y los datos a su derecha.
-    let x = MARGEN;
-    let bajoLogo = MARGEN;
+    const arriba = MARGEN_ARRIBA;
+    const anchoCentro = this.util * ANCHO_CENTRO;
+    const anchoLado = (this.util - anchoCentro) / 2 - SEPARACION;
+    const xCentro = MARGEN_X + (this.util - anchoCentro) / 2;
+    const fin = MARGEN_X + this.util;
+    doc.fillColor('#000');
+
+    // Izquierda: logo pequeño y, a su lado, los datos de la farmacia.
+    const lineas = [farmacia.direccion, farmacia.telefono && `Tel.: ${farmacia.telefono}`, farmacia.email].filter(Boolean) as string[];
+    const datos = (x: number, ancho: number, dibujar: boolean) => {
+      const y0 = arriba;
+      let y = y0;
+      doc.font(NEGRITA).fontSize(TAM_NOMBRE);
+      if (dibujar) doc.text(farmacia.nombre, x, y, { width: ancho });
+      y += doc.heightOfString(farmacia.nombre, { width: ancho });
+      doc.font(FUENTE).fontSize(TAM_DATOS);
+      for (const linea of lineas) {
+        if (dibujar) doc.text(linea, x, y, { width: ancho, lineGap: 1 });
+        y += doc.heightOfString(linea, { width: ancho, lineGap: 1 });
+      }
+      return y - y0;
+    };
+    let xDatos = MARGEN_X;
+    let bajoLogo = arriba;
     if (logo) {
       try {
         const imagen = (doc as unknown as { openImage(b: Buffer): { width: number; height: number } }).openImage(logo);
-        const escala = Math.min(90 / imagen.width, 42 / imagen.height);
+        // Nunca más alto que el bloque de texto (medido con el ancho que tendría junto a un logo del ancho máximo).
+        const altoTexto = datos(MARGEN_X + LOGO.ancho + 6, anchoLado - LOGO.ancho - 6, false) - 1;
+        const escala = Math.min(LOGO.ancho / imagen.width, Math.min(LOGO.alto, altoTexto) / imagen.height);
         const w = imagen.width * escala;
         const h = imagen.height * escala;
-        doc.image(logo, MARGEN, MARGEN, { width: w, height: h });
-        x = MARGEN + w + 12;
-        bajoLogo = MARGEN + h;
+        doc.image(logo, MARGEN_X, arriba + 1, { width: w, height: h });
+        xDatos = MARGEN_X + w + 6;
+        bajoLogo = arriba + 1 + h;
       } catch {
         // imagen dañada: el documento sale sin logo
       }
     }
-    doc.font('Helvetica-Bold').fontSize(15).fillColor(COLOR.texto).text(farmacia.nombre, x, MARGEN, { width: this.util - (x - MARGEN) });
-    const contacto = [farmacia.direccion, farmacia.telefono && `Tel.: ${farmacia.telefono}`, farmacia.email].filter(Boolean).join('  ·  ');
-    if (contacto) doc.font('Helvetica').fontSize(8).fillColor(COLOR.suave).text(contacto, x, doc.y, { width: this.util - (x - MARGEN) });
-    doc.y = Math.max(doc.y, bajoLogo);
-    doc.x = MARGEN;
-    doc.moveDown(0.5);
-    doc.moveTo(MARGEN, doc.y).lineTo(MARGEN + this.util, doc.y).lineWidth(1).strokeColor(COLOR.titulo).stroke();
-    doc.moveDown(0.6);
-    doc.font('Helvetica-Bold').fontSize(13).fillColor(COLOR.titulo).text(titulo, MARGEN, doc.y, { width: this.util });
-    if (subtitulo) doc.font('Helvetica').fontSize(9).fillColor(COLOR.suave).text(subtitulo, { width: this.util });
-    doc.moveDown(0.8);
+    doc.y = arriba + datos(xDatos, anchoLado - (xDatos - MARGEN_X), true);
+    const bajoIzquierda = Math.max(doc.y, bajoLogo);
+
+    // Centro: título y alcance.
+    doc.font(NEGRITA).fontSize(12).text(titulo, xCentro, arriba, { width: anchoCentro, align: 'center' });
+    if (alcance) doc.font(FUENTE).fontSize(8).text(alcance, xCentro, doc.y + 2, { width: anchoCentro, align: 'center', lineGap: 1.5 });
+    const bajoCentro = doc.y;
+
+    // Derecha: "Etiqueta: valor" pegado al margen (etiqueta en negrita); se mide cada parte.
+    const xDerecha = fin - anchoLado;
+    const fila = (etiqueta: string, valor: string, y: number) => {
+      const anchoValor = doc.font(FUENTE).fontSize(7.5).widthOfString(valor);
+      const anchoEtiqueta = doc.font(NEGRITA).fontSize(7.5).widthOfString(`${etiqueta} `);
+      doc.text(`${etiqueta} `, Math.max(xDerecha, fin - anchoValor - anchoEtiqueta), y, { lineBreak: false });
+      doc.font(FUENTE).text(valor, fin - anchoValor, y, { lineBreak: false });
+      return y + 7.5 * 1.45;
+    };
+    const bajoDerecha = fila('Fecha:', fechaHora(this.opciones.generado ?? new Date()), fila('Generado por:', generadoPor, arriba + 2));
+
+    doc.x = MARGEN_X;
+    doc.y = Math.max(bajoIzquierda, bajoCentro, bajoDerecha) + 5 * MM;
   }
 
   private asegurarEspacio(alto: number) {
-    if (this.doc.y + alto > this.limite) this.doc.addPage();
+    if (this.doc.y + alto > this.limite) this.nuevaPagina();
   }
+}
+
+const dos = (n: number) => String(n).padStart(2, '0');
+
+/** "2026-12-12 17:41:44" (hora local). */
+function fechaHora(f: Date) {
+  return `${f.getFullYear()}-${dos(f.getMonth() + 1)}-${dos(f.getDate())} ${dos(f.getHours())}:${dos(f.getMinutes())}:${dos(f.getSeconds())}`;
 }

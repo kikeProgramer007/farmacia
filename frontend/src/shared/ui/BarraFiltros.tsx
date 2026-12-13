@@ -58,8 +58,8 @@ export function BarraFiltros({ children, onConsultar, hayCambios, busqueda, onBu
         </div>
       )}
       <div className="barra-filtros-derecha">
+        {/* Sin etiqueta: la barra alinea todo por abajo, así queda a la par de los filtros (aria-label lo nombra). */}
         <div className="campo-filtro campo-filtro-buscar">
-          <label>Buscar</label>
           <span className="input-icon block">
             <input type="search" className="form-control input-sm" placeholder="Buscar…" aria-label="Buscar" value={busqueda} onChange={(e) => onBuscar(e.target.value)} />
             <i className="ace-icon fa fa-search" aria-hidden="true" />

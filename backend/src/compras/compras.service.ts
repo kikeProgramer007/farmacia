@@ -5,13 +5,26 @@ import { NotificacionesService } from '../notificaciones/notificaciones.service.
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
 import { fechaADate } from '../common/fechas.js';
-import { paginar } from '../common/paginacion.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { asegurarCoberturaLotes, sincronizarExistencia } from '../inventario/inventario.js';
+import { comprasDescuentanCaja, exigirCajaDelDia } from '../caja/control-caja.js';
+import { efectivoEnCaja } from '../caja/efectivo-caja.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import { urlImagen } from '../productos/producto-imagen.service.js';
-import type { AnularCompraDto, BuscarProductosCompraQuery, CrearCompraDto, ExportarComprasQuery, ListadoComprasQuery } from './compras.schemas.js';
+import type { AnularCompraDto, BuscarProductosCompraQuery, CrearCompraDto, ExportarComprasQuery, ListadoComprasQuery, MetodoPagoCompra } from './compras.schemas.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import { CANDIDATOS_BUSQUEDA, compararRelevancia, filtroBusquedaProducto } from '../common/busqueda-productos.js';
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_COMPRAS: Record<string, (d: Direccion) => Prisma.CompraOrderByWithRelationInput> = {
+  id: (d) => ({ id: d }),
+  fecha: (d) => ({ fecha: d }),
+  proveedor: (d) => ({ proveedor: { nombre: d } }),
+  documento: (d) => ({ documento: d }),
+  usuario: (d) => ({ usuario: { nombre: d } }),
+  productos: (d) => ({ detalles: { _count: d } }),
+  total: (d) => ({ totalCentavos: d }),
+};
 
 const detalleCompra = {
   usuario: { select: { id: true, nombre: true } },
@@ -110,6 +123,28 @@ export class ComprasService {
         if (!proveedor) throw new BadRequestException('El proveedor seleccionado no existe.');
       }
       const total = dto.items.reduce((s, i) => s + i.cantidad * i.costo, 0);
+      const pago = repartirPago(dto.metodoPago, dto.pagoEfectivo, total);
+      // Si Configuración lo habilita y en esta compra se marcó "Descontar de caja", el efectivo sale de la caja
+      // abierta de quien registra. Con la opción deshabilitada, el switch se ignora.
+      // La parte en efectivo sale del cajón y la de QR de la cuenta QR (control de referencia de la caja).
+      const deCaja = dto.descontarDeCaja && total > 0 && (await comprasDescuentanCaja(tx));
+      const turno = deCaja ? await tx.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } }) : null;
+      if (deCaja) {
+        if (!turno) {
+          throw new ConflictException({
+            message: 'Abre tu caja para descontar la compra de la caja, o desmarca "Descontar de caja".',
+            codigo: 'CAJA_CERRADA',
+          });
+        }
+        await exigirCajaDelDia(tx, turno);
+        const disponible = await efectivoEnCaja(tx, turno);
+        if (pago.efectivo > 0 && pago.efectivo > disponible) {
+          throw new ConflictException({
+            message: `En tu caja hay Bs ${aMonto(disponible)} en efectivo: no alcanza para pagar Bs ${aMonto(pago.efectivo)}.`,
+            codigo: 'SIN_EFECTIVO',
+          });
+        }
+      }
       const fechaCompra = dto.fecha ? fechaADate(dto.fecha) : undefined;
       const creada = await tx.compra.create({
         data: {
@@ -118,6 +153,10 @@ export class ComprasService {
           documento: dto.documento,
           observacion: dto.observacion,
           totalCentavos: total,
+          metodoPago: dto.metodoPago,
+          pagoEfectivoCentavos: pago.efectivo,
+          pagoQrCentavos: pago.qr,
+          turnoId: turno?.id ?? null,
           ...(fechaCompra ? { fecha: fechaCompra } : {}),
         },
       });
@@ -206,7 +245,7 @@ export class ComprasService {
       this.prisma.compra.findMany({
         where,
         include: { usuario: { select: { nombre: true } }, proveedor: { select: { nombre: true } }, _count: { select: { detalles: true } } },
-        orderBy: { id: 'desc' },
+        orderBy: ordenListado(query, ORDEN_COMPRAS, [{ id: 'desc' }]),
         take: MAXIMO_FILAS + 1,
       }),
       this.prisma.compra.aggregate({ where: { AND: [where, { anulada: false }] }, _sum: { totalCentavos: true }, _count: true }),
@@ -238,11 +277,12 @@ export class ComprasService {
         { titulo: 'Registró', ancho: 18 },
         { titulo: 'Productos', ancho: 9, tipo: 'entero' },
         { titulo: 'Total (Bs)', ancho: 12, tipo: 'dinero' },
+        { titulo: 'Pago', ancho: 12 },
         { titulo: 'Estado', ancho: 10 },
       ],
-      filas: lista.map((c) => [c.id, c.fecha, c.proveedor?.nombre ?? '—', c.documento || '—', c.usuario.nombre, c._count.detalles, c.totalCentavos / 100, c.anulada ? 'Anulada' : 'Válida']),
-      pie: [null, null, null, null, null, 'Total', totalBs, null],
-      resaltar: (f) => (f[7] === 'Anulada' ? 'gris' : undefined),
+      filas: lista.map((c) => [c.id, c.fecha, c.proveedor?.nombre ?? '—', c.documento || '—', c.usuario.nombre, c._count.detalles, c.totalCentavos / 100, NOMBRE_PAGO[c.metodoPago as MetodoPagoCompra] ?? c.metodoPago, c.anulada ? 'Anulada' : 'Válida']),
+      pie: [null, null, null, null, null, 'Total', totalBs, null, null],
+      resaltar: (f) => (f[8] === 'Anulada' ? 'gris' : undefined),
       recortado: compras.length > MAXIMO_FILAS,
     };
   }
@@ -253,7 +293,7 @@ export class ComprasService {
       this.prisma.compra.findMany({
         where,
         include: { usuario: { select: { nombre: true } }, proveedor: { select: { nombre: true } }, _count: { select: { detalles: true } } },
-        orderBy: { id: 'desc' },
+        orderBy: ordenListado(query, ORDEN_COMPRAS, [{ id: 'desc' }]),
         skip: (query.pagina - 1) * query.porPagina,
         take: query.porPagina,
       }),
@@ -271,6 +311,7 @@ export class ComprasService {
       usuario: c.usuario.nombre,
       productos: c._count.detalles,
       total: aMonto(c.totalCentavos),
+      pago: datosPago(c),
       anulada: c.anulada,
     }));
     return { ...paginar(datos, total, query), totalComprado: aMonto(suma._sum.totalCentavos ?? 0) };
@@ -342,6 +383,7 @@ function formatear(c: CompraCompleta) {
     observacion: c.observacion,
     usuario: c.usuario,
     total: aMonto(c.totalCentavos),
+    pago: datosPago(c),
     anulacion:
       c.anulada && c.anuladaEn ? { fecha: c.anuladaEn.toISOString(), motivo: c.motivoAnulacion ?? '', usuario: c.anuladaPor } : null,
     items: c.detalles.map((l) => ({
@@ -351,6 +393,31 @@ function formatear(c: CompraCompleta) {
       costo: aMonto(l.costoCentavos),
       subtotal: aMonto(l.costoCentavos * l.cantidad),
     })),
+  };
+}
+
+const NOMBRE_PAGO: Record<MetodoPagoCompra, string> = { efectivo: 'Efectivo', qr: 'QR', mixto: 'Mixto' };
+
+/**
+ * Cuánto de la compra se pagó en efectivo y cuánto por QR. En mixto, el efectivo debe ser
+ * mayor a 0 y menor al total (si no, no es mixto).
+ */
+function repartirPago(metodo: MetodoPagoCompra, efectivoMixto: number | undefined, total: number) {
+  if (metodo === 'efectivo') return { efectivo: total, qr: 0 };
+  if (metodo === 'qr') return { efectivo: 0, qr: total };
+  if (efectivoMixto === undefined || efectivoMixto <= 0 || efectivoMixto >= total) {
+    throw new BadRequestException(`En pago mixto, la parte en efectivo debe ser mayor a 0 y menor al total (Bs ${aMonto(total)}).`);
+  }
+  return { efectivo: efectivoMixto, qr: total - efectivoMixto };
+}
+
+/** Forma de pago para mostrar. deCaja = se pagó desde una caja (efectivo del cajón y/o cuenta QR; sale en su arqueo). */
+function datosPago(c: { metodoPago: string; pagoEfectivoCentavos: number; pagoQrCentavos: number; turnoId: number | null }) {
+  return {
+    metodo: c.metodoPago as MetodoPagoCompra,
+    efectivo: aMonto(c.pagoEfectivoCentavos),
+    qr: aMonto(c.pagoQrCentavos),
+    deCaja: c.turnoId !== null,
   };
 }
 

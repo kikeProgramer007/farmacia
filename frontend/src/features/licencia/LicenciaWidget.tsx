@@ -5,6 +5,7 @@ import { useLicencia } from './hooks';
 import { useBuscarActualizaciones } from '@/features/actualizaciones/hooks';
 import { notificar } from '@/shared/lib/notificar';
 import { ActivarLicenciaModal } from './ActivarLicenciaModal';
+import { DatoOculto } from '@/shared/ui/DatoOculto';
 
 const fecha = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-BO', { day: '2-digit', month: 'long', year: 'numeric' }) : '—');
 
@@ -55,7 +56,7 @@ export function LicenciaWidget() {
             {l.estado === 'activada' ? (
               <>
                 <tr><th>Licenciado a</th><td>{l.empresa}</td></tr>
-                <tr><th>Serial</th><td><code>{l.serial}</code></td></tr>
+                <tr><th>Serial</th><td>{l.serial ? <DatoOculto valor={l.serial} nombre="serial" /> : "—"}</td></tr>
                 <tr><th>Activada el</th><td>{fecha(l.activadaEn)}</td></tr>
               </>
             ) : (

@@ -30,7 +30,7 @@ describe('Compartir acceso e identificación del servidor', () => {
     expect(r.url).toMatch(/^http:\/\/.+:\d+\/$/);
     expect(r).toMatchObject({ farmacia: 'Farmacia de Prueba', publico: false });
     expect(typeof r.nombrePc).toBe('string');
-    expect(Array.isArray(r.alternativas)).toBe(true);
+    expect(r).not.toHaveProperty('alternativas');
     expect(r.instalacion).toMatch(/^[0-9a-f-]{36}$/);
   });
 

@@ -5,6 +5,7 @@ import { formatearFechaHora } from '@/features/ventas/fechas';
 import { useCompra } from './hooks';
 import { AnularCompraModal } from './AnularCompraModal';
 import { AlertaError } from '@/shared/ui/AlertaError';
+import { TextoPagoCompra } from './PagoCompra';
 
 // Detalle de una compra. El administrador puede anularla si todavía no se vendió nada de ella.
 export function DetalleCompraModal({ compraId, onCerrar }: { compraId: number; onCerrar: () => void }) {
@@ -44,6 +45,7 @@ export function DetalleCompraModal({ compraId, onCerrar }: { compraId: number; o
             <div><dt>Proveedor</dt><dd>{compra.proveedor?.nombre ?? '—'}</dd></div>
             <div><dt>Factura / nota</dt><dd>{compra.documento || '—'}</dd></div>
             <div><dt>Registró</dt><dd>{compra.usuario.nombre}</dd></div>
+            <div><dt>Forma de pago</dt><dd><TextoPagoCompra pago={compra.pago} detallado /></dd></div>
           </dl>
           {compra.observacion && !ingresoStock && <p className="text-muted">{compra.observacion}</p>}
           <div className="table-responsive">

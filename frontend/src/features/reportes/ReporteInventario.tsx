@@ -4,6 +4,8 @@ import { BarraDato } from '@/shared/ui/BarraDato';
 import { Infobox } from '@/shared/ui/Infobox';
 import { Widget } from '@/shared/ui/Widget';
 import { useReporteInventario } from './hooks';
+import { useOrdenLocal } from '@/shared/hooks/useOrdenLocal';
+import { ThOrdenable } from '@/shared/ui/ThOrdenable';
 import { reportesApi } from './api';
 import { hoyISO } from '@/features/productos/fechas';
 import { ReportePdfModal } from './ReportePdfModal';
@@ -16,6 +18,7 @@ export function ReporteInventario() {
   if (error) return <AlertaError error={error} />;
   const r = data?.resumen;
   const maximo = Math.max(0, ...(data?.porTipo.map((t) => t.valorCentavos) ?? []));
+  const tipos = useOrdenLocal(data?.porTipo, { tipo: (t) => t.tipo, productos: (t) => t.productos, unidades: (t) => t.unidades, valor: (t) => t.valorCentavos });
 
   return (
     <>
@@ -47,10 +50,17 @@ export function ReporteInventario() {
           <p className="padding-8 text-muted"><i className="fa fa-spinner fa-spin" aria-hidden="true" /> Calculando…</p>
         ) : (
           <div className="table-responsive">
-            <table className="table table-condensed">
-              <thead><tr><th>Tipo</th><th className="text-right">Productos</th><th className="text-right">Unidades</th><th className="col-barra">Valor (Bs)</th></tr></thead>
+            <table className="table table-condensed dataTable">
+              <thead>
+                <tr>
+                  <ThOrdenable campo="tipo" orden={tipos.orden} onOrdenar={tipos.ordenar}>Tipo</ThOrdenable>
+                  <ThOrdenable campo="productos" orden={tipos.orden} onOrdenar={tipos.ordenar} className="text-right">Productos</ThOrdenable>
+                  <ThOrdenable campo="unidades" orden={tipos.orden} onOrdenar={tipos.ordenar} className="text-right">Unidades</ThOrdenable>
+                  <ThOrdenable campo="valor" orden={tipos.orden} onOrdenar={tipos.ordenar} className="col-barra">Valor (Bs)</ThOrdenable>
+                </tr>
+              </thead>
               <tbody>
-                {data?.porTipo.map((t) => (
+                {tipos.filas.map((t) => (
                   <tr key={t.tipo}>
                     <td>{t.tipo}</td>
                     <td className="text-right">{t.productos}</td>

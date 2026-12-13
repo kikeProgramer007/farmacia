@@ -16,12 +16,18 @@ export class CajaPdfService {
     private readonly configuracion: ConfiguracionService,
   ) {}
 
+  /** Logo de la farmacia para el encabezado del PDF (null si no tiene). */
+  private async logo() {
+    return (await this.configuracion.logo())?.datos ?? null;
+  }
+
   /** Comprobante de cierre de un turno de caja, para firmar. */
   async cierre(id: number, usuario: UsuarioSesion): Promise<Buffer> {
     const [t, farmacia] = await Promise.all([this.turnos.obtener(id, usuario), this.configuracion.obtener()]);
     const hora = (iso: string) => new Date(iso).toLocaleString('es-BO', { dateStyle: 'short', timeStyle: 'short' });
     const pdf = new DocumentoCarta({
       farmacia,
+      logo: await this.logo(),
       titulo: `${t.abierta ? 'Estado' : 'Cierre'} de caja N° ${String(t.id).padStart(5, '0')}`,
       subtitulo: `${t.usuario.nombre} · Abierta ${hora(t.abiertaEn)}${t.cerradaEn ? ` · Cerrada ${hora(t.cerradaEn)}` : ' · Todavía abierta'}`,
       generadoPor: usuario.nombre,
@@ -38,6 +44,7 @@ export class CajaPdfService {
       ['Fondo inicial', miles(t.montoInicial)],
       ['Ventas en efectivo', miles(t.efectivo)],
       ...(t.gastos.cantidad ? [[`Gastos pagados de la caja (${t.gastos.cantidad})`, `-${miles(t.gastos.total)}`]] : []),
+      ...(t.compras.cantidad ? [[`Compras pagadas de la caja (${t.compras.cantidad})`, `-${miles(t.compras.total)}`]] : []),
       ['Efectivo esperado', miles(t.esperado)],
       ...(t.contado !== null ? [['Efectivo contado', miles(t.contado)]] : []),
     ];
@@ -47,21 +54,38 @@ export class CajaPdfService {
       filas,
       dif === null ? undefined : [dif === 0 ? 'Cuadra exacto' : dif > 0 ? 'Sobrante' : 'Faltante', miles(Math.abs(dif).toFixed(2))],
     );
+    const q = t.cuentaQr;
+    pdf.seccion('Cuenta QR', 'Referencia: el dueño puede retirar de la cuenta cuando quiera.');
+    pdf.tabla(
+      columnas,
+      [
+        ['Saldo QR al abrir', miles(q.inicial)],
+        ['Ventas por QR', miles(q.ventas)],
+        ...(Number(q.otrosIngresos) ? [['Otros ingresos por QR', miles(q.otrosIngresos)]] : []),
+        ...(Number(q.gastos) ? [['Gastos pagados por QR', `-${miles(q.gastos)}`]] : []),
+        ...(Number(q.compras) ? [['Compras pagadas por QR', `-${miles(q.compras)}`]] : []),
+      ],
+      ['QR que debe haber en la cuenta', miles(q.esperado)],
+    );
     if (t.observacion) pdf.parrafo(`Observación: ${t.observacion}`);
     pdf.firmas(['Entregué conforme', 'Recibí conforme']);
     return pdf.terminar();
   }
 
-  async arqueo(query: ArqueoQuery, generadoPor: string): Promise<Buffer> {
-    const [a, farmacia] = await Promise.all([this.caja.arqueo(query), this.configuracion.obtener()]);
+  async arqueo(query: ArqueoQuery, usuario: UsuarioSesion): Promise<Buffer> {
+    const generadoPor = usuario.nombre;
+    const [a, farmacia] = await Promise.all([this.caja.arqueo(query, usuario), this.configuracion.obtener()]);
     const vendedor = query.usuarioId ? a.porVendedor.find((v) => v.id === query.usuarioId)?.nombre : null;
     const [anio, mes, dia] = query.fecha.split('-').map(Number);
     const fechaTexto = new Date(anio, mes - 1, dia).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
     const pdf = new DocumentoCarta({
       farmacia,
+      logo: await this.logo(),
       titulo: 'Arqueo de caja',
-      subtitulo: `${fechaTexto}${vendedor ? ` · Vendedor: ${vendedor}` : ' · Todos los vendedores'}`,
+      subtitulo: a.caja
+        ? `Caja N° ${String(a.caja.id).padStart(5, '0')} · ${a.caja.usuario.nombre}${a.caja.cerradaEn ? ' · Cerrada' : ' · Abierta'}`
+        : `${fechaTexto}${vendedor ? ` · Vendedor: ${vendedor}` : ' · Todas las cajas'}`,
       generadoPor,
     });
 
@@ -82,6 +106,9 @@ export class CajaPdfService {
       [
         ['INGRESOS', miles(r.ingresos.total)],
         [rama(1, `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`), miles(r.ingresos.fondo.total)],
+        ...(Number(r.ingresos.fondo.qr)
+          ? [[rama(2, 'Efectivo'), miles(r.ingresos.fondo.efectivo)], [rama(2, 'Saldo cuenta QR'), miles(r.ingresos.fondo.qr)]]
+          : []),
         [rama(1, 'Ventas'), miles(r.ingresos.ventas.total)],
         [rama(2, 'Efectivo'), miles(r.ingresos.ventas.efectivo)],
         [rama(2, 'QR'), miles(r.ingresos.ventas.qr)],
@@ -97,9 +124,16 @@ export class CajaPdfService {
         [rama(1, 'Gastos'), miles(r.egresos.gastos.total)],
         [rama(2, 'Efectivo (de la caja)'), miles(r.egresos.gastos.efectivo)],
         [rama(2, 'QR'), miles(r.egresos.gastos.qr)],
+        ...(r.egresos.compras.cantidad
+          ? [
+              [rama(1, `Compras pagadas de la caja (${r.egresos.compras.cantidad})`), miles(r.egresos.compras.total)],
+              [rama(2, 'Efectivo (de la caja)'), miles(r.egresos.compras.efectivo)],
+              [rama(2, 'QR'), miles(r.egresos.compras.qr)],
+            ]
+          : []),
         ['SALDO NETO', miles(r.saldo.total)],
         [rama(1, 'Efectivo (debe haber en el cajón)'), miles(r.saldo.efectivo)],
-        [rama(1, 'QR'), miles(r.saldo.cuentas)],
+        [rama(1, 'QR (debe haber en la cuenta, referencia)'), miles(r.saldo.cuentas)],
       ],
       undefined,
       (fila) => (TITULOS.includes(fila[0]) ? '#222222' : undefined),

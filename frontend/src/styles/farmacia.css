@@ -244,3 +244,19 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 /* Aviso de versión nueva / "El sistema se actualizó" */
 .pharmacy-app .aviso-version { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 6px 12px; margin-bottom: 10px; }
 .pharmacy-app .aviso-version-botones { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+
+/* ───────── Compartir acceso: fila "Compartir en" (estilo Facebook) ───────── */
+.compartir-en { margin: 4px 0 14px; }
+.compartir-en-titulo { font-weight: 600; margin-bottom: 8px; }
+.compartir-en-opciones { display: flex; flex-wrap: wrap; gap: 6px; }
+.compartir-opcion { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 78px; padding: 8px 2px; border: 0; border-radius: 8px; background: none; color: inherit; font-size: 12px; line-height: 1.2; cursor: pointer; }
+.compartir-opcion:hover, .compartir-opcion:focus-visible { background: #eef2f6; outline: none; }
+.compartir-circulo { display: flex; align-items: center; justify-content: center; width: 48px; height: 48px; border-radius: 50%; color: #fff; font-size: 22px; transition: transform .12s; }
+.compartir-opcion:hover .compartir-circulo { transform: scale(1.06); }
+.compartir-whatsapp { background: #25d366; }
+.compartir-messenger { background: linear-gradient(45deg, #0a7cff, #a033ff 70%, #ff5280); }
+.compartir-telegram { background: #229ed9; }
+.compartir-telegram .fa { margin-left: -3px; }
+.compartir-correo { background: #6b7785; }
+.compartir-copiar { background: #4a5563; }
+.compartir-mas { background: #87a0b4; }

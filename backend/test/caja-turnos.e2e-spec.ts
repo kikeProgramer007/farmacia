@@ -22,10 +22,11 @@ describe('Venta por tira y turnos de caja', () => {
       const r = await t.http().post('/api/productos').set(auth()).send({
         codigo: 'TIRA-1', descripcion: 'Paracetamol 500', precio: '1.20', precioCompra: '0.60',
         unidadesPorTira: 10, precioTira: '10.00',
-        ...t.catalogo, stockInicial: { cantidad: 50 },
+        ...t.catalogo,
       }).expect(201);
       productoId = r.body.id;
-      expect(r.body).toMatchObject({ existencia: 50, unidadesPorTira: 10, precioTira: '10.00', precio: '1.20' });
+      expect(r.body).toMatchObject({ existencia: 0, unidadesPorTira: 10, precioTira: '10.00', precio: '1.20' });
+      await t.crearLote(productoId, { existencia: 50, costo: 60 });
     });
 
     it('vende tiras y unidades con su precio y costo', async () => {
@@ -74,9 +75,10 @@ describe('Venta por tira y turnos de caja', () => {
     it('vende por frasco: el detalle lleva el nombre del empaque', async () => {
       const p = await t.http().post('/api/productos').set(auth()).send({
         codigo: 'FCO-1', descripcion: 'Vitamina C 500', precio: '1.50', unidadesPorTira: 30, precioTira: '40.00', empaque: 'FRASCO',
-        ...t.catalogo, stockInicial: { cantidad: 60 },
+        ...t.catalogo,
       }).expect(201);
       expect(p.body).toMatchObject({ empaque: 'FRASCO', unidadesPorTira: 30 });
+      await t.crearLote(p.body.id, { existencia: 60, costo: 0 });
       const r = await vender([{ tipo: 'producto', productoId: p.body.id, cantidad: 1, porTira: true, precioEsperado: '40.00' }]).expect(201);
       expect(r.body.detalles[0].descripcion).toBe('Vitamina C 500 (frasco x30)');
       expect(await t.stock(p.body.id)).toBe(30);

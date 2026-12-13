@@ -2,9 +2,16 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { hashPassword, verifyPassword } from '../common/password.js';
-import { paginar } from '../common/paginacion.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import type { CambiarMiClaveDto, CrearUsuarioDto, EditarUsuarioDto, ExportarUsuariosQuery, ListadoUsuariosQuery } from './usuarios.schemas.js';
 import { MAXIMO_FILAS, filtro, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_USUARIOS: Record<string, (d: Direccion) => Prisma.UsuarioOrderByWithRelationInput> = {
+  nombre: (d) => ({ nombre: d }),
+  correo: (d) => ({ correo: d }),
+  rol: (d) => ({ esAdmin: d }),
+};
 
 // Nunca se devuelve la clave: solo estos campos.
 const seleccion = {
@@ -42,7 +49,7 @@ export class UsuariosService {
   /** Usuarios con los filtros, listos para PDF o Excel. */
   async exportar(query: ExportarUsuariosQuery): Promise<Exportable> {
     const [usuarios, permisos] = await Promise.all([
-      this.prisma.usuario.findMany({ where: this.filtroListado(query), select: seleccion, orderBy: [{ esAdmin: 'desc' }, { nombre: 'asc' }], take: MAXIMO_FILAS + 1 }),
+      this.prisma.usuario.findMany({ where: this.filtroListado(query), select: seleccion, orderBy: ordenListado(query, ORDEN_USUARIOS, [{ esAdmin: 'desc' }, { nombre: 'asc' }]), take: MAXIMO_FILAS + 1 }),
       this.listarPermisos(),
     ]);
     const nombrePermiso = new Map(permisos.map((p) => [p.clave, p.nombre]));
@@ -82,7 +89,7 @@ export class UsuariosService {
       this.prisma.usuario.findMany({
         where,
         select: seleccion,
-        orderBy: [{ esAdmin: 'desc' }, { nombre: 'asc' }],
+        orderBy: ordenListado(query, ORDEN_USUARIOS, [{ esAdmin: 'desc' }, { nombre: 'asc' }]),
         skip: (query.pagina - 1) * query.porPagina,
         take: query.porPagina,
       }),

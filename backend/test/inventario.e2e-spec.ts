@@ -100,11 +100,109 @@ describe('Inventario: compras y alertas', () => {
       expect(ajuste).toMatchObject({ cantidad: -3, motivo: 'Rotura de frascos' });
     });
 
+    // La existencia del producto y la suma de sus lotes deben coincidir siempre.
+    const enLotes = async (productoId: number) =>
+      (await t.prisma.lote.aggregate({ where: { productoId, activo: true }, _sum: { existencia: true } }))._sum.existencia ?? 0;
+    const ajustar = (id: number, cantidad: number, motivo = 'Conteo físico') =>
+      t.http().post(`/api/productos/${id}/ajustes`).set(auth()).send({ cantidad, motivo }).expect(201);
+
+    it('la baja se descuenta de los lotes (no reaparece en el siguiente movimiento)', async () => {
+      const p = await t.crearProducto({ existencia: 10 });
+      await ajustar(p.id, -2, 'Rotura de frascos');
+      expect(await t.stock(p.id)).toBe(8);
+      expect(await enLotes(p.id)).toBe(8);
+      // Otro movimiento que recalcula la existencia con los lotes: antes volvía a 10 - 0 = 10 (ahora 9).
+      await ajustar(p.id, 1);
+      expect(await t.stock(p.id)).toBe(9);
+      expect(await enLotes(p.id)).toBe(9);
+    });
+
+    it('al restar, descuenta primero de los lotes vencidos', async () => {
+      const p = await t.crearProducto({ existencia: 0 });
+      const ayer = new Date(Date.now() - 86_400_000);
+      const enUnAnio = new Date(Date.now() + 365 * 86_400_000);
+      const vencido = await t.prisma.lote.create({ data: { productoId: p.id, vencimiento: ayer, cantidadInicial: 5, existencia: 5, costoCentavos: 100 } });
+      const vigente = await t.prisma.lote.create({ data: { productoId: p.id, vencimiento: enUnAnio, cantidadInicial: 5, existencia: 5, costoCentavos: 100 } });
+      await t.prisma.producto.update({ where: { id: p.id }, data: { existencia: 10 } });
+      await ajustar(p.id, -3, 'Vencidos retirados');
+      expect((await t.prisma.lote.findUniqueOrThrow({ where: { id: vencido.id } })).existencia).toBe(2);
+      expect((await t.prisma.lote.findUniqueOrThrow({ where: { id: vigente.id } })).existencia).toBe(5);
+      expect(await t.stock(p.id)).toBe(7);
+      // Sin stock al final, para no aparecer en los reportes de vencimientos de otras pruebas.
+      await ajustar(p.id, -7, 'Limpieza de la prueba');
+    });
+
+    it('repara bajas antiguas que no se habían descontado de los lotes', async () => {
+      const p = await t.crearProducto({ existencia: 0 });
+      await t.prisma.lote.create({ data: { productoId: p.id, cantidadInicial: 10, existencia: 10, costoCentavos: 100 } });
+      // Así quedaba un producto tras una baja de 2 con el ajuste anterior: existencia 8, lotes 10.
+      await t.prisma.producto.update({ where: { id: p.id }, data: { existencia: 8 } });
+      await ajustar(p.id, 1);
+      expect(await t.stock(p.id)).toBe(9);
+      expect(await enLotes(p.id)).toBe(9);
+    });
+
+    it('la vista previa muestra los lotes que cambiarían sin guardar nada', async () => {
+      const p = await t.crearProducto({ existencia: 0 });
+      const ayer = new Date(Date.now() - 86_400_000);
+      const enUnAnio = new Date(Date.now() + 365 * 86_400_000);
+      const vencido = await t.prisma.lote.create({ data: { productoId: p.id, numero: 'A12', vencimiento: ayer, cantidadInicial: 4, existencia: 4, costoCentavos: 100 } });
+      const vigente = await t.prisma.lote.create({ data: { productoId: p.id, numero: 'B07', vencimiento: enUnAnio, cantidadInicial: 3, existencia: 3, costoCentavos: 100 } });
+      await t.prisma.producto.update({ where: { id: p.id }, data: { existencia: 7 } });
+      const vista = (await t.http().get(`/api/productos/${p.id}/ajustes/vista-previa?cantidad=-5`).set(auth()).expect(200)).body;
+      expect(vista).toMatchObject({ existenciaFinal: 2, error: null });
+      expect(vista.lotes).toEqual([
+        expect.objectContaining({ id: vencido.id, numero: 'A12', vencido: true, antes: 4, despues: 0 }),
+        expect.objectContaining({ id: vigente.id, numero: 'B07', vencido: false, antes: 3, despues: 2 }),
+      ]);
+      // No guardó nada.
+      expect(await t.stock(p.id)).toBe(7);
+      expect(await enLotes(p.id)).toBe(7);
+      expect(await t.prisma.ajusteInventario.count({ where: { productoId: p.id } })).toBe(0);
+      // Si se quiere restar más de lo que hay, avisa el error en vez de fallar.
+      const imposible = (await t.http().get(`/api/productos/${p.id}/ajustes/vista-previa?cantidad=-9`).set(auth()).expect(200)).body;
+      expect(imposible.error).toContain('tiene 7');
+      await ajustar(p.id, -7, 'Limpieza de la prueba');
+    });
+
     it('no deja el stock en negativo', async () => {
       const p = await t.crearProducto({ existencia: 2 });
       const res = await t.http().post(`/api/productos/${p.id}/ajustes`).set(auth()).send({ cantidad: -5, motivo: 'Conteo físico' }).expect(400);
       expect(res.body.message).toContain('tiene 2');
       expect(await t.stock(p.id)).toBe(2);
+    });
+  });
+
+  describe('vencimiento en productos', () => {
+    it('el listado muestra el vencimiento más próximo, su estado y cuántos lotes tienen stock', async () => {
+      const p = await t.crearProducto({ existencia: 0 });
+      await comprar([
+        { productoId: p.id, cantidad: 5, costo: '1.00', vencimiento: diasDesdeHoy(300), numero: 'L-LEJOS' },
+        { productoId: p.id, cantidad: 3, costo: '1.00', vencimiento: diasDesdeHoy(20), numero: 'L-CERCA' },
+      ]).expect(201);
+      const item = (await t.http().get(`/api/productos/${p.id}`).set(auth()).expect(200)).body;
+      expect(item.vence).toEqual({ fecha: diasDesdeHoy(20), estado: 'por_vencer' });
+      expect(item.lotesConStock).toBe(2);
+
+      // Ficha "Ver": lotes con stock, primero el que vence antes, con la compra de origen.
+      const ficha = (await t.http().get(`/api/productos/${p.id}/lotes`).set(auth()).expect(200)).body;
+      expect(ficha.lotes.map((l: { numero: string }) => l.numero)).toEqual(['L-CERCA', 'L-LEJOS']);
+      expect(ficha.lotes[0]).toMatchObject({ existencia: 3, estado: 'por_vencer', compra: { documento: 'F-123', proveedor: 'Droguería Inti' } });
+
+      // Al acabarse el lote que vence antes, pasa al siguiente.
+      await t.http().post(`/api/productos/${p.id}/ajustes`).set(auth()).send({ cantidad: -3, motivo: 'Vencido retirado' }).expect(201);
+      const despues = (await t.http().get(`/api/productos/${p.id}`).set(auth()).expect(200)).body;
+      expect(despues.vence).toEqual({ fecha: diasDesdeHoy(300), estado: 'ok' });
+      expect(despues.lotesConStock).toBe(1);
+
+      // Se puede ordenar por vencimiento: los que no vencen van al final.
+      const sinVencimiento = await t.crearProducto({ existencia: 4 });
+      const orden = (await t.http().get('/api/productos?orden=vence&dir=asc&porPagina=100').set(auth()).expect(200)).body.datos as { id: number }[];
+      expect(orden.findIndex((x) => x.id === p.id)).toBeLessThan(orden.findIndex((x) => x.id === sinVencimiento.id));
+
+      // Sin stock al final, para no aparecer en los reportes de vencimientos de otras pruebas.
+      await t.http().post(`/api/productos/${p.id}/ajustes`).set(auth()).send({ cantidad: -5, motivo: 'Limpieza de la prueba' }).expect(201);
+      expect((await t.http().get(`/api/productos/${p.id}`).set(auth()).expect(200)).body.vence).toBeNull();
     });
   });
 

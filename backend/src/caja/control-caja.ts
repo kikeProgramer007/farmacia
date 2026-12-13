@@ -8,6 +8,12 @@ export function esDeDiaAnterior(abiertaEn: Date) {
   return abiertaEn.toLocaleDateString('en-CA') < hoyLocal();
 }
 
+/** Configuración > Control de caja: las compras pagadas en efectivo salen de la caja. */
+export async function comprasDescuentanCaja(prisma: PrismaService | Prisma.TransactionClient): Promise<boolean> {
+  const config = await prisma.configuracion.findFirst({ where: { activo: true }, orderBy: { id: 'asc' }, select: { comprasDescuentanCaja: true } });
+  return config?.comprasDescuentanCaja ?? false;
+}
+
 /**
  * Si la farmacia eligió "no dejar vender" y la caja quedó abierta de un día anterior,
  * corta la operación: hay que cerrarla (contando el efectivo) y abrir una nueva.

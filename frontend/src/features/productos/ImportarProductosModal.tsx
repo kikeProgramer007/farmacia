@@ -20,6 +20,8 @@ interface FilaRevisada {
 interface Revision {
   resumen: { total: number; crear: number; actualizar: number; sin_cambios: number; error: number; conStock: number };
   catalogosNuevos: { tipos: string[]; presentaciones: string[]; laboratorios: string[] };
+  /** true = el sistema aún no tiene compras ni ventas: se importa el stock actual. */
+  cargaInicial: boolean;
   filas: FilaRevisada[];
 }
 interface Resultado {
@@ -120,7 +122,8 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
             <strong>Descarga la plantilla y llénala en Excel</strong>
             <p className="text-muted">
               Una fila por producto. Si el código ya existe, se actualiza (celdas vacías no cambian nada).
-              La columna de stock es solo para carga inicial: <strong>no reemplaza</strong> a <strong>Ingreso de stock</strong> ni a <strong>Nueva compra</strong> (esas sí registran lotes con vencimiento).
+              La columna de stock se importa <strong>solo en la carga inicial</strong> (antes de registrar la primera compra o venta).
+              Después, la mercadería entra con <strong>Nueva compra</strong>, que registra lotes con vencimiento.
             </p>
             <div className="importar-botones">
               <button type="button" className="btn btn-sm btn-white btn-success" onClick={() => void descargar(false)} disabled={!!descargando}>
@@ -180,6 +183,12 @@ export function ImportarProductosModal({ onCerrar }: { onCerrar: () => void }) {
             ))}
             {r.resumen.conStock > 0 && <span className="text-muted"><i className="ace-icon fa fa-cubes" aria-hidden="true" /> {r.resumen.conStock} con stock inicial</span>}
           </div>
+          {!r.cargaInicial && r.filas.some((f) => f.avisos.some((a) => a.startsWith('El stock solo se importa'))) && (
+            <div className="alert alert-warning alerta-compacta">
+              <i className="ace-icon fa fa-exclamation-triangle" aria-hidden="true" /> El sistema ya tiene compras o ventas: la columna de stock <strong>se ignora</strong>.
+              Se actualizarán los demás datos; registra la mercadería con <strong>Nueva compra</strong>.
+            </div>
+          )}
           {nuevos.length > 0 && (
             <div className="alert alert-info alerta-compacta">
               <i className="ace-icon fa fa-plus-circle" aria-hidden="true" /> Se crearán en los catálogos: {nuevos.join(' · ')}

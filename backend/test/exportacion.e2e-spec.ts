@@ -52,10 +52,17 @@ describe('Filtros y exportación a PDF / Excel', () => {
     const { res, hoja } = await excel(`/api/ventas/exportar?formato=excel&metodos=efectivo&desde=${hoy()}&hasta=${hoy()}`);
     expect(res.headers['content-disposition']).toMatch(/attachment; filename="ventas_\d{4}-\d{2}-\d{2}_\d{4}\.xlsx"/);
     const textos = hoja.getSheetValues().flat().filter((v) => typeof v === 'string' || typeof v === 'object').map((v) => JSON.stringify(v)).join(' ');
-    expect(textos).toContain('Historial de ventas');
-    expect(textos).toContain('Generado por Administrador');
-    expect(textos).toContain('Pago: Efectivo');
-    expect(textos).toContain('1 registro');
+    expect(textos).toContain('HISTORIAL DE VENTAS');
+    expect(textos).toContain('Generado por: Administrador');
+    expect(textos).toContain('FILTROS DEL REPORTE');
+    expect(textos).toContain('"Pago"');
+    expect(textos).toContain('"Efectivo"');
+    expect(textos).toContain('Registros: ');
+    // Lista para imprimir en carta, con la cabecera de la tabla repetida y filtros en cada columna.
+    expect(hoja.pageSetup.paperSize).toBe(1);
+    expect(hoja.pageSetup.fitToWidth).toBe(1);
+    expect(hoja.pageSetup.printTitlesRow).toMatch(/^\d+:\d+$/);
+    expect(hoja.autoFilter).toBeTruthy();
   });
 
   it('ventas: exporta a PDF', async () => {

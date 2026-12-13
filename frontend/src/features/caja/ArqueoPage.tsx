@@ -5,7 +5,7 @@ import { SelectBuscador } from '@/shared/ui/SelectBuscador';
 import { aCentavos, aMonto } from '@/features/ventas/dinero';
 import { hoyISO } from '@/features/productos/fechas';
 import { ReportePdfModal } from '@/features/reportes/ReportePdfModal';
-import { cajaApi, useArqueo } from './api';
+import { cajaApi, useArqueo, type CajaArqueo } from './api';
 import { useTurnoActual, useTurnosDelDia, type TurnoCaja } from './turnos';
 import { AbrirCajaModal, BarraTurno, TicketCajaModal } from './TurnoCaja';
 import { useAuth } from '@/features/auth/AuthContext';
@@ -26,14 +26,34 @@ const ayerISO = () => {
 
 // Arqueo de caja del día: cuánto se vendió, cuánto se ganó y cuánto efectivo debe haber en caja.
 export function ArqueoPage() {
-  const [fecha, setFecha] = useState(hoyISO);
+  const { puede, usuario } = useAuth();
+  const esAdmin = !!usuario?.esAdmin;
+  // El administrador ve por defecto todo el día; los demás, su caja (la abierta o la última del día).
+  const cajaPorDefecto: CajaArqueo = esAdmin ? 'dia' : null;
+  const [fecha, setFechaElegida] = useState(hoyISO);
+  const [caja, setCaja] = useState<CajaArqueo>(cajaPorDefecto);
   const [usuarioId, setUsuarioId] = useState<number | null>(null);
   const [contado, setContado] = useState('');
   const [verPdf, setVerPdf] = useState(false);
-  const { data: a, isFetching, error } = useArqueo(fecha, usuarioId);
+  const { data: a, isFetching, error } = useArqueo(fecha, usuarioId, caja);
   const { data: turnos } = useTurnosDelDia(fecha, true);
   const [ticketTurno, setTicketTurno] = useState<TurnoCaja | null>(null);
-  const { puede } = useAuth();
+  const setFecha = (f: string) => {
+    setFechaElegida(f);
+    setCaja(cajaPorDefecto);
+    setContado('');
+  };
+  // Con una caja elegida todo es de esa caja; sin caja (solo admin) es el resumen de todas las cajas del día.
+  const porCaja = !!a?.caja;
+  const opcionesCaja = [
+    ...(esAdmin ? [{ id: 0, texto: 'Todo el día (todas las cajas)' }] : []),
+    ...(turnos ?? []).map((t) => ({
+      id: t.id,
+      texto: `Caja N° ${String(t.id).padStart(5, '0')} · ${t.usuario.nombre}`,
+      detalle: `${formatearFechaHoraCorta(t.abiertaEn)}${t.abierta ? ' (abierta)' : ' (cerrada)'}`,
+    })),
+  ];
+  const cajaElegida = caja === 'dia' ? 0 : typeof caja === 'number' ? caja : (a?.caja?.id ?? null);
   // Mi propia caja: se puede abrir, ver su ticket y cerrar desde aquí (no solo desde Nueva venta).
   const vendo = puede('nueva_venta');
   const miTurno = useTurnoActual(vendo);
@@ -54,15 +74,28 @@ export function ArqueoPage() {
         </div>
         <CampoFecha tamano="sm" className="fecha-arqueo" ariaLabel="Fecha del arqueo" valor={fecha} max={hoy} permitirVacio={false}
           onCambiar={(v) => v && setFecha(v)} />
-        <div className="vendedor-arqueo">
+        <div className="caja-arqueo">
           <SelectBuscador
-            valor={usuarioId}
-            onCambiar={(id) => setUsuarioId(id)}
-            opciones={a?.porVendedor.map((v) => ({ id: v.id, texto: v.nombre, detalle: `${v.ventas} ventas` }))}
-            placeholder="Todos los vendedores"
-            limpiable
+            valor={cajaElegida}
+            onCambiar={(id) => {
+              setCaja(id === null ? cajaPorDefecto : id === 0 ? 'dia' : id);
+              setContado('');
+            }}
+            opciones={opcionesCaja}
+            placeholder={esAdmin ? 'Todo el día' : 'Mi caja'}
           />
         </div>
+        {esAdmin && !porCaja && (
+          <div className="vendedor-arqueo">
+            <SelectBuscador
+              valor={usuarioId}
+              onCambiar={(id) => setUsuarioId(id)}
+              opciones={a?.porVendedor.map((v) => ({ id: v.id, texto: v.nombre, detalle: `${v.ventas} ventas` }))}
+              placeholder="Todos los vendedores"
+              limpiable
+            />
+          </div>
+        )}
         {isFetching && <i className="fa fa-spinner fa-spin text-muted" aria-hidden="true" />}
         <button type="button" className="btn btn-sm btn-primary boton-derecha" onClick={() => setVerPdf(true)} disabled={!a}>
           <i className="ace-icon fa fa-print" aria-hidden="true" /> Imprimir arqueo
@@ -91,7 +124,9 @@ export function ArqueoPage() {
         <Infobox color="blue2" icono="line-chart" valor={a && `Bs ${a.ganancia}`} titulo={a ? `Ganancia (${a.margen} %)` : 'Ganancia'} ayuda="Ganancia solo de productos (sin servicios)." />
         <Infobox color="orange" icono="plus-circle" valor={a && `Bs ${a.otrosIngresos.total}`} titulo={a?.otrosIngresos.cantidad ? `Otros ingresos (${a.otrosIngresos.cantidad})` : 'Otros ingresos'} ayuda="Dinero que entró sin ser una venta." />
         <Infobox color="red" icono="credit-card" valor={a && `Bs ${a.gastos.total}`} titulo={a?.gastos.cantidad ? `Gastos (${a.gastos.cantidad})` : 'Gastos'} ayuda="Pagos registrados hoy." />
-        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivoEnCaja}`} titulo="Efectivo en caja" ayuda="Lo que debe haber en el cajón." />
+        <Infobox color="green" icono="inbox" valor={a && `Bs ${a.efectivoEnCaja}`}
+          titulo={porCaja ? 'Efectivo en caja' : 'Efectivo del día (todas las cajas)'}
+          ayuda={porCaja ? 'Lo que debe haber en el cajón de esta caja.' : 'Suma de lo que debía haber en cada caja del día (no es lo que hay ahora en el cajón).'} />
         <Infobox color="purple" icono="qrcode" valor={a && `Bs ${a.qr}`} titulo="Cobrado por QR" ayuda="Ventas cobradas por QR." />
         <Infobox color="pink" icono="stethoscope" valor={a && `Bs ${a.servicios}`} titulo="Servicios" ayuda="Cobrado por servicios (no entra en ganancia)." />
         <Infobox color="blue" icono="shopping-cart" valor={a?.ventas} titulo="Ventas" ayuda="Cantidad de ventas del día." />
@@ -113,6 +148,17 @@ export function ArqueoPage() {
         </div>
         <div className="col-md-5">
           <Widget titulo="Conteo de efectivo" icono="calculator" sinRelleno>
+            {a && !porCaja ? (
+              <div className="vs-sistema">
+                <p className="text-muted vs-elegir-caja">
+                  <i className="ace-icon fa fa-hand-o-up" aria-hidden="true" /> Elige una caja arriba para contar su efectivo: el resumen del día junta varias cajas y no sirve para cuadrar el cajón.
+                </p>
+                <div className="vs-fila vs-cuentas text-muted">
+                  <span>QR que debe haber en la cuenta (referencia)</span>
+                  <span>Bs {a.qrEnCuenta}</span>
+                </div>
+              </div>
+            ) : (
             <div className="vs-sistema">
               <h5>EFECTIVO <span className="vs">vs</span> SISTEMA</h5>
               <div className="vs-fila"><span>Efectivo en sistema (con el fondo)</span><strong>Bs {a?.efectivoEnCaja ?? '…'}</strong></div>
@@ -129,12 +175,13 @@ export function ArqueoPage() {
               </div>
               {a && (
                 <div className="vs-fila vs-cuentas text-muted">
-                  <span>QR (no se cuenta en el cajón)</span>
-                  <span>Bs {a.resumen.saldo.cuentas}</span>
+                  <span>QR que debe haber en la cuenta (referencia)</span>
+                  <span>Bs {a.qrEnCuenta}</span>
                 </div>
               )}
               <small className="text-muted">Cuenta los billetes y monedas del cajón, incluido el fondo de cambio. Si contaste, el resultado sale en el PDF.</small>
             </div>
+            )}
           </Widget>
         </div>
       </div>
@@ -261,7 +308,7 @@ export function ArqueoPage() {
         <ReportePdfModal
           titulo="Arqueo de caja"
           nombreArchivo={`arqueo_${fecha}.pdf`}
-          cargar={() => cajaApi.arqueoPdf(fecha, usuarioId, contadoCentavos !== null && contado.trim() ? aMonto(contadoCentavos) : undefined)}
+          cargar={() => cajaApi.arqueoPdf(fecha, usuarioId, caja, porCaja && contadoCentavos !== null && contado.trim() ? aMonto(contadoCentavos) : undefined)}
           onCerrar={() => setVerPdf(false)}
         />
       )}
@@ -283,7 +330,8 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
       hijos: [
         {
           ...hoja('fondo', `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`, r.ingresos.fondo.total, 'inbox'),
-          ayuda: 'Cambio con el que se abrió la caja.',
+          ayuda: 'Cambio con el que se abrió la caja y saldo de la cuenta QR al abrir.',
+          hijos: [hoja('f-efectivo', 'Efectivo', r.ingresos.fondo.efectivo, 'money'), hoja('f-qr', 'Saldo cuenta QR', r.ingresos.fondo.qr, 'qrcode')],
         },
         {
           id: 'ventas',
@@ -334,8 +382,22 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
               : []),
           ],
         },
-        ...(a.compras.cantidad
-          ? [{ ...hoja('compras', `Compras de mercadería (${a.compras.cantidad})`, a.compras.total, 'truck'), tono: 'referencia' as const, ayuda: 'Solo referencia: no sale de la caja.' }]
+        ...(r.egresos.compras.cantidad
+          ? [{
+              ...hoja('compras-caja', `Compras pagadas de la caja (${r.egresos.compras.cantidad})`, r.egresos.compras.total, 'truck'),
+              ayuda: 'Pagos a proveedores con "Descontar de caja".',
+              hijos: [
+                { ...hoja('c-efectivo', 'Efectivo (de la caja)', r.egresos.compras.efectivo, 'money'), ayuda: 'Salió del cajón.' },
+                hoja('c-qr', 'QR', r.egresos.compras.qr, 'qrcode'),
+              ],
+            }]
+          : []),
+        ...(a.compras.cantidad && !a.caja
+          ? [{
+              ...hoja('compras', `Compras de mercadería (${a.compras.cantidad})`, a.compras.total, 'truck'),
+              tono: 'referencia' as const,
+              ayuda: r.egresos.compras.cantidad ? 'Solo referencia: todo lo comprado hoy. Lo pagado con la caja ya está arriba.' : 'Solo referencia: no sale de la caja.',
+            }]
           : []),
       ],
     },
@@ -346,7 +408,7 @@ function arbolArqueo(a: Arqueo): NodoArbol[] {
       tono: 'titulo',
       hijos: [
         { ...hoja('s-efectivo', 'Efectivo (debe haber en el cajón)', r.saldo.efectivo, 'inbox'), tono: 'total' },
-        { ...hoja('s-cuentas', 'QR', r.saldo.cuentas, 'qrcode'), tono: Number(r.saldo.cuentas) < 0 ? 'negativo' : undefined },
+        { ...hoja('s-cuentas', 'QR (debe haber en la cuenta)', r.saldo.cuentas, 'qrcode'), ayuda: 'Referencia: el dueño puede retirar de la cuenta cuando quiera.', tono: Number(r.saldo.cuentas) < 0 ? 'negativo' : undefined },
       ],
     },
   ];

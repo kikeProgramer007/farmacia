@@ -16,7 +16,7 @@ export interface LineaProducto {
 export interface LineaServicio {
   clave: string;
   tipo: 'servicio';
-  servicio: { id: number; nombre: string };
+  servicio: { id: number; nombre: string; icono?: string };
   precio: string;
   cantidad: number;
   descuento: string;
@@ -26,7 +26,7 @@ export type LineaCarrito = LineaProducto | LineaServicio;
 
 export type AccionCarrito =
   | { tipo: 'agregarProducto'; producto: ProductoVenta; porTira?: boolean }
-  | { tipo: 'agregarServicio'; servicio: { id: number; nombre: string }; precio: string }
+  | { tipo: 'agregarServicio'; servicio: { id: number; nombre: string; icono?: string }; precio: string }
   | { tipo: 'cantidad'; clave: string; cantidad: number }
   | { tipo: 'cambiarTira'; clave: string; porTira: boolean }
   | { tipo: 'descuento'; clave: string; descuento: string }

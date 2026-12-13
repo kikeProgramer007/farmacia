@@ -44,6 +44,7 @@ export function UsuariosPage() {
   const columnas: Columna<Usuario>[] = [
     {
       titulo: 'Usuario',
+      orden: 'nombre',
       celda: (u) => (
         <div className="celda-persona">
           <span className={`avatar-iniciales${u.esAdmin ? ' avatar-admin' : ''}`}>{iniciales(u.nombre)}</span>
@@ -56,9 +57,10 @@ export function UsuariosPage() {
         </div>
       ),
     },
-    { titulo: 'Correo', ocultarEnMovil: true, celda: (u) => u.correo || <span className="text-muted">—</span> },
+    { titulo: 'Correo', orden: 'correo', ocultarEnMovil: true, celda: (u) => u.correo || <span className="text-muted">—</span> },
     {
       titulo: 'Rol',
+      orden: 'rol',
       celda: (u) =>
         u.esAdmin ? (
           <span className="label label-info"><i className="ace-icon fa fa-shield" aria-hidden="true" /> Administrador</span>
@@ -113,7 +115,7 @@ export function UsuariosPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Usuarios"
           archivo="usuarios"
-          exportar={(formato) => exportar('/usuarios/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/usuarios/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Rol" id="f-rol" ancho="sm">
             <select id="f-rol" className="form-control input-sm" value={filtros.borrador.rol} onChange={(e) => filtros.cambiar('rol', e.target.value as '' | 'administrador' | 'usuario')}>
@@ -145,6 +147,8 @@ export function UsuariosPage() {
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
 

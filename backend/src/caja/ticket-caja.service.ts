@@ -67,6 +67,7 @@ export class TicketCajaService {
     const i = m.ingresos, e = m.egresos;
     this.subtitulo(doc, 'INGRESOS');
     this.fila(doc, 'Saldo inicial en caja (efectivo)', i.fondo, 1);
+    if (Number(i.fondoQr)) this.fila(doc, 'Saldo inicial cuenta QR', i.fondoQr, 1);
     this.fila(doc, `Ventas (${t.ventas})`, i.ventas.total, 1);
     this.fila(doc, 'Efectivo', i.ventas.efectivo, 2);
     this.fila(doc, 'QR', i.ventas.qr, 2);
@@ -81,7 +82,12 @@ export class TicketCajaService {
     this.subtitulo(doc, 'EGRESOS');
     this.fila(doc, 'Gastos', e.gastos.total, 1);
     this.fila(doc, 'Efectivo (de la caja)', e.gastos.efectivo, 2);
-    this.fila(doc, 'QR', e.gastos.qr, 2, { subrayar: true });
+    this.fila(doc, 'QR', e.gastos.qr, 2, { subrayar: !e.compras.cantidad });
+    if (e.compras.cantidad) {
+      this.fila(doc, `Compras pagadas de la caja (${e.compras.cantidad})`, e.compras.total, 1);
+      this.fila(doc, 'Efectivo (de la caja)', e.compras.efectivo, 2);
+      this.fila(doc, 'QR', e.compras.qr, 2, { subrayar: true });
+    }
     this.fila(doc, 'TOTAL EGRESOS', e.total, 0, { negrita: true });
 
     doc.moveDown(0.5);
@@ -104,6 +110,9 @@ export class TicketCajaService {
     } else {
       doc.moveDown(0.2).font('Helvetica-Oblique').fontSize(7.5).text('Caja abierta: el conteo se registra al cerrarla.', MARGEN, doc.y, { width: UTIL, align: 'center' });
     }
+    // Cuenta QR: solo referencia (el dueño puede retirar de la cuenta cuando quiera)
+    doc.moveDown(0.3);
+    this.fila(doc, 'QR en sistema (debe haber en la cuenta)', t.cuentaQr.esperado, 0, { negrita: true });
 
     // ---- Firmas (solo en el cierre)
     if (!t.abierta) {

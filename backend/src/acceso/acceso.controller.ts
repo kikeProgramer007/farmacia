@@ -11,7 +11,7 @@ import { AccesoService } from './acceso.service.js';
 export class AccesoController {
   constructor(private readonly acceso: AccesoService) {}
 
-  // GET /api/acceso/enlace -> { url, alternativas, nombrePc, descarga, ... }
+  // GET /api/acceso/enlace -> { url, nombrePc, descarga, ... }
   @RequierePermiso('configuracion')
   @Get('enlace')
   enlace(@Req() req: Request) {

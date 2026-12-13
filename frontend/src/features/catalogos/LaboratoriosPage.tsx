@@ -22,8 +22,8 @@ const config: ConfigCatalogo<Laboratorio, LaboratorioPayload> = {
     { nombre: 'direccion', etiqueta: 'Dirección (opcional)', placeholder: 'Ej: Av. Banzer km 6', maxLength: 200 },
   ],
   columnas: [
-    { titulo: 'Nombre', celda: (l) => l.nombre },
-    { titulo: 'Dirección', celda: (l) => l.direccion || <span className="text-muted">—</span> },
+    { titulo: 'Nombre', orden: 'nombre', valorOrden: (l) => l.nombre, celda: (l) => l.nombre },
+    { titulo: 'Dirección', orden: 'direccion', valorOrden: (l) => l.direccion, celda: (l) => l.direccion || <span className="text-muted">—</span> },
   ],
   textoBuscable: (l) => `${l.nombre} ${l.direccion}`,
   exportar: 'laboratorios',

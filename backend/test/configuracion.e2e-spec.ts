@@ -52,7 +52,7 @@ describe('Datos de la empresa: logo y pie del ticket', () => {
     expect(JSON.stringify(mal.body)).toContain('Máximo 3 líneas');
   });
 
-  it('sube el logo, se ve sin sesión en la pantalla de ingreso y sale en el ticket', async () => {
+  it('sube el logo y se ve sin sesión en la pantalla de ingreso; el ticket de venta no lo lleva', async () => {
     const r = (await subirLogo(png()).expect(200)).body;
     expect(r.logo).toBe('/api/configuracion/logo?v=1');
     expect((await subirLogo(png()).expect(200)).body.logo).toBe('/api/configuracion/logo?v=2');
@@ -65,7 +65,7 @@ describe('Datos de la empresa: logo y pie del ticket', () => {
     const p = await t.crearProducto({ existencia: 3, precio: 500 });
     const venta = (await t.http().post('/api/ventas').set(auth(cajero)).send({ items: [{ tipo: 'producto', productoId: p.loteId, cantidad: 1 }] }).expect(201)).body;
     const pdf = await t.http().get(`/api/ventas/${venta.id}/ticket`).set(auth(cajero)).buffer(true).expect(200);
-    expect(pdf.body.toString('latin1')).toContain('/Subtype /Image');
+    expect(pdf.body.toString('latin1')).not.toContain('/Subtype /Image');
   });
 
   it('solo con permiso "configuracion"; rechaza archivos que no son imagen; quitar el logo', async () => {

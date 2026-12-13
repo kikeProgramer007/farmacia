@@ -96,4 +96,17 @@ describe('Gastos', () => {
     const nueva = (await t.http().post('/api/categorias-gasto').set(auth(cajero)).send({ nombre: 'Publicidad' }).expect(201)).body;
     expect(nueva.nombre).toBe('Publicidad');
   });
+
+  it('mixto: la parte en efectivo sale del cajón y la de QR de la cuenta QR', async () => {
+    const antes = await caja();
+    const g = (await gastar({ monto: '5.00', metodo: 'mixto', montoQr: '3.00' }).expect(201)).body;
+    expect(g).toMatchObject({ metodo: 'mixto', monto: '5.00', montoEfectivo: '2.00', montoQr: '3.00', deCaja: true });
+    const despues = await caja();
+    expect(Number(despues.esperado)).toBeCloseTo(Number(antes.esperado) - 2);
+    expect(Number(despues.cuentaQr.gastos)).toBeCloseTo(Number(antes.cuentaQr.gastos) + 3);
+    // Lo pagado por QR debe ser mayor a 0 y menor al total.
+    await gastar({ monto: '5.00', metodo: 'mixto', montoQr: '5.00' }).expect(400);
+    await gastar({ monto: '5.00', metodo: 'mixto' }).expect(400);
+    await t.http().post(`/api/gastos/${g.id}/anular`).set(auth()).send({ tipo: 'Otro', descripcion: 'Prueba de mixto' }).expect(200);
+  });
 });

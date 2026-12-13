@@ -99,4 +99,15 @@ describe('Otros ingresos y ticket de caja', () => {
     await t.http().post('/api/categorias-ingreso').set(auth(sinPermiso)).send({ nombre: 'X' }).expect(403);
     expect((await t.http().post('/api/categorias-ingreso').set(auth(cajero)).send({ nombre: 'Alquiler de vitrina' }).expect(201)).body.nombre).toBe('Alquiler de vitrina');
   });
+
+  it('mixto: la parte en efectivo entra al cajón y la de QR a la cuenta QR', async () => {
+    // Una prueba anterior cerró la caja del cajero: abre otra.
+    await t.http().post('/api/caja/turno/abrir').set(auth(cajero)).send({ montoInicial: '0' });
+    const antes = await caja();
+    const i = (await ingresar({ monto: '10.00', metodo: 'mixto', montoQr: '4.00' }).expect(201)).body;
+    expect(i).toMatchObject({ metodo: 'mixto', montoEfectivo: '6.00', montoQr: '4.00', aCaja: true });
+    const despues = await caja();
+    expect(Number(despues.esperado)).toBeCloseTo(Number(antes.esperado) + 6);
+    expect(Number(despues.cuentaQr.otrosIngresos)).toBeCloseTo(Number(antes.cuentaQr.otrosIngresos) + 4);
+  });
 });

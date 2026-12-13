@@ -3,17 +3,20 @@ import { montoSchema } from '../common/dinero.js';
 import { listadoSchema } from '../common/paginacion.js';
 import { listaDeSchema, listaIdsSchema } from '../common/listas.js';
 import { formatoSchema } from '../exportacion/exportacion.types.js';
+import { METODOS_PAGO, type MetodoPago } from '../common/pago-mixto.js';
 
-export const METODOS_INGRESO = ['efectivo', 'qr'] as const;
-export type MetodoIngreso = (typeof METODOS_INGRESO)[number];
-export const NOMBRE_METODO: Record<MetodoIngreso, string> = { efectivo: 'Efectivo (a la caja)', qr: 'QR' };
+export const METODOS_INGRESO = METODOS_PAGO;
+export type MetodoIngreso = MetodoPago;
+export const NOMBRE_METODO: Record<MetodoIngreso, string> = { efectivo: 'Efectivo (a la caja)', qr: 'QR', mixto: 'Mixto' };
 
 // POST /api/ingresos
 export const crearIngresoSchema = z.object({
   categoriaId: z.coerce.number({ error: 'Elige la categoría' }).int().min(1, 'Elige la categoría'),
   descripcion: z.string({ error: 'Describe el ingreso' }).trim().min(3, 'Describe el ingreso (mínimo 3 caracteres)').max(200, 'Máximo 200 caracteres'),
   monto: montoSchema('Ingresa el monto').refine((c) => c > 0, 'El monto debe ser mayor a 0'),
-  metodo: z.enum(METODOS_INGRESO, { error: 'Elige cómo se recibió' }),
+  metodo: z.enum(METODOS_INGRESO, { error: 'Elige cómo se recibió: efectivo, QR o mixto' }),
+  // Solo en mixto: lo recibido por QR (el resto es efectivo a la caja)
+  montoQr: montoSchema('Monto QR no válido').optional(),
   comprobante: z.string().trim().max(40, 'Máximo 40 caracteres').optional().default(''),
 });
 export type CrearIngresoDto = z.infer<typeof crearIngresoSchema>;

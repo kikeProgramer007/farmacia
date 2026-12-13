@@ -6,7 +6,7 @@ import { urlImagen } from '../productos/producto-imagen.service.js';
 import { nombreEmpaque } from '../productos/empaques.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { aMonto } from '../common/dinero.js';
-import { paginar } from '../common/paginacion.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { descontarFefo, sincronizarExistencia } from '../inventario/inventario.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import type { ClienteDto } from '../clientes/clientes.schemas.js';
@@ -14,6 +14,16 @@ import type { AnularVentaDto, BuscarQuery, CrearVentaDto, ExportarVentasQuery, L
 import { exigirCajaDelDia } from '../caja/control-caja.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import { CANDIDATOS_BUSQUEDA, compararRelevancia, filtroBusquedaProducto } from '../common/busqueda-productos.js';
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_VENTAS: Record<string, (d: Direccion) => Prisma.VentaOrderByWithRelationInput> = {
+  id: (d) => ({ id: d }),
+  fecha: (d) => ({ fecha: d }),
+  cliente: (d) => ({ cliente: { nombre: d } }),
+  usuario: (d) => ({ usuario: { nombre: d } }),
+  productos: (d) => ({ detalles: { _count: d } }),
+  total: (d) => ({ totalCentavos: d }),
+};
 
 const detalleVenta = {
   cliente: { select: { id: true, nombre: true } },
@@ -288,7 +298,7 @@ export class VentasService {
       this.prisma.venta.findMany({
         where,
         include: { cliente: { select: { nombre: true } }, usuario: { select: { nombre: true } }, _count: { select: { detalles: true } } },
-        orderBy: { id: 'desc' },
+        orderBy: ordenListado(query, ORDEN_VENTAS, [{ id: 'desc' }]),
         take: MAXIMO_FILAS + 1,
       }),
       this.prisma.venta.aggregate({
@@ -358,7 +368,7 @@ export class VentasService {
       this.prisma.venta.findMany({
         where,
         include: { cliente: { select: { nombre: true } }, usuario: { select: { nombre: true } }, _count: { select: { detalles: true } } },
-        orderBy: { id: 'desc' },
+        orderBy: ordenListado(query, ORDEN_VENTAS, [{ id: 'desc' }]),
         skip: (query.pagina - 1) * query.porPagina,
         take: query.porPagina,
       }),

@@ -5,6 +5,8 @@ export const arqueoSchema = z.object({
   fecha: z.iso.date('Fecha no válida'),
   // Opcional: solo las ventas de un vendedor
   usuarioId: z.coerce.number().int().min(1).optional(),
+  // Opcional: arqueo de una caja (por su id). Sin esto, el administrador ve todo el día.
+  turnoId: z.coerce.number().int().min(1).optional(),
   // Opcional (PDF): efectivo contado en caja, para mostrar sobrante o faltante
   contado: montoSchema('Monto contado no válido').optional(),
 });
@@ -13,6 +15,8 @@ export type ArqueoQuery = z.infer<typeof arqueoSchema>;
 export const abrirTurnoSchema = z.object({
   // Fondo de cambio con el que se abre la caja
   montoInicial: montoSchema('Monto inicial no válido').optional().default(0),
+  // Saldo de la cuenta QR al abrir (referencia)
+  montoInicialQr: montoSchema('Saldo QR inicial no válido').optional().default(0),
 });
 export type AbrirTurnoDto = z.infer<typeof abrirTurnoSchema>;
 

@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { http } from '@/shared/api/http';
 import type { Paginado, ParametrosListado } from '@/shared/api/types';
 
-export type MetodoGasto = 'efectivo' | 'qr';
-export const NOMBRE_METODO: Record<MetodoGasto, string> = { efectivo: 'Efectivo (caja)', qr: 'QR' };
+export type MetodoGasto = 'efectivo' | 'qr' | 'mixto';
+export const NOMBRE_METODO: Record<MetodoGasto, string> = { efectivo: 'Efectivo (caja)', qr: 'QR', mixto: 'Mixto' };
 
 export interface Gasto {
   id: number;
@@ -12,6 +12,9 @@ export interface Gasto {
   descripcion: string;
   monto: string;
   metodo: MetodoGasto;
+  /** Partes del pago (en mixto, las dos) */
+  montoEfectivo: string;
+  montoQr: string;
   comprobante: string;
   usuario: { id: number; nombre: string };
   /** Pagado con efectivo de una caja (restó del efectivo esperado). */
@@ -44,10 +47,12 @@ export interface NuevoGasto {
   descripcion: string;
   monto: string;
   metodo: MetodoGasto;
+  /** Solo en mixto: la parte por QR (el resto es efectivo) */
+  montoQr?: string;
   comprobante: string;
 }
 
-export type ListadoGastos = Paginado<Gasto> & { totalGastado: string; gastosValidos: number; porMetodo: Record<MetodoGasto, string> };
+export type ListadoGastos = Paginado<Gasto> & { totalGastado: string; gastosValidos: number; porMetodo: { efectivo: string; qr: string } };
 
 export const gastosApi = {
   listar: (params: ParametrosGastos, signal?: AbortSignal) => http<ListadoGastos>('/gastos', { query: { ...params }, signal }),

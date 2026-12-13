@@ -4,8 +4,6 @@ export interface EnlaceAcceso {
   farmacia: string;
   /** Dirección para entrar desde otra PC, ej: http://172.30.4.205:3000/ */
   url: string;
-  /** Otras direcciones de la PC servidor (si tiene más de una red). */
-  alternativas: string[];
   nombrePc: string;
   puerto: number;
   /** false = solo funciona dentro de la red de la farmacia. */

@@ -1,44 +1,41 @@
 import type { EnlaceAcceso } from './api';
 
-const CLAVE_NUMERO = 'farmacia.compartir.numero';
-export const PREFIJO_PAIS = '591';
-
-/** Mensaje que se copia o se envía por WhatsApp. */
-export function armarMensaje(e: EnlaceAcceso): string {
-  const lineas = [`*${e.farmacia}* - Acceso al sistema`, '', 'Entra desde una PC conectada a la misma red de la farmacia:', e.url];
-  if (e.descarga) {
-    lineas.push('', 'Para tener el acceso directo en tu PC (recomendado), descarga e instala:', e.descarga);
-  }
-  if (!e.publico) lineas.push('', 'Si la dirección deja de funcionar, pide el enlace otra vez.');
-  return lineas.join('\n');
-}
-
 /**
- * Deja solo los dígitos y agrega el código de Bolivia si se escribió un celular de 8 dígitos.
- * Vacío = WhatsApp deja elegir el contacto.
+ * Enlaces para compartir la dirección del sistema (fila "Compartir en", como en Facebook).
+ * Se comparte directamente la dirección base del sistema (ej: http://192.168.100.23:3000/).
  */
-export function normalizarNumero(texto: string): string {
-  const digitos = texto.replace(/\D/g, '');
-  return digitos.length === 8 ? PREFIJO_PAIS + digitos : digitos;
+
+const cod = encodeURIComponent;
+
+/** Texto corto que acompaña al enlace en WhatsApp, Telegram y correo. */
+export function textoCompartir(e: EnlaceAcceso): string {
+  return `${e.farmacia} - Acceso al sistema`;
 }
 
-export function enlaceWhatsApp(numero: string, mensaje: string): string {
-  return `https://wa.me/${numero}?text=${encodeURIComponent(mensaje)}`;
+/** Texto + dirección, en una sola línea para que el enlace quede clicable. */
+export function textoConEnlace(e: EnlaceAcceso): string {
+  return `${textoCompartir(e)}: ${e.url}`;
 }
 
-export const ultimoNumero = {
-  leer(): string {
-    try {
-      return localStorage.getItem(CLAVE_NUMERO) ?? '';
-    } catch {
-      return '';
-    }
-  },
-  guardar(numero: string) {
-    try {
-      localStorage.setItem(CLAVE_NUMERO, numero);
-    } catch {
-      /* sin almacenamiento: no se recuerda */
-    }
-  },
+export const enlacesCompartir = {
+  /** Abre WhatsApp (app o web) para elegir el contacto o grupo, con el texto listo. */
+  whatsapp: (e: EnlaceAcceso) => `https://wa.me/?text=${cod(textoConEnlace(e))}`,
+  /** Abre Telegram para elegir el chat. */
+  telegram: (e: EnlaceAcceso) => `https://t.me/share/url?url=${cod(e.url)}&text=${cod(textoCompartir(e))}`,
+  /** Abre el programa de correo con el asunto y el enlace. */
+  correo: (e: EnlaceAcceso) => `mailto:?subject=${cod(textoCompartir(e))}&body=${cod(`Entra al sistema desde esta dirección:\n${e.url}`)}`,
+  /** Messenger solo permite compartir directo desde la app del celular. */
+  messengerMovil: (e: EnlaceAcceso) => `fb-messenger://share/?link=${cod(e.url)}`,
 };
+
+/** Messenger en PC no tiene "compartir" sin una app de Facebook: se copia el enlace y se abre messenger.com. */
+export const MESSENGER_WEB = 'https://www.messenger.com/';
+
+export function esCelular(): boolean {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+/** "Más opciones": el menú de compartir de Windows / Android / iPhone (solo existe en https o localhost). */
+export function puedeCompartirNativo(): boolean {
+  return typeof navigator.share === 'function';
+}

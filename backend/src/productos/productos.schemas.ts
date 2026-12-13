@@ -49,14 +49,8 @@ export function validarTira(dto: { unidadesPorTira: number; precioTira: number |
   return vende ? dto.precioTira !== null : dto.precioTira === null && dto.unidadesPorTira === 0;
 }
 
-const stockInicialSchema = z.object({
-  cantidad: cantidad().min(1, 'La cantidad mínima es 1').max(1_000_000, 'Cantidad demasiado grande'),
-});
-
-// Al crear se puede cargar el stock que ya está en estantería (en unidades).
-export const crearProductoSchema = productoBase
-  .extend({ stockInicial: stockInicialSchema.nullable().optional().default(null) })
-  .refine(validarTira, { path: ['precioTira'], message: MENSAJE_EMPAQUE });
+// El producto se crea sin stock: la mercadería entra con Nueva compra (o, en la carga inicial, con la importación).
+export const crearProductoSchema = productoBase.refine(validarTira, { path: ['precioTira'], message: MENSAJE_EMPAQUE });
 export type CrearProductoDto = z.infer<typeof crearProductoSchema>;
 
 export const listadoProductosSchema = listadoSchema.extend({
@@ -79,3 +73,7 @@ export const ajusteSchema = z.object({
   motivo: z.string({ error: 'Escribe el motivo' }).trim().min(5, 'Explica el motivo (mínimo 5 caracteres)').max(200),
 });
 export type AjusteDto = z.infer<typeof ajusteSchema>;
+
+/** Vista previa del ajuste: ?cantidad=-5 (0 = sin cambios). */
+export const vistaAjusteSchema = z.object({ cantidad: cantidad().min(-1_000_000).max(1_000_000) });
+export type VistaAjusteQuery = z.infer<typeof vistaAjusteSchema>;

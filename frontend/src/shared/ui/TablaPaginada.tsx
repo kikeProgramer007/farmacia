@@ -1,12 +1,14 @@
 import { AlertaError } from './AlertaError';
 import type { ReactNode } from 'react';
-import type { Paginado } from '@/shared/api/types';
+import type { Orden, Paginado } from '@/shared/api/types';
+import type { ValorOrden } from '@/shared/lib/ordenar';
+import { ThOrdenable } from './ThOrdenable';
 import { useRetraso } from '@/shared/lib/useRetraso';
 import { CargandoWidget, FilasEsqueleto } from './Cargando';
 import { Paginacion } from './Paginacion';
 
-// Tabla reutilizable con buscador, "Mostrar N registros" y paginación del servidor.
-// Cada módulo solo define sus columnas.
+// Tabla reutilizable con buscador, "Mostrar N registros", paginación del servidor y orden por columna.
+// Cada módulo solo define sus columnas (las que tienen `orden` se ordenan con un clic en el encabezado).
 
 export interface Columna<T> {
   titulo: string;
@@ -14,6 +16,15 @@ export interface Columna<T> {
   className?: string;
   /** Se oculta en pantallas de celular (< 768 px) para que la tabla entre sin desplazarse. */
   ocultarEnMovil?: boolean;
+  /** Clave para ordenar por esta columna (la que acepta el backend en ?orden=). Sin ella, la columna no se ordena. */
+  orden?: string;
+  /** Solo para tablas ordenadas en el navegador (paginarLocal): valor de la fila para esta columna. */
+  valorOrden?: (fila: T) => ValorOrden;
+}
+
+/** Para paginarLocal: valor de una fila según la columna `campo` (usa Columna.valorOrden). */
+export function valorDeColumna<T>(columnas: Columna<T>[]) {
+  return (fila: T, campo: string): ValorOrden => columnas.find((c) => c.orden === campo)?.valorOrden?.(fila);
 }
 
 const clasesColumna = <T,>(c: Columna<T>) => [c.className, c.ocultarEnMovil && 'hidden-xs'].filter(Boolean).join(' ') || undefined;
@@ -33,6 +44,9 @@ interface Props<T> {
   filtros?: ReactNode;
   /** El buscador está en la barra de filtros (BarraFiltros): aquí no se repite. */
   ocultarBuscador?: boolean;
+  /** Orden actual y qué hacer al hacer clic en un encabezado ordenable (ver useListado). */
+  orden?: Orden | null;
+  onOrdenar?: (campo: string) => void;
 }
 
 const OPCIONES_POR_PAGINA = [5, 10, 25, 50, 100];
@@ -77,12 +91,18 @@ export function TablaPaginada<T>(props: Props<T>) {
       </div>
 
       <div className="table-responsive position-relative" aria-busy={cargando}>
-        <table className="table table-striped table-bordered table-condensed">
+        <table className="table table-striped table-bordered table-condensed dataTable">
           <thead>
             <tr>
-              {columnas.map((c) => (
-                <th key={c.titulo} className={clasesColumna(c)}>{c.titulo}</th>
-              ))}
+              {columnas.map((c) =>
+                c.orden && props.onOrdenar ? (
+                  <ThOrdenable key={c.titulo} campo={c.orden} orden={props.orden} onOrdenar={props.onOrdenar} className={clasesColumna(c)}>
+                    {c.titulo}
+                  </ThOrdenable>
+                ) : (
+                  <th key={c.titulo} className={clasesColumna(c)}>{c.titulo}</th>
+                ),
+              )}
             </tr>
           </thead>
           <tbody>

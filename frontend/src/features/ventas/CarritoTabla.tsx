@@ -35,9 +35,9 @@ export function CarritoTabla({ lineas, despachar }: Props) {
             <th>Producto / servicio</th>
             <th className="text-right">Precio</th>
             <th className="text-center">Cantidad</th>
-            <th className="text-right">Descuento (Bs)</th>
+            <th className="text-right">Descuento</th>
             <th className="text-right">Importe</th>
-            <th aria-label="Quitar" />
+            <th className="text-center">Acción</th>
           </tr>
         </thead>
         <tbody>
@@ -64,10 +64,13 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                       </div>
                     </div>
                   ) : (
-                    <>
-                      <strong className="producto-nombre"><i className="ace-icon fa fa-stethoscope blue" aria-hidden="true" /> {l.servicio.nombre}</strong>
-                      <small className="producto-sub">Servicio</small>
-                    </>
+                    <div className="producto-con-foto">
+                      <span className="servicio-icono servicio-icono-carrito"><i className={`ace-icon fa fa-${l.servicio.icono ?? 'stethoscope'}`} aria-hidden="true" /></span>
+                      <div>
+                        <strong className="producto-nombre">{l.servicio.nombre}</strong>
+                        <small className="producto-sub">Servicio</small>
+                      </div>
+                    </div>
                   )}
                 </td>
                 <td className={`text-right${errorPrecio ? ' has-error' : ''}`}>
@@ -112,7 +115,7 @@ export function CarritoTabla({ lineas, despachar }: Props) {
                   <Tooltip texto={`Quitar ${nombre}`} posicion="left" tono="error">
                     <button type="button" className="btn-icono red" aria-label={`Quitar ${nombre}`}
                       onClick={() => despachar({ tipo: 'quitar', clave: l.clave })}>
-                      <i className="ace-icon fa fa-times bigger-130" aria-hidden="true" />
+                      <i className="ace-icon fa fa-trash-o bigger-130" aria-hidden="true" />
                     </button>
                   </Tooltip>
                 </td>
@@ -124,7 +127,7 @@ export function CarritoTabla({ lineas, despachar }: Props) {
           <tr className="fila-total">
             <td colSpan={3} className="text-right">Totales</td>
             <td className="text-right">{totales.descuentos > 0 ? `− ${aMonto(totales.descuentos)}` : '—'}</td>
-            <td className="text-right">Bs {aMonto(totales.total)}</td>
+            <td className="text-right total-carrito">Bs {aMonto(totales.total)}</td>
             <td />
           </tr>
         </tfoot>

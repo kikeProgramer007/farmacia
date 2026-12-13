@@ -31,6 +31,17 @@ export interface ItemCompraPayload {
   precioVenta?: string | null;
 }
 
+/** Formas de pago de una compra: solo efectivo, QR o mixto. */
+export type MetodoPagoCompra = 'efectivo' | 'qr' | 'mixto';
+
+/** deCaja = el efectivo salió de una caja (resta en su arqueo). */
+export interface PagoCompraDatos {
+  metodo: MetodoPagoCompra;
+  efectivo: string;
+  qr: string;
+  deCaja: boolean;
+}
+
 export interface CompraPayload {
   proveedorId: number | null;
   documento: string;
@@ -38,6 +49,11 @@ export interface CompraPayload {
   /** Fecha de compra (aaaa-mm-dd); aplica a la cabecera y a los lotes. */
   fecha?: string;
   items: ItemCompraPayload[];
+  metodoPago: MetodoPagoCompra;
+  /** Solo en mixto: lo pagado en efectivo (el resto es QR). */
+  pagoEfectivo?: string;
+  /** Switch "Descontar de caja" (solo vale si Configuración lo habilita). */
+  descontarDeCaja: boolean;
 }
 
 export interface Compra {
@@ -48,6 +64,7 @@ export interface Compra {
   proveedor: { id: number; nombre: string } | null;
   usuario: { id: number; nombre: string };
   total: string;
+  pago: PagoCompraDatos;
   anulacion: { fecha: string; motivo: string; usuario: { id: number; nombre: string } | null } | null;
   items: {
     id: number;
@@ -64,10 +81,11 @@ export interface CompraResumen {
   proveedor: string;
   documento: string;
   observacion: string;
-  /** Registrado desde el modal Ingreso de stock. */
+  /** Compras antiguas registradas con el modal "Ingreso de stock" (ya no existe): se siguen mostrando así. */
   ingresoStock: boolean;
   usuario: string;
   productos: number;
   total: string;
+  pago: PagoCompraDatos;
   anulada: boolean;
 }

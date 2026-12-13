@@ -76,11 +76,11 @@ export function AdminLayout() {
           <div className="main-content-inner">
             <AjustesAcePanel ajustes={ajustes} onCambiar={cambiar} onCambiarSkin={cambiarSkin} onRestablecer={restablecer} />
             <div className="page-content">
-              {seccion && (
+              {seccion && !seccion.sinEncabezado && (
                 <div className={`page-bar${ajustes.migasFijas ? ' migas-fijas' : ''}`}>
                   <div className="page-bar-titulo">
                     <h1>{seccion.titulo}</h1>
-                    <span className="page-bar-desc">{seccion.descripcion}</span>
+                    {seccion.descripcion && <span className="page-bar-desc">{seccion.descripcion}</span>}
                   </div>
                   <ol className="breadcrumb page-bar-migas" aria-label="Ruta de navegación">
                     <li>

@@ -7,7 +7,7 @@ const VIRTUALES = /vEthernet|VirtualBox|VMware|Hyper-V|WSL|Docker|Loopback|Bluet
 const PREFERIDOS = /Wi-?Fi|WLAN|Inal[aá]mbrica|Ethernet|^eth|^en\d|^wl/i;
 /**
  * Rangos de adaptadores virtuales que Windows suele nombrar "Ethernet 2", "Ethernet 3"…
- * (VirtualBox Host-Only usa 192.168.56.x por defecto): se dejan al final.
+ * (VirtualBox Host-Only usa 192.168.56.x por defecto): se descartan, otras PCs no entran por ahí.
  */
 const RANGOS_VIRTUALES = /^192\.168\.56\./;
 
@@ -20,19 +20,20 @@ type Interfaces = ReturnType<typeof networkInterfaces>;
 
 /**
  * IPv4 de esta PC por las que pueden entrar otras PCs de la red, la más probable primero.
- * Se descartan las internas (127.x), las automáticas sin red (169.254.x) y los adaptadores virtuales.
+ * Se descartan las internas (127.x), las automáticas sin red (169.254.x), los adaptadores virtuales
+ * y el rango de VirtualBox Host-Only (192.168.56.x).
  */
 export function ipsDeRed(interfaces: Interfaces = networkInterfaces(), principal?: string): IpDeRed[] {
   const lista: IpDeRed[] = [];
   for (const [adaptador, direcciones] of Object.entries(interfaces)) {
     if (VIRTUALES.test(adaptador)) continue;
     for (const d of direcciones ?? []) {
-      if (d.family !== 'IPv4' || d.internal || d.address.startsWith('169.254.')) continue;
+      if (d.family !== 'IPv4' || d.internal || d.address.startsWith('169.254.') || RANGOS_VIRTUALES.test(d.address)) continue;
       lista.push({ adaptador, ip: d.address });
     }
   }
   const puntaje = (r: IpDeRed) =>
-    (r.ip === principal ? 4 : 0) + (RANGOS_VIRTUALES.test(r.ip) ? 0 : 2) + (PREFERIDOS.test(r.adaptador) ? 1 : 0);
+    (r.ip === principal ? 2 : 0) + (PREFERIDOS.test(r.adaptador) ? 1 : 0);
   return lista.sort((a, b) => puntaje(b) - puntaje(a));
 }
 

@@ -31,6 +31,8 @@ model Configuracion {
   cajaDiaAnterior String @default("avisar") @map("caja_dia_anterior")
   // Avisar al administrador cuando una caja lleva abierta más de estas horas
   horasAvisoCaja  Int    @default(12) @map("horas_aviso_caja")
+  // true = en cada compra aparece el switch "Descontar de caja" (el efectivo sale de la caja de quien la registra)
+  comprasDescuentanCaja Boolean @default(false) @map("compras_descuentan_caja")
   // Identificador único de esta instalación (se genera solo). El lanzador de colaboradores
   // lo usa para reconocer a SU servidor en la red, aunque cambie la IP o haya otra farmacia.
   instalacionId   String @default("") @map("instalacion_id")
@@ -282,6 +284,9 @@ model Producto {
   // Foto del producto: null = sin foto. Cambia cada vez que se sube otra (la URL lleva ?v=…
   // para que el navegador no muestre la anterior guardada en caché).
   imagenVersion  Int?      @map("imagen_version")
+  // Vencimiento más próximo entre sus lotes con stock (null = ninguno controla vencimiento).
+  // Copia que mantiene sincronizarExistencia, para mostrarlo y ordenar por él en el listado.
+  proximoVencimiento DateTime? @map("proximo_vencimiento")
 
   laboratorio  Laboratorio    @relation(fields: [laboratorioId], references: [id], onDelete: Restrict)
   presentacion Presentacion   @relation(fields: [presentacionId], references: [id], onDelete: Restrict)
@@ -294,6 +299,7 @@ model Producto {
 
   @@index([descripcion])
   @@index([nombreGenerico])
+  @@index([proximoVencimiento])
   @@map("producto")
 }
 
@@ -345,7 +351,14 @@ model Compra {
   anuladaEn       DateTime? @map("anulada_en")
   anuladaPorId    Int?      @map("anulada_por_id")
   motivoAnulacion String?   @map("motivo_anulacion")
+  // Forma de pago: efectivo | qr | mixto. La suma de ambos montos es el total.
+  metodoPago           String @default("efectivo") @map("metodo_pago")
+  pagoEfectivoCentavos Int    @default(0) @map("pago_efectivo_centavos")
+  pagoQrCentavos       Int    @default(0) @map("pago_qr_centavos")
+  // Caja de la que salió el efectivo (solo con "las compras se descuentan de la caja" activado)
+  turnoId              Int?   @map("turno_id")
 
+  turno      CajaTurno? @relation(fields: [turnoId], references: [id], onDelete: Restrict)
   usuario    Usuario    @relation("CompraRegistradaPor", fields: [usuarioId], references: [id], onDelete: Restrict)
   proveedor  Proveedor? @relation(fields: [proveedorId], references: [id], onDelete: Restrict)
   anuladaPor Usuario?   @relation("CompraAnuladaPor", fields: [anuladaPorId], references: [id], onDelete: Restrict)
@@ -354,6 +367,7 @@ model Compra {
 
   @@index([fecha])
   @@index([proveedorId])
+  @@index([turnoId])
   @@map("compra")
 }
 
@@ -416,6 +430,8 @@ model Servicio {
   nombre         String
   // Precio sugerido: se puede cambiar al cobrar
   precioCentavos Int       @map("precio_centavos")
+  // Ícono de FontAwesome (sin "fa-") que se muestra en la caja. Lista permitida: src/servicios/iconos-servicio.ts
+  icono          String    @default("medkit")
   activo         Boolean   @default(true)
   eliminadoEn    DateTime? @map("eliminado_en")
 
@@ -468,9 +484,13 @@ model CajaTurno {
   usuarioId            Int       @map("usuario_id")
   abiertaEn            DateTime  @default(now()) @map("abierta_en")
   montoInicialCentavos Int       @map("monto_inicial_centavos")
+  // Saldo de la cuenta QR de la farmacia al abrir (referencia; el dueño puede retirar cuando quiera)
+  montoInicialQrCentavos Int     @default(0) @map("monto_inicial_qr_centavos")
   cerradaEn            DateTime? @map("cerrada_en")
   // Al cerrar: lo que debía haber (fondo + efectivo cobrado), lo contado y la diferencia
   esperadoCentavos     Int?      @map("esperado_centavos")
+  // Lo que debería haber en la cuenta QR al cerrar: fondo QR + entradas QR − salidas QR (referencia)
+  esperadoQrCentavos   Int?      @map("esperado_qr_centavos")
   contadoCentavos      Int?      @map("contado_centavos")
   diferenciaCentavos   Int?      @map("diferencia_centavos")
   observacion          String    @default("")
@@ -481,6 +501,7 @@ model CajaTurno {
   ventas  Venta[]
   gastos  Gasto[]
   ingresos OtroIngreso[]
+  compras  Compra[]
 
   @@index([usuarioId, cerradaEn])
   @@index([abiertaEn])
@@ -541,7 +562,9 @@ model Gasto {
   categoriaId     Int       @map("categoria_id")
   descripcion     String
   montoCentavos   Int       @map("monto_centavos")
-  metodo          String    // efectivo | qr | transferencia
+  metodo          String    // efectivo | qr | mixto
+  // Parte pagada por QR (efectivo = monto − esta). efectivo: 0; qr: el monto; mixto: lo indicado
+  montoQrCentavos Int       @default(0) @map("monto_qr_centavos")
   // N° de factura o recibo (opcional)
   comprobante     String    @default("")
   usuarioId       Int       @map("usuario_id")
@@ -581,7 +604,9 @@ model OtroIngreso {
   categoriaId     Int       @map("categoria_id")
   descripcion     String
   montoCentavos   Int       @map("monto_centavos")
-  metodo          String    // efectivo | qr | transferencia
+  metodo          String    // efectivo | qr | mixto
+  // Parte pagada por QR (efectivo = monto − esta). efectivo: 0; qr: el monto; mixto: lo indicado
+  montoQrCentavos Int       @default(0) @map("monto_qr_centavos")
   comprobante     String    @default("")
   usuarioId       Int       @map("usuario_id")
   // Caja abierta de quien lo registró (si tenía una)

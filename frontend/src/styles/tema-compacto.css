@@ -447,6 +447,8 @@ html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > 
 .barra-dato-relleno { display: block; height: 100%; border-radius: 4px; background: var(--c-primario); }
 .barra-dato-texto { min-width: 70px; text-align: right; font-variant-numeric: tabular-nums; }
 .contenido-pestana { padding-top: 4px; }
+/* Punto naranja en la pestaña con cambios sin guardar (Configuración). */
+.pestanas-reporte .pestana-cambios { margin-left: 5px; font-size: 7px; vertical-align: super; color: #f0ad4e; }
 /* Los íconos de los botones del encabezado conservan el color del botón. */
 .pharmacy-app.tema-compacto .widget-header .widget-toolbar .btn .fa { color: inherit; }
 
@@ -803,3 +805,225 @@ button.btn-enlace { padding: 0; border: 0; background: none; }
 .pharmacy-app .table td.col-acciones, .pharmacy-app .table th.col-acciones { text-align: left; }
 /* Listas de inicio/alertas: etiqueta y badge centrados verticalmente con el nombre, sin partirse. */
 .pharmacy-app .tabla-atencion > tbody > tr > td { vertical-align: middle; }
+
+/* ───────── Campo + botón (input-group) alineados, como el "Search Form" de Ace ─────────
+   Ace da a .btn-sm bordes de 4px: medía 30px y el campo 28px, así que el botón sobresalía.
+   El botón toma exactamente la altura del campo; el texto queda centrado.
+   (control-cantidad tiene sus propias medidas de 30px.) */
+.pharmacy-app.tema-compacto .input-group:not(.control-cantidad) > .input-group-btn > .btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--alto-control); padding-top: 0; padding-bottom: 0; line-height: 1;
+  border-radius: 0 !important;
+}
+/* Como en Ace, dentro del grupo todo va recto: campo, ícono y botón forman una sola barra
+   (farmacia.css redondea todos los input con !important). */
+.pharmacy-app.tema-compacto .input-group:not(.control-cantidad) > .form-control { border-radius: 0 !important; }
+
+/* ───────── Encabezados ordenables (estilo DataTables de Ace: .dataTable th.sorting / sorting_asc / sorting_desc) ─────────
+   Ace pone las flechas y el puntero; aquí solo se toman los colores del tema (verde, azul u oscuro). */
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort] { user-select: none; padding-right: 22px; position: relative; }
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort]:after { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); float: none; font-size: 11px; color: #a9b5c0; }
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort]:hover { color: var(--c-primario); }
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sorting_] { color: var(--c-primario); }
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th.sorting_asc:after,
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th.sorting_desc:after { top: 50%; color: var(--c-primario); }
+.pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort]:focus-visible { outline: 2px solid var(--c-primario); outline-offset: -2px; }
+
+/* Barra de filtros: "Consultar", PDF y Excel con la misma altura que el buscador y los filtros
+   (Ace da a los botones bordes gruesos y app.css los fijaba en 32 px: quedaban más altos). */
+.pharmacy-app.tema-compacto .barra-filtros .campo-filtro-boton .btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  height: var(--alto-control); padding-top: 0; padding-bottom: 0; line-height: 1;
+}
+
+/* ───────── Contar stock (corrección por conteo físico) ─────────
+   Spinner grande como el de Ace (− rojo, + verde, esquinas rectas) y tres cajas: sistema → contaste → diferencia.
+   Los colores usan las variables del tema y tintes transparentes, así sirven igual en modo oscuro. */
+.pharmacy-app .control-cantidad.control-cantidad-spinner { width: 200px; margin: 0 auto; }
+.pharmacy-app.tema-compacto .control-cantidad-spinner .form-control { height: 42px; font-size: 22px; }
+.pharmacy-app.tema-compacto .control-cantidad-spinner .btn { height: 42px; width: 48px; padding: 0; border-radius: 0 !important; }
+.pharmacy-app.tema-compacto .control-cantidad-spinner .btn .fa { font-size: 14px; }
+.pharmacy-app .conteo-stock { padding: 2px 4px; }
+.pharmacy-app .conteo-producto { margin: 0; font-size: 15px; font-weight: 600; color: var(--c-texto); text-align: center; }
+.pharmacy-app .conteo-pregunta { display: block; margin: 2px 0 10px; font-weight: normal; color: var(--c-texto-3); text-align: center; }
+.pharmacy-app .conteo-control { margin-bottom: 14px; }
+.pharmacy-app .conteo-resumen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.pharmacy-app .conteo-caja { display: flex; flex-direction: column; align-items: center; padding: 8px 4px; border: 1px solid var(--c-borde); border-radius: 4px; }
+.pharmacy-app .conteo-etiqueta { font-size: 11px; color: var(--c-texto-3); text-transform: uppercase; letter-spacing: .3px; }
+.pharmacy-app .conteo-numero { font-size: 22px; font-weight: 600; line-height: 1.2; color: var(--c-texto); }
+.pharmacy-app .conteo-caja.conteo-faltan { background: rgba(209, 91, 71, .1); border-color: rgba(209, 91, 71, .45); }
+.pharmacy-app .conteo-caja.conteo-faltan .conteo-etiqueta, .pharmacy-app .conteo-caja.conteo-faltan .conteo-numero { color: #c1453a; }
+.pharmacy-app .conteo-caja.conteo-sobran { background: rgba(105, 170, 70, .12); border-color: rgba(105, 170, 70, .5); }
+.pharmacy-app .conteo-caja.conteo-sobran .conteo-etiqueta, .pharmacy-app .conteo-caja.conteo-sobran .conteo-numero { color: #4f8a2c; }
+.pharmacy-app .conteo-subtitulo { margin: 10px 0 6px; font-weight: 600; color: var(--c-texto-2); }
+.pharmacy-app .conteo-motivos { display: flex; flex-wrap: wrap; gap: 6px; }
+.pharmacy-app .conteo-motivos .btn { margin: 0; }
+.pharmacy-app .conteo-otro { margin-top: 8px; }
+.pharmacy-app .conteo-error { margin: 6px 0 0; }
+.pharmacy-app .conteo-ayuda { margin: 4px 0 0; }
+.pharmacy-app .conteo-lotes { margin-bottom: 0; }
+.pharmacy-app .conteo-vencido { margin-left: 6px; }
+
+/* ───────── Vencimiento (columna "Vence" y ficha del producto) ─────────
+   Rojo = vencido, naranja = por vencer (días de Configuración), normal = ok. */
+.pharmacy-app .vencimiento { white-space: nowrap; color: var(--c-texto); }
+.pharmacy-app .vencimiento .ace-icon { margin-right: 4px; }
+.pharmacy-app .vencimiento-aviso { display: block; font-size: 11px; }
+.pharmacy-app span.vencimiento-aviso { display: inline; font-size: inherit; }
+.pharmacy-app .vencimiento-vencido { color: #c1453a; font-weight: 600; }
+.pharmacy-app .vencimiento-por_vencer { color: #c77c12; font-weight: 600; }
+/* Celdas clicables que se ven como texto normal (nombre del producto y vencimiento abren la ficha). */
+.pharmacy-app .producto-nombre-enlace, .pharmacy-app .celda-vence { background: none; border: 0; padding: 0; text-align: left; font-size: inherit; font-weight: inherit; }
+.pharmacy-app .producto-nombre-enlace:hover .producto-nombre, .pharmacy-app .celda-vence:hover .vencimiento-ok { color: var(--c-primario); }
+.pharmacy-app .celda-vence .producto-sub { display: block; font-weight: normal; }
+
+/* Ficha del producto (Ver) */
+.pharmacy-app .ficha-pestanas { margin-top: -4px; }
+.pharmacy-app .ficha-contenido { min-height: 220px; }
+.pharmacy-app .ficha-datos { display: flex; gap: 18px; align-items: flex-start; }
+.pharmacy-app .ficha-foto { width: 150px; height: 150px; object-fit: contain; border: 1px solid var(--c-borde); border-radius: 4px; padding: 4px; background: #fff; flex-shrink: 0; }
+.pharmacy-app .ficha-lista { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 7px 12px; margin: 0; flex: 1; }
+.pharmacy-app .ficha-lista dt { color: var(--c-texto-3); font-weight: 600; }
+.pharmacy-app .ficha-lista dd { margin: 0; color: var(--c-texto); }
+.pharmacy-app .ficha-lotes { margin-bottom: 6px; }
+.pharmacy-app .ficha-lotes .producto-sub { display: block; }
+.pharmacy-app .ficha-nota, .pharmacy-app .ficha-vacio { margin: 6px 0 0; font-size: 12px; }
+@media (max-width: 600px) {
+  .pharmacy-app .ficha-datos { flex-direction: column; align-items: center; }
+  .pharmacy-app .ficha-lista { grid-template-columns: 120px minmax(0, 1fr); width: 100%; }
+}
+/* Precio con empaque: precio por unidad arriba (con "c/u") y el del empaque abajo, con su nombre. */
+.pharmacy-app .celda-precio .producto-sub { display: block; white-space: nowrap; }
+.pharmacy-app .precio-unidad { color: var(--c-texto-3); font-weight: normal; }
+
+/* Dato sensible oculto (serial, código de equipo): puntos + ojo para mostrarlo, como una contraseña. */
+.pharmacy-app .dato-oculto { display: inline-flex; align-items: center; gap: 6px; }
+.pharmacy-app .dato-oculto-puntos { letter-spacing: 1px; color: var(--c-texto-3); background: transparent; }
+.pharmacy-app .btn-ojo { background: none; border: 0; padding: 0 4px; color: var(--c-texto-3); line-height: 1; cursor: pointer; }
+.pharmacy-app .btn-ojo:hover, .pharmacy-app .btn-ojo[aria-pressed=true] { color: var(--c-primario); }
+.pharmacy-app .btn-ojo .ace-icon { font-size: 15px; }
+/* Configuración > Control de caja: interruptor de compras con su explicación debajo. */
+.pharmacy-app .cfg-interruptor { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--c-borde); }
+.pharmacy-app .cfg-interruptor .nota-stock { margin: 6px 0 0; }
+
+/* Nueva compra: forma de pago (mismo selector que la venta) */
+.pharmacy-app .control-label-pago { display: block; margin-bottom: 5px; font-weight: 600; }
+.pharmacy-app .pago-compra .metodo-pago .btn { padding-left: 4px; padding-right: 4px; }
+.pharmacy-app .pago-compra-mixto { margin-top: 6px; }
+.pharmacy-app .pago-compra .help-block { margin: 4px 0 0; }
+.pharmacy-app .pago-compra-caja .ace-icon { margin-right: 3px; }
+.pharmacy-app .pago-de-caja { margin-left: 6px; }
+/* Nueva compra: total al pie de la tabla (abajo a la derecha) */
+.pharmacy-app .tabla-ingreso-stock .fila-total-compra td { font-size: 15px; font-weight: 600; color: var(--c-texto); background: var(--c-fondo); border-top: 2px solid var(--c-borde); }
+.pharmacy-app .tabla-ingreso-stock .fila-total-compra td.col-subtotal { color: var(--c-primario); white-space: nowrap; }
+/* Forma de pago debajo de la tabla, a la derecha; en mixto, QR (se escribe) y Efectivo (se calcula) lado a lado. */
+.pharmacy-app .pago-compra-panel { width: 440px; max-width: 100%; margin: 10px 0 0 auto; }
+.pharmacy-app .pago-compra-montos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pharmacy-app.tema-compacto .pago-compra-calculado[readonly] { background: var(--c-fondo); color: var(--c-texto); font-weight: 600; cursor: default; }
+
+/* Selector de íconos (servicios): grilla de casillas, la elegida en verde. */
+.pharmacy-app .selector-iconos { display: grid; grid-template-columns: repeat(auto-fill, minmax(38px, 1fr)); gap: 6px; }
+.pharmacy-app .selector-icono { margin: 0; cursor: pointer; font-weight: normal; }
+.pharmacy-app .selector-icono input { position: absolute; opacity: 0; pointer-events: none; }
+.pharmacy-app .selector-icono-caja { display: flex; align-items: center; justify-content: center; height: 38px; border: 1px solid var(--c-borde); border-radius: 4px; color: var(--c-texto-2); font-size: 17px; background: var(--c-superficie); }
+.pharmacy-app .selector-icono:hover .selector-icono-caja { border-color: var(--c-primario); color: var(--c-primario); }
+.pharmacy-app .selector-icono input:checked + .selector-icono-caja { border-color: var(--c-primario); background: var(--c-primario); color: #fff; }
+.pharmacy-app .selector-icono input:focus-visible + .selector-icono-caja { outline: 2px solid var(--c-primario); outline-offset: 2px; }
+.pharmacy-app .servicio-con-icono { display: inline-flex; align-items: center; gap: 8px; }
+.pharmacy-app .servicio-icono { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: rgba(46, 125, 50, .12); color: var(--c-primario); font-size: 13px; }
+
+/* ═════════ Nueva venta (diseño tipo POS) ═════════
+   Verde del tema en botones, total y cobro; tintes con color-mix para que sirvan en modo oscuro. */
+.pharmacy-app { --verde-tinte: color-mix(in srgb, var(--c-primario) 12%, transparent); --verde-tinte-2: color-mix(in srgb, var(--c-primario) 22%, transparent); }
+
+/* Barra de la caja: datos con ícono separados por líneas */
+.pharmacy-app .barra-turno { gap: 6px 0; padding: 7px 12px; background: var(--c-superficie); border: 1px solid var(--c-borde); border-radius: 6px; font-size: 13px; color: var(--c-texto-2); }
+.pharmacy-app .barra-turno-dato { padding: 0 14px; border-right: 1px solid var(--c-borde); white-space: nowrap; }
+.pharmacy-app .barra-turno-dato:first-child { padding-left: 2px; }
+.pharmacy-app .barra-turno-dato .ace-icon { color: var(--c-primario); margin-right: 4px; font-size: 14px; }
+.pharmacy-app .barra-turno-dato strong { color: var(--c-texto); }
+.pharmacy-app .barra-turno-acciones { padding-left: 10px; }
+
+/* Servicios rápidos: tarjetas compactas con ícono, nombre y precio */
+.pharmacy-app .servicios-rapidos { display: block; margin-top: 10px; }
+.pharmacy-app .servicios-titulo { margin-bottom: 6px; font-weight: 600; color: var(--c-texto); font-size: 13px; }
+.pharmacy-app .servicios-titulo .ace-icon { color: var(--c-primario); }
+.pharmacy-app .servicios-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.pharmacy-app .tarjeta-servicio { display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 5px 8px; text-align: left; background: var(--c-superficie); border: 1px solid var(--c-borde); border-radius: 6px; color: var(--c-texto); cursor: pointer; transition: border-color .15s, background .15s; }
+.pharmacy-app .tarjeta-servicio:hover, .pharmacy-app .tarjeta-servicio:focus-visible { border-color: var(--c-primario); background: var(--verde-tinte); outline: none; }
+.pharmacy-app .tarjeta-servicio:active { transform: scale(.98); }
+.pharmacy-app .tarjeta-servicio-icono { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; background: var(--verde-tinte); color: var(--c-primario); font-size: 14px; }
+.pharmacy-app .tarjeta-servicio-texto { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.pharmacy-app .tarjeta-servicio-nombre { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pharmacy-app .tarjeta-servicio-precio { font-size: 11px; color: var(--c-texto-3); }
+.pharmacy-app .tarjeta-servicio-mas { justify-content: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--c-primario); }
+.pharmacy-app .tarjeta-servicio-mas .fa-chevron-right, .pharmacy-app .tarjeta-servicio-mas .fa-chevron-up { font-size: 10px; }
+
+/* Tabla del detalle: importe resaltado, − / + verdes y totales en franja */
+.pharmacy-app.tema-compacto .tabla-carrito > thead > tr > th { background: var(--c-fondo); color: var(--c-texto-2); font-weight: 600; }
+.pharmacy-app.tema-compacto .tabla-carrito .importe-linea { background: var(--verde-tinte); font-weight: 700; color: var(--c-texto); }
+.pharmacy-app.tema-compacto .tabla-carrito .control-cantidad .btn { background: var(--c-primario) !important; border-color: var(--c-primario) !important; color: #fff !important; }
+.pharmacy-app.tema-compacto .tabla-carrito .control-cantidad .btn:disabled { opacity: .45; }
+.pharmacy-app.tema-compacto .tabla-carrito > tfoot > tr.fila-total > td { background: var(--verde-tinte); font-size: 15px; font-weight: 700; border-top: 0; }
+.pharmacy-app.tema-compacto .tabla-carrito .total-carrito { font-size: 17px; }
+.pharmacy-app .servicio-icono-carrito { width: 30px; height: 30px; font-size: 14px; flex-shrink: 0; }
+.pharmacy-app .btn-vaciar .ace-icon { margin-right: 2px; }
+
+/* Panel de cobro */
+.pharmacy-app.tema-compacto .widget-cobro > .widget-header { background: var(--c-primario); border-color: var(--c-primario); }
+.pharmacy-app.tema-compacto .widget-cobro > .widget-header .widget-title, .pharmacy-app.tema-compacto .widget-cobro > .widget-header .widget-title .ace-icon { color: #fff; }
+.pharmacy-app .panel-cobro .cobro-etiqueta .ace-icon { margin-right: 4px; color: var(--c-primario); }
+.pharmacy-app .panel-cobro .cobro-resumen > div { display: flex; justify-content: space-between; padding: 3px 0; }
+.pharmacy-app .panel-cobro .cobro-resumen dt { font-weight: normal; color: var(--c-texto-2); }
+.pharmacy-app .panel-cobro .cobro-resumen dt .ace-icon { width: 16px; color: var(--c-primario); }
+.pharmacy-app .panel-cobro .cobro-resumen .cobro-subtotal { font-weight: 600; color: var(--c-texto); }
+.pharmacy-app .panel-cobro .cobro-total { align-items: center; padding: 12px 16px; background: var(--c-primario); color: #fff; border-radius: 6px; }
+.pharmacy-app .panel-cobro .cobro-total span { color: #fff; font-size: 14px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; padding-right: 12px; border-right: 1px solid rgba(255, 255, 255, .35); }
+.pharmacy-app .panel-cobro .cobro-total strong { font-size: 30px; font-weight: 700; }
+.pharmacy-app .metodos-cobro { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pharmacy-app .metodo-cobro { position: relative; height: 40px; border: 1px solid var(--c-borde); border-radius: 6px; background: var(--c-superficie); color: var(--c-texto); font-weight: 600; font-size: 13px; cursor: pointer; }
+.pharmacy-app .metodo-cobro:hover { border-color: var(--c-primario); }
+.pharmacy-app .metodo-cobro.activo { background: var(--c-primario); border-color: var(--c-primario); color: #fff; }
+.pharmacy-app .metodo-cobro-marca { position: absolute; top: -7px; right: -5px; font-size: 16px; color: var(--c-primario); background: #fff; border-radius: 50%; }
+.pharmacy-app .cobro-montos { margin-bottom: 12px; }
+.pharmacy-app .cobro-fila { display: grid; grid-template-columns: minmax(0, 1fr) 130px; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px dashed var(--c-borde); }
+.pharmacy-app .cobro-fila > label, .pharmacy-app .cobro-fila > span { margin: 0; font-weight: normal; color: var(--c-texto-2); }
+.pharmacy-app .cobro-fila .ace-icon { width: 16px; color: var(--c-primario); }
+.pharmacy-app.tema-compacto .cobro-fila .form-control { height: 32px; font-weight: 600; }
+.pharmacy-app .cobro-calculado { display: block; padding: 6px 10px; text-align: right; font-weight: 700; background: var(--verde-tinte); border-radius: 4px; color: var(--c-texto); }
+.pharmacy-app .cobro-error { margin: 2px 0 0; }
+.pharmacy-app .panel-cobro .billetes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 8px 0; }
+.pharmacy-app .billete { height: 34px; border: 1px solid var(--c-borde); border-radius: 6px; background: var(--c-fondo); color: var(--c-texto); font-weight: 600; cursor: pointer; }
+.pharmacy-app .billete:hover { border-color: var(--c-primario); }
+.pharmacy-app .billete.activo { border: 2px solid var(--c-primario); background: var(--verde-tinte); }
+.pharmacy-app .panel-cobro .cobro-cambio { align-items: center; margin: 0; padding: 10px 16px; background: var(--verde-tinte); color: var(--c-texto); border-radius: 6px; }
+.pharmacy-app .panel-cobro .cobro-cambio span { font-size: 15px; font-weight: 700; }
+.pharmacy-app .panel-cobro .cobro-cambio span .ace-icon { color: var(--c-primario); margin-right: 4px; }
+.pharmacy-app .panel-cobro .cobro-cambio strong { font-size: 26px; font-weight: 700; }
+.pharmacy-app .panel-cobro .cobro-cambio-vacio { opacity: .55; }
+.pharmacy-app .panel-cobro .cobro-falta { background: rgba(209, 91, 71, .12); color: #c1453a; }
+.pharmacy-app .panel-cobro .cobro-falta .ace-icon { color: #c1453a !important; }
+.pharmacy-app.tema-compacto .panel-cobro .btn-cobrar { height: 50px; font-size: 18px; border-radius: 6px !important; }
+/* Título centrado en el encabezado de una tarjeta (Nueva venta) */
+.pharmacy-app .widget-header { position: relative; }
+.pharmacy-app .widget-titulo-centro { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); pointer-events: none; color: var(--c-primario); font-size: 17px; font-weight: 600; letter-spacing: .6px; text-transform: uppercase; white-space: nowrap; }
+@media (max-width: 767px) { .pharmacy-app .widget-titulo-centro { display: none; } }
+/* Encabezado verde de "Cobro": texto e ícono blancos (Ace pone su propio color al título). */
+.pharmacy-app.tema-compacto .widget-cobro > .widget-header > .widget-title,
+.pharmacy-app.tema-compacto .widget-cobro > .widget-header > .widget-title > .ace-icon { color: #fff !important; }
+/* Nueva compra: debajo de la tabla, "Descontar de caja" a la izquierda y la forma de pago a la derecha. */
+.pharmacy-app .pie-compra { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-top: 10px; }
+.pharmacy-app .pie-compra .pago-compra-panel { margin: 0 0 0 auto; }
+.pharmacy-app .descontar-caja { max-width: 420px; padding: 8px 12px; border: 1px solid var(--c-borde); border-radius: 6px; }
+.pharmacy-app .descontar-caja .interruptor-texto { font-weight: 600; }
+.pharmacy-app .descontar-caja .help-block { margin: 4px 0 0; }
+/* Caja: fondo total al abrir y bloque de la cuenta QR al cerrar */
+.pharmacy-app .fondo-total-caja { margin: 4px 0 0; padding: 8px 10px; background: var(--verde-tinte); border-radius: 4px; display: flex; justify-content: space-between; }
+.pharmacy-app .tabla-cierre-qr caption { padding: 6px 0 2px; color: var(--c-texto); font-weight: 600; text-align: left; }
+.pharmacy-app .tabla-cierre-qr caption .ace-icon { color: var(--c-primario); }
+/* Gastos / otros ingresos en mixto: QR (se escribe) y Efectivo (se calcula) lado a lado */
+.pharmacy-app .montos-mixto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
+.pharmacy-app .montos-mixto .help-block { grid-column: 1 / -1; margin: 0; }
+/* Arqueo: selector de caja y aviso cuando se ve todo el día */
+.pharmacy-app .filtros-arqueo .caja-arqueo { width: 300px; }
+.pharmacy-app .vs-elegir-caja { margin: 4px 0 10px; }

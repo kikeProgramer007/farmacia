@@ -19,12 +19,15 @@ const montoValido = (t: string) => aCentavos(t) !== null;
 // En "Nueva venta" no se puede cerrar (hace falta la caja para vender); desde el arqueo sí.
 export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
   const [monto, setMonto] = useState('');
+  const [montoQr, setMontoQr] = useState('');
   const abrir = useAbrirCaja();
   const valido = montoValido(monto);
+  const validoQr = montoValido(montoQr);
+  const total = (aCentavos(monto) ?? 0) + (aCentavos(montoQr) ?? 0);
   const enviar = async () => {
-    if (!valido) return;
+    if (!valido || !validoQr) return;
     try {
-      await abrir.mutateAsync(aMonto(aCentavos(monto) ?? 0));
+      await abrir.mutateAsync({ montoInicial: aMonto(aCentavos(monto) ?? 0), montoInicialQr: aMonto(aCentavos(montoQr) ?? 0) });
       notificar.exito('Caja abierta');
       onCerrar?.();
     } catch (e) {
@@ -36,7 +39,7 @@ export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
       pie={
         <>
         {onCerrar && <button type="button" className="btn btn-sm btn-default" onClick={onCerrar}>Cancelar</button>}
-        <button type="button" className="btn btn-sm btn-primary" disabled={!valido || abrir.isPending} onClick={() => void enviar()}>
+        <button type="button" className="btn btn-sm btn-primary" disabled={!valido || !validoQr || abrir.isPending} onClick={() => void enviar()}>
           <i className={`ace-icon fa ${abrir.isPending ? 'fa-spinner fa-spin' : 'fa-unlock'}`} aria-hidden="true" /> Abrir caja
         </button>
         </>
@@ -51,6 +54,19 @@ export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
           </div>
           {!valido && <small className="help-block">Monto no válido</small>}
         </div>
+        <div className={`form-group form-group-sm${validoQr ? '' : ' has-error'}`}>
+          <label htmlFor="fondoQr">Saldo en la cuenta QR</label>
+          <div className="input-group">
+            <span className="input-group-addon"><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Bs</span>
+            <InputMonto id="fondoQr" className="form-control text-right" placeholder="0.00" value={montoQr} onChange={(e) => setMontoQr(e.target.value)} />
+          </div>
+          {validoQr ? (
+            <small className="help-block">Lo que muestra la app del banco ahora (referencia; si no lo sabes, deja 0).</small>
+          ) : (
+            <small className="help-block">Monto no válido</small>
+          )}
+        </div>
+        <p className="fondo-total-caja">Fondo total inicial <strong>Bs {aMonto(total)}</strong></p>
       </form>
     </Modal>
   );
@@ -64,10 +80,11 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
   const [cerrando, setCerrando] = useState(false);
   return (
     <div className="barra-turno">
-      <span><i className="ace-icon fa fa-unlock green" aria-hidden="true" /> Caja abierta {formatearFechaHoraCorta(turno.abiertaEn)}</span>
-      <span className="hidden-xs">Fondo <strong>Bs {turno.montoInicial}</strong></span>
-      <span>Ventas <strong>{turno.ventas}</strong></span>
-      <span className="hidden-xs">Efectivo en caja <strong>Bs {turno.esperado}</strong></span>
+      <span className="barra-turno-dato"><i className="ace-icon fa fa-unlock" aria-hidden="true" /> Caja abierta <strong>{formatearFechaHoraCorta(turno.abiertaEn)}</strong></span>
+      <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-database" aria-hidden="true" /> Fondo <strong>Bs {turno.montoInicial}</strong></span>
+      <span className="barra-turno-dato"><i className="ace-icon fa fa-shopping-cart" aria-hidden="true" /> Ventas <strong>{turno.ventas}</strong></span>
+      <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-money" aria-hidden="true" /> Efectivo en caja <strong>Bs {turno.esperado}</strong></span>
+      <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> QR <strong>Bs {turno.cuentaQr.esperado}</strong></span>
       <span className="barra-turno-acciones">
         <Tooltip texto="Ver ventas del turno">
           <button type="button" className="btn btn-minier btn-white btn-info" onClick={() => setVerMias(true)}>
@@ -129,11 +146,24 @@ export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCa
             {turno.gastos.cantidad > 0 && (
               <tr><td>Gastos pagados de la caja ({turno.gastos.cantidad})</td><td className="text-right text-danger">-{turno.gastos.total}</td></tr>
             )}
+            {turno.compras.cantidad > 0 && (
+              <tr><td>Compras pagadas de la caja ({turno.compras.cantidad})</td><td className="text-right text-danger">-{turno.compras.total}</td></tr>
+            )}
             {turno.otrosIngresos.cantidad > 0 && (
               <tr><td>Otros ingresos en efectivo ({turno.otrosIngresos.cantidad})</td><td className="text-right">{turno.otrosIngresos.total}</td></tr>
             )}
-            <tr><td className="text-muted">Cobrado por QR (no va al cajón)</td><td className="text-right text-muted">{turno.qr}</td></tr>
             <tr className="fila-total"><td>Debe haber en el cajón</td><td className="text-right">Bs {turno.esperado}</td></tr>
+          </tbody>
+        </table>
+        <table className="table table-condensed tabla-cierre tabla-cierre-qr">
+          <caption><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Cuenta QR <small className="text-muted">(referencia)</small></caption>
+          <tbody>
+            <tr><td>Saldo QR al abrir</td><td className="text-right">{turno.cuentaQr.inicial}</td></tr>
+            <tr><td>Cobrado por QR</td><td className="text-right">{turno.cuentaQr.ventas}</td></tr>
+            {Number(turno.cuentaQr.otrosIngresos) > 0 && <tr><td>Otros ingresos por QR</td><td className="text-right">{turno.cuentaQr.otrosIngresos}</td></tr>}
+            {Number(turno.cuentaQr.gastos) > 0 && <tr><td>Gastos pagados por QR</td><td className="text-right text-danger">-{turno.cuentaQr.gastos}</td></tr>}
+            {Number(turno.cuentaQr.compras) > 0 && <tr><td>Compras pagadas por QR</td><td className="text-right text-danger">-{turno.cuentaQr.compras}</td></tr>}
+            <tr className="fila-total"><td>Debe haber en la cuenta QR</td><td className="text-right">Bs {turno.cuentaQr.esperado}</td></tr>
           </tbody>
         </table>
         <div className={`form-group form-group-sm${contado.trim() && contadoC === null ? ' has-error' : ''}`}>

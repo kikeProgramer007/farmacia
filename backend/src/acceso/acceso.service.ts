@@ -21,8 +21,6 @@ export interface EnlaceAcceso {
   farmacia: string;
   /** Dirección para entrar desde otra PC, ej: http://172.30.4.205:3000/ */
   url: string;
-  /** Otras direcciones posibles de esta PC (si tiene más de una red). */
-  alternativas: string[];
   /** Nombre de la PC servidor (el lanzador también lo usa para encontrarla). */
   nombrePc: string;
   puerto: number;
@@ -78,14 +76,9 @@ export class AccesoService {
       base = origen(ip, puerto);
     }
 
-    const alternativas = publico
-      ? []
-      : redes.map((r) => `${origen(r.ip, puerto)}/`).filter((u) => u !== `${base}/`);
-
     return {
       farmacia,
       url: `${base}/`,
-      alternativas,
       nombrePc: hostname(),
       puerto,
       publico,

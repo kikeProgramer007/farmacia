@@ -118,12 +118,13 @@ export function NuevaVentaPage() {
         <Widget
           titulo={`Detalle de la venta${lineas.length ? ` (${lineas.length})` : ''}`}
           icono="shopping-cart"
+          tituloCentro="Nueva venta"
           sinRelleno
           acciones={
             <Tooltip texto="Vaciar la tabla">
               <button
                 type="button"
-                className="btn btn-xs btn-danger"
+                className="btn btn-xs btn-white btn-danger btn-vaciar"
                 disabled={lineas.length === 0 || registrar.isPending}
                 onClick={() => void vaciar()}
               >
@@ -136,7 +137,7 @@ export function NuevaVentaPage() {
             <BuscadorProductos onAgregar={agregarProducto} enfocar={enfocar} />
             <ServiciosRapidos
               onAgregar={(s) => {
-                despachar({ tipo: 'agregarServicio', servicio: { id: s.id, nombre: s.nombre }, precio: s.precioCentavos > 0 ? s.precio : '' });
+                despachar({ tipo: 'agregarServicio', servicio: { id: s.id, nombre: s.nombre, icono: s.icono }, precio: s.precioCentavos > 0 ? s.precio : '' });
                 reproducirSonido('venta');
               }}
             />
@@ -145,7 +146,7 @@ export function NuevaVentaPage() {
         </Widget>
       </div>
       <div className="col-xs-12 col-md-4">
-        <Widget titulo="Cobro" icono="money">
+        <Widget titulo="Cobro" icono="money" className="widget-cobro">
           <PanelCobro
             totales={totales}
             cliente={cliente}

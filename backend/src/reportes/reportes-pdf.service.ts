@@ -15,11 +15,17 @@ export class ReportesPdfService {
     private readonly configuracion: ConfiguracionService,
   ) {}
 
+  /** Logo de la farmacia para el encabezado del PDF (null si no tiene). */
+  private async logo() {
+    return (await this.configuracion.logo())?.datos ?? null;
+  }
+
   async ventas(periodo: PeriodoQuery, generadoPor: string): Promise<Buffer> {
     const [datos, farmacia] = await Promise.all([this.reportes.ventas(periodo), this.configuracion.obtener()]);
     const { resumen: r } = datos;
     const pdf = new DocumentoCarta({
       farmacia,
+      logo: await this.logo(),
       titulo: 'Reporte de ventas',
       subtitulo: periodo.desde === periodo.hasta ? `Día ${fechaLarga(periodo.desde)}` : `Del ${fechaLarga(periodo.desde)} al ${fechaLarga(periodo.hasta)}`,
       generadoPor,
@@ -89,6 +95,7 @@ export class ReportesPdfService {
     const r = datos.resumen;
     const pdf = new DocumentoCarta({
       farmacia,
+      logo: await this.logo(),
       titulo: 'Reporte de inventario',
       subtitulo: `Situación al ${new Date().toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric' })}`,
       generadoPor,
@@ -140,7 +147,7 @@ export class ReportesPdfService {
   async mensual(query: AnioQuery, conGanancia: boolean, generadoPor: string): Promise<Buffer> {
     const [datos, farmacia] = await Promise.all([this.reportes.mensual(query, conGanancia), this.configuracion.obtener()]);
     const t = datos.totales;
-    const pdf = new DocumentoCarta({ farmacia, titulo: `Ventas por mes ${query.anio}`, subtitulo: 'Enero a diciembre, sin ventas anuladas', generadoPor });
+    const pdf = new DocumentoCarta({ farmacia, logo: await this.logo(), titulo: `Ventas por mes ${query.anio}`, subtitulo: 'Enero a diciembre, sin ventas anuladas', generadoPor });
     pdf.resumen([
       { etiqueta: 'Total del año', valor: `Bs ${miles(t.total)}` },
       { etiqueta: 'Ventas', valor: String(t.ventas) },
@@ -177,6 +184,7 @@ export class ReportesPdfService {
     const [datos, farmacia] = await Promise.all([this.reportes.vencimientos(), this.configuracion.obtener()]);
     const pdf = new DocumentoCarta({
       farmacia,
+      logo: await this.logo(),
       titulo: 'Medicamentos vencidos y por vencer',
       subtitulo: `Lotes que vencen en los próximos ${datos.diasPorVencer} días · ${new Date().toLocaleDateString('es-BO', { day: 'numeric', month: 'long', year: 'numeric' })}`,
       generadoPor,

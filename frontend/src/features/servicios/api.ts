@@ -6,11 +6,16 @@ export interface Servicio {
   nombre: string;
   precio: string;
   precioCentavos: number;
+  /** Ícono de FontAwesome (sin "fa-") */
+  icono: string;
+  /** Unidades vendidas en los últimos 30 días (la lista viene ordenada por esto). */
+  vendidosMes: number;
 }
 
 export interface ServicioPayload {
   nombre: string;
   precio: string;
+  icono: string;
 }
 
 export const serviciosKeys = { todos: ['servicios'] as const };

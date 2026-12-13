@@ -7,7 +7,8 @@ import type { UsuarioSesion } from '../auth/auth.types.js';
 import { aMonto } from '../common/dinero.js';
 import { efectivoEnCaja } from '../caja/efectivo-caja.js';
 import { exigirCajaDelDia } from '../caja/control-caja.js';
-import { paginar } from '../common/paginacion.js';
+import { partesDeSuma, repartirMonto } from '../common/pago-mixto.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import {
   NOMBRE_METODO,
@@ -17,6 +18,16 @@ import {
   type ListadoGastosQuery,
   type MetodoGasto,
 } from './gastos.schemas.js';
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_GASTOS: Record<string, (d: Direccion) => Prisma.GastoOrderByWithRelationInput> = {
+  id: (d) => ({ id: d }),
+  fecha: (d) => ({ fecha: d }),
+  descripcion: (d) => ({ descripcion: d }),
+  metodo: (d) => ({ metodo: d }),
+  usuario: (d) => ({ usuario: { nombre: d } }),
+  monto: (d) => ({ montoCentavos: d }),
+};
 
 const incluir = {
   categoria: { select: { id: true, nombre: true } },
@@ -45,7 +56,8 @@ export class GastosService {
     const gasto = await this.prisma.$transaction(async (tx) => {
       // Queda en la caja abierta de quien registra (sale en su arqueo); el efectivo además sale del cajón.
       const turno = await tx.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } });
-      if (dto.metodo === 'efectivo') {
+      const pago = repartirMonto(dto.metodo, dto.monto, dto.montoQr);
+      if (pago.efectivo > 0) {
         if (!turno) {
           throw new ConflictException({
             message: 'Abre tu caja para registrar un gasto pagado con efectivo de la caja. Si lo pagaste por QR, elige QR.',
@@ -54,7 +66,7 @@ export class GastosService {
         }
         await exigirCajaDelDia(tx, turno);
         const disponible = await efectivoEnCaja(tx, turno);
-        if (dto.monto > disponible) {
+        if (pago.efectivo > disponible) {
           throw new ConflictException({ message: `En tu caja hay Bs ${aMonto(disponible)} en efectivo: no alcanza para este gasto.`, codigo: 'SIN_EFECTIVO' });
         }
       }
@@ -64,6 +76,7 @@ export class GastosService {
           descripcion: dto.descripcion,
           montoCentavos: dto.monto,
           metodo: dto.metodo,
+          montoQrCentavos: pago.qr,
           comprobante: dto.comprobante,
           usuarioId: usuario.id,
           turnoId: turno?.id ?? null,
@@ -107,18 +120,18 @@ export class GastosService {
 
   async listar(query: ListadoGastosQuery) {
     const where = this.filtroListado(query);
-    const [gastos, total, suma, porMetodo] = await this.prisma.$transaction([
-      this.prisma.gasto.findMany({ where, include: incluir, orderBy: { id: 'desc' }, skip: (query.pagina - 1) * query.porPagina, take: query.porPagina }),
+    const [gastos, total, suma] = await this.prisma.$transaction([
+      this.prisma.gasto.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_GASTOS, [{ id: 'desc' }]), skip: (query.pagina - 1) * query.porPagina, take: query.porPagina }),
       this.prisma.gasto.count({ where }),
-      this.prisma.gasto.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true }, _count: true }),
-      this.prisma.gasto.groupBy({ by: ['metodo'], where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true }, orderBy: { metodo: 'asc' } }),
+      this.prisma.gasto.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true, montoQrCentavos: true }, _count: true }),
     ]);
-    const metodo = (m: MetodoGasto) => aMonto(porMetodo.find((x) => x.metodo === m)?._sum?.montoCentavos ?? 0);
+    const partes = partesDeSuma(suma._sum);
     return {
       ...paginar(gastos.map(formatear), total, query),
       totalGastado: aMonto(suma._sum.montoCentavos ?? 0),
       gastosValidos: suma._count,
-      porMetodo: { efectivo: metodo('efectivo'), qr: metodo('qr') },
+      // Lo pagado en efectivo y por QR (un mixto suma en los dos)
+      porMetodo: { efectivo: aMonto(partes.efectivo), qr: aMonto(partes.qr) },
     };
   }
 
@@ -151,7 +164,7 @@ export class GastosService {
     const where = this.filtroListado(query);
     const nombres = { select: { nombre: true }, orderBy: { nombre: 'asc' } } as const;
     const [gastos, suma, categorias, usuarios] = await Promise.all([
-      this.prisma.gasto.findMany({ where, include: incluir, orderBy: { id: 'desc' }, take: MAXIMO_FILAS + 1 }),
+      this.prisma.gasto.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_GASTOS, [{ id: 'desc' }]), take: MAXIMO_FILAS + 1 }),
       this.prisma.gasto.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true }, _count: true }),
       query.categoriaIds.length ? this.prisma.categoriaGasto.findMany({ where: { id: { in: query.categoriaIds } }, ...nombres }) : [],
       query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, ...nombres }) : [],
@@ -166,7 +179,9 @@ export class GastosService {
     filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
     const lista = gastos.slice(0, MAXIMO_FILAS);
     const totalBs = (suma._sum.montoCentavos ?? 0) / 100;
-    const deMetodo = (m: MetodoGasto) => lista.filter((g) => !g.anulado && g.metodo === m).reduce((s, g) => s + g.montoCentavos, 0) / 100;
+    const validos = lista.filter((g) => !g.anulado);
+    const qrBs = validos.reduce((s, g) => s + g.montoQrCentavos, 0) / 100;
+    const deMetodo = (m: 'efectivo' | 'qr') => (m === 'qr' ? qrBs : validos.reduce((s, g) => s + g.montoCentavos, 0) / 100 - qrBs);
     return {
       titulo: 'Gastos',
       archivo: 'gastos',
@@ -215,9 +230,12 @@ function formatear(g: GastoCompleto) {
     descripcion: g.descripcion,
     monto: aMonto(g.montoCentavos),
     metodo: g.metodo as MetodoGasto,
+    // Partes del pago (en mixto, las dos)
+    montoEfectivo: aMonto(g.montoCentavos - g.montoQrCentavos),
+    montoQr: aMonto(g.montoQrCentavos),
     comprobante: g.comprobante,
     usuario: g.usuario,
-    deCaja: g.turnoId !== null && g.metodo === 'efectivo',
+    deCaja: g.turnoId !== null && g.montoCentavos > g.montoQrCentavos,
     anulado: g.anulado,
     anuladoEn: g.anuladoEn?.toISOString() ?? null,
     anuladoPor: g.anuladoPor?.nombre ?? null,

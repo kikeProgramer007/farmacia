@@ -4,6 +4,8 @@ import { http, httpArchivo } from '@/shared/api/http';
 export interface Arqueo {
   fecha: string;
   usuarioId: number | null;
+  /** Caja del arqueo; null = todo el día (solo el administrador) */
+  caja: { id: number; usuario: { id: number; nombre: string }; abiertaEn: string | null; cerradaEn: string | null } | null;
   ventas: number;
   unidades: number;
   total: string;
@@ -19,6 +21,10 @@ export interface Arqueo {
   lineasSinCosto: number;
   anuladas: { cantidad: number; total: string };
   compras: { cantidad: number; total: string };
+  /** Compras pagadas con efectivo de las cajas del día (salieron del cajón). */
+  comprasCaja: { cantidad: number; total: string; qr: string };
+  /** Lo que debería haber en la cuenta QR (referencia) */
+  qrEnCuenta: string;
   /** Gastos del día: los de efectivo salieron de la caja. */
   gastos: { cantidad: number; total: string; efectivo: string; otros: string; porCategoria: { nombre: string; cantidad: number; total: string }[] };
   /** Efectivo cobrado − gastos en efectivo */
@@ -33,31 +39,40 @@ export interface Arqueo {
   resumen: {
     ingresos: {
       total: string;
-      fondo: { total: string; cajas: number };
+      fondo: { total: string; efectivo: string; qr: string; cajas: number };
       ventas: { total: string; efectivo: string; qr: string; productos: string; servicios: string };
       otros: { total: string; efectivo: string; qr: string };
       descuentos: string;
     };
-    egresos: { total: string; gastos: { total: string; efectivo: string; qr: string } };
+    egresos: { total: string; gastos: { total: string; efectivo: string; qr: string }; compras: { cantidad: number; total: string; efectivo: string; qr: string } };
     saldo: { total: string; efectivo: string; cuentas: string };
   };
   porServicio: { nombre: string; cantidad: number; total: string }[];
   porVendedor: { id: number; nombre: string; ventas: number; total: string; efectivo: string; qr: string }[];
 }
 
-const parametros = (fecha: string, usuarioId: number | null, contado?: string) =>
-  new URLSearchParams({ fecha, ...(usuarioId ? { usuarioId: String(usuarioId) } : {}), ...(contado ? { contado } : {}) });
+/** Qué se arquea: una caja (por id), todo el día (solo admin) o null = lo que decide el servidor (mi caja). */
+export type CajaArqueo = number | 'dia' | null;
+
+const parametros = (fecha: string, usuarioId: number | null, caja: CajaArqueo, contado?: string) =>
+  new URLSearchParams({
+    fecha,
+    ...(usuarioId && typeof caja !== 'number' ? { usuarioId: String(usuarioId) } : {}),
+    ...(typeof caja === 'number' ? { turnoId: String(caja) } : {}),
+    ...(contado ? { contado } : {}),
+  });
 
 export const cajaApi = {
-  arqueo: (fecha: string, usuarioId: number | null) => http<Arqueo>(`/caja/arqueo?${parametros(fecha, usuarioId)}`),
-  arqueoPdf: (fecha: string, usuarioId: number | null, contado?: string) => httpArchivo(`/caja/arqueo/pdf?${parametros(fecha, usuarioId, contado)}`),
+  arqueo: (fecha: string, usuarioId: number | null, caja: CajaArqueo) => http<Arqueo>(`/caja/arqueo?${parametros(fecha, usuarioId, caja)}`),
+  arqueoPdf: (fecha: string, usuarioId: number | null, caja: CajaArqueo, contado?: string) =>
+    httpArchivo(`/caja/arqueo/pdf?${parametros(fecha, usuarioId, caja, contado)}`),
 };
 
 // Clave bajo ['ventas', ...]: se refresca sola cuando otra caja vende o anula (tiempo real).
-export function useArqueo(fecha: string, usuarioId: number | null) {
+export function useArqueo(fecha: string, usuarioId: number | null, caja: CajaArqueo) {
   return useQuery({
-    queryKey: ['ventas', 'arqueo', fecha, usuarioId],
-    queryFn: () => cajaApi.arqueo(fecha, usuarioId),
+    queryKey: ['ventas', 'arqueo', fecha, usuarioId, caja],
+    queryFn: () => cajaApi.arqueo(fecha, usuarioId, caja),
     placeholderData: keepPreviousData,
   });
 }

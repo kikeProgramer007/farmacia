@@ -12,7 +12,7 @@ import { useTurnoActual } from '@/features/caja/turnos';
 import { NOMBRE_METODO, useCategoriasGasto, useRegistrarGasto, type MetodoGasto } from './api';
 
 const FORM_ID = 'form-nuevo-gasto';
-const CAMPOS = ['categoriaId', 'descripcion', 'monto', 'metodo', 'comprobante'] as const;
+const CAMPOS = ['categoriaId', 'descripcion', 'monto', 'metodo', 'montoQr', 'comprobante'] as const;
 
 const schema = z.object({
   categoriaId: z.number({ error: 'Elige la categoría' }).int().min(1, 'Elige la categoría'),
@@ -22,14 +22,23 @@ const schema = z.object({
     .trim()
     .regex(/^\d{1,8}(\.\d{1,2})?$/, 'Monto no válido (ej: 25.50)')
     .refine((v) => Number(v) > 0, 'El monto debe ser mayor a 0'),
-  metodo: z.enum(['efectivo', 'qr'], { error: 'Elige cómo se pagó' }),
+  metodo: z.enum(['efectivo', 'qr', 'mixto'], { error: 'Elige cómo se pagó' }),
+  // Solo en mixto: la parte por QR (el resto es efectivo)
+  montoQr: z.string().trim(),
   comprobante: z.string().trim().max(40, 'Máximo 40 caracteres'),
+}).superRefine((d, ctx) => {
+  if (d.metodo !== 'mixto') return;
+  const qr = Number(d.montoQr);
+  if (!/^\d{1,8}(\.\d{1,2})?$/.test(d.montoQr) || qr <= 0 || qr >= Number(d.monto)) {
+    ctx.addIssue({ code: 'custom', path: ['montoQr'], message: 'Por QR debe ser más de 0 y menos del monto' });
+  }
 });
 type Formulario = z.infer<typeof schema>;
 
 const AYUDA: Record<MetodoGasto, string> = {
   efectivo: 'Sale del efectivo de tu caja: se descuenta de lo que debe haber al cerrarla.',
   qr: 'Pagado por QR: no toca el efectivo de la caja.',
+  mixto: 'Parte por QR y parte en efectivo: escribe lo pagado por QR; el efectivo se descuenta de tu caja.',
 };
 
 // Registrar un gasto (luz, bolsas, pasajes...). En efectivo sale de la caja abierta.
@@ -45,15 +54,21 @@ export function NuevoGastoModal({ onCerrar }: { onCerrar: () => void }) {
     formState: { errors },
   } = useForm<Formulario>({
     resolver: zodResolver(schema),
-    defaultValues: { categoriaId: 0, descripcion: '', monto: '', metodo: 'efectivo', comprobante: '' },
+    defaultValues: { categoriaId: 0, descripcion: '', monto: '', metodo: 'efectivo', montoQr: '', comprobante: '' },
   });
   const metodo = useWatch({ control, name: 'metodo' });
+  const monto = useWatch({ control, name: 'monto' });
+  const montoQr = useWatch({ control, name: 'montoQr' });
+  // En mixto el efectivo se calcula solo: monto − QR
+  const efectivoMixto = Math.round(Number(monto || 0) * 100) - Math.round(Number(montoQr || 0) * 100);
+  const usaEfectivo = metodo !== 'qr';
   const caja = turno.data;
 
   const enviar = handleSubmit(async (datos) => {
     try {
-      await registrar.mutateAsync(datos);
-      notificar.exito(datos.metodo === 'efectivo' ? `Gasto registrado: Bs ${datos.monto} salieron de la caja` : 'Gasto registrado');
+      const { montoQr: qr, ...resto } = datos;
+      await registrar.mutateAsync({ ...resto, ...(datos.metodo === 'mixto' ? { montoQr: qr } : {}) });
+      notificar.exito(datos.metodo !== 'qr' ? `Gasto registrado: Bs ${datos.monto} salieron de la caja` : 'Gasto registrado');
       onCerrar();
     } catch (error) {
       notificar.error(marcarErroresDeCampos(error, setError, CAMPOS) ? 'Revisa los campos marcados' : error);
@@ -108,15 +123,29 @@ export function NuevoGastoModal({ onCerrar }: { onCerrar: () => void }) {
             {(Object.keys(NOMBRE_METODO) as MetodoGasto[]).map((m) => (
               <label key={m} className={`metodo-gasto${metodo === m ? ' activo' : ''}`}>
                 <input type="radio" value={m} {...register('metodo')} />
-                <i className={`ace-icon fa fa-${m === 'efectivo' ? 'money' : 'qrcode'}`} aria-hidden="true" /> {NOMBRE_METODO[m]}
+                <i className={`ace-icon fa fa-${m === 'efectivo' ? 'money' : m === 'qr' ? 'qrcode' : 'exchange'}`} aria-hidden="true" /> {NOMBRE_METODO[m]}
               </label>
             ))}
           </div>
-          <p className={`nota-stock${metodo === 'efectivo' && !caja ? ' text-danger' : ''}`}>
-            {metodo === 'efectivo' && !turno.isLoading && !caja
+          {metodo === 'mixto' && (
+            <div className={`montos-mixto${errors.montoQr ? ' has-error' : ''}`}>
+              <div className="input-group input-group-sm">
+                <span className="input-group-addon"><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> QR</span>
+                <InputMonto id="gasto-monto-qr" className="form-control text-right" placeholder="0.00" aria-label="Parte por QR" {...register('montoQr')} />
+              </div>
+              <div className="input-group input-group-sm">
+                <span className="input-group-addon"><i className="ace-icon fa fa-money" aria-hidden="true" /> Efectivo</span>
+                <input className="form-control text-right pago-compra-calculado" readOnly tabIndex={-1} aria-label="Parte en efectivo (se calcula sola)"
+                  value={efectivoMixto > 0 ? (efectivoMixto / 100).toFixed(2) : ''} placeholder="0.00" />
+              </div>
+              {errors.montoQr && <small className="help-block">{errors.montoQr.message}</small>}
+            </div>
+          )}
+          <p className={`nota-stock${usaEfectivo && !caja ? ' text-danger' : ''}`}>
+            {usaEfectivo && !turno.isLoading && !caja
               ? 'No tienes una caja abierta: abre tu caja en "Nueva venta" o elige otro medio de pago.'
               : AYUDA[metodo]}
-            {metodo === 'efectivo' && caja && (
+            {usaEfectivo && caja && (
               <>
                 {' '}
                 Ahora hay <strong>Bs {caja.esperado}</strong> en tu caja.

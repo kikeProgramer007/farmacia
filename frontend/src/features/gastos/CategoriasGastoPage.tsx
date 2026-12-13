@@ -26,8 +26,8 @@ const config: ConfigCatalogo<CategoriaGasto, Payload> = {
   aFormulario: (c) => ({ nombre: c.nombre }),
   campos: [{ nombre: 'nombre', etiqueta: 'Nombre', placeholder: 'Ej: Publicidad', maxLength: 80 }],
   columnas: [
-    { titulo: 'Categoría', celda: (c) => c.nombre },
-    { titulo: 'Gastos', className: 'text-center', celda: (c) => <span className={`badge ${c.gastos ? 'badge-info' : 'badge-grey'}`}>{c.gastos ?? 0}</span> },
+    { titulo: 'Categoría', orden: 'nombre', valorOrden: (c) => c.nombre, celda: (c) => c.nombre },
+    { titulo: 'Gastos', className: 'text-center', orden: 'gastos', valorOrden: (c) => c.gastos ?? 0, celda: (c) => <span className={`badge ${c.gastos ? 'badge-info' : 'badge-grey'}`}>{c.gastos ?? 0}</span> },
   ],
   textoBuscable: (c) => c.nombre,
   conteoProductos: false,

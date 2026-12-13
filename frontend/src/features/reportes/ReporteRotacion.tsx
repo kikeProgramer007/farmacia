@@ -6,6 +6,8 @@ import { reportesApi } from './api';
 import { useReporteRotacion } from './hooks';
 import { SelectorPeriodo } from './SelectorPeriodo';
 import { usePeriodo } from './usePeriodo';
+import { useOrdenLocal } from '@/shared/hooks/useOrdenLocal';
+import { ThOrdenable } from '@/shared/ui/ThOrdenable';
 import { AlertaError } from '@/shared/ui/AlertaError';
 
 const OBJETIVOS = [15, 30, 60];
@@ -16,6 +18,14 @@ export function ReporteRotacion() {
   const [objetivo, setObjetivo] = useState(30);
   const [bajando, setBajando] = useState(false);
   const { data, isFetching, error } = useReporteRotacion(periodo.desde, periodo.hasta, objetivo);
+  const puesto = new Map(data?.productos.map((p, i) => [p.id, i + 1]));
+  const tabla = useOrdenLocal(data?.productos, {
+    puesto: (p) => puesto.get(p.id), producto: (p) => p.descripcion, vendidas: (p) => p.unidades, porDia: (p) => p.porDia,
+    stock: (p) => p.stock, diasStock: (p) => p.diasStock, comprar: (p) => p.sugerido, vendido: (p) => Number(p.total.replace(/,/g, '')),
+  });
+  const th = (campo: string, texto: string, className?: string) => (
+    <ThOrdenable campo={campo} orden={tabla.orden} onOrdenar={tabla.ordenar} className={className}>{texto}</ThOrdenable>
+  );
 
   const excel = async () => {
     setBajando(true);
@@ -50,23 +60,23 @@ export function ReporteRotacion() {
           <p className="padding-8 text-muted">No hubo ventas de productos en este período.</p>
         ) : (
           <div className="table-responsive">
-            <table className="table table-condensed table-striped tabla-rotacion">
+            <table className="table table-condensed table-striped tabla-rotacion dataTable">
               <thead>
                 <tr>
-                  <th className="col-id">#</th>
-                  <th>Producto</th>
-                  <th className="text-right">Vendidas</th>
-                  <th className="text-right hidden-xs">Por día</th>
-                  <th className="text-right">Stock</th>
-                  <th className="text-center">Días de stock</th>
-                  <th className="text-right">Comprar</th>
-                  <th className="text-right hidden-xs">Vendido (Bs)</th>
+                  {th('puesto', '#', 'col-id')}
+                  {th('producto', 'Producto')}
+                  {th('vendidas', 'Vendidas', 'text-right')}
+                  {th('porDia', 'Por día', 'text-right hidden-xs')}
+                  {th('stock', 'Stock', 'text-right')}
+                  {th('diasStock', 'Días de stock', 'text-center')}
+                  {th('comprar', 'Comprar', 'text-right')}
+                  {th('vendido', 'Vendido (Bs)', 'text-right hidden-xs')}
                 </tr>
               </thead>
               <tbody>
-                {data?.productos.map((p, i) => (
+                {tabla.filas.map((p) => (
                   <tr key={p.id}>
-                    <td className="col-id">{i + 1}</td>
+                    <td className="col-id">{puesto.get(p.id)}</td>
                     <td><strong className="producto-nombre">{p.descripcion}</strong><small className="producto-sub">{p.codigo} · {p.laboratorio}</small></td>
                     <td className="text-right"><strong>{p.unidades}</strong></td>
                     <td className="text-right hidden-xs">{p.porDia}</td>

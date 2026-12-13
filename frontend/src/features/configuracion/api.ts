@@ -13,6 +13,8 @@ export interface Configuracion {
   cajaDiaAnterior: 'avisar' | 'bloquear';
   /** Avisar al administrador cuando una caja lleva abierta más de estas horas. */
   horasAvisoCaja: number;
+  /** true = las compras pagadas en efectivo salen de la caja abierta de quien las registra. */
+  comprasDescuentanCaja: boolean;
   /** URL del logo de la empresa (null si no tiene). */
   logo: string | null;
 }

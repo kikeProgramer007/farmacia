@@ -4,8 +4,8 @@ import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { bytesExcedidos } from '../common/leer-archivo.js';
 import type { ConfiguracionDto } from './configuracion.schemas.js';
 
-const campos = { nombre: true, telefono: true, email: true, direccion: true, diasPorVencer: true, pieTicket: true, cajaDiaAnterior: true, horasAvisoCaja: true } as const;
-const PREDETERMINADA = { nombre: 'Mi Farmacia', telefono: '', email: '', direccion: '', diasPorVencer: 60, pieTicket: '¡Gracias por su compra!', cajaDiaAnterior: 'avisar', horasAvisoCaja: 12 };
+const campos = { nombre: true, telefono: true, email: true, direccion: true, diasPorVencer: true, pieTicket: true, cajaDiaAnterior: true, horasAvisoCaja: true, comprasDescuentanCaja: true } as const;
+const PREDETERMINADA = { nombre: 'Mi Farmacia', telefono: '', email: '', direccion: '', diasPorVencer: 60, pieTicket: '¡Gracias por su compra!', cajaDiaAnterior: 'avisar', horasAvisoCaja: 12, comprasDescuentanCaja: false };
 
 /** El logo llega reducido desde el navegador; este límite es solo de seguridad. */
 export const MAXIMO_LOGO = 2 * 1024 * 1024;

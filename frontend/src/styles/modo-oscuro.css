@@ -275,3 +275,20 @@ html.modo-oscuro .pharmacy-app .pantalla-bloqueo-caja {
   border-color: var(--o-borde, #333c47);
   box-shadow: none;
 }
+html.modo-oscuro .compartir-opcion:hover, html.modo-oscuro .compartir-opcion:focus-visible { background: var(--o-superficie-2); }
+/* Encabezado ordenado: sin el degradado claro de Ace. */
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th.sorting_asc,
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th.sorting_desc { background-image: none; background-color: var(--o-hover); }
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort]:after { color: #5d6b7a; }
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sort]:hover,
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sorting_],
+html.modo-oscuro .pharmacy-app.tema-compacto .dataTable > thead > tr > th[class*=sorting_]:after { color: var(--o-primario); }
+
+/* Contar stock: textos de las cajas un poco más claros sobre fondo oscuro. */
+html.modo-oscuro .conteo-caja.conteo-faltan .conteo-etiqueta, html.modo-oscuro .conteo-caja.conteo-faltan .conteo-numero { color: #ef8a7c; }
+html.modo-oscuro .conteo-caja.conteo-sobran .conteo-etiqueta, html.modo-oscuro .conteo-caja.conteo-sobran .conteo-numero { color: #9fd17e; }
+html.modo-oscuro .vencimiento-vencido { color: #ef8a7c; }
+html.modo-oscuro .vencimiento-por_vencer { color: #f0b35a; }
+html.modo-oscuro .ficha-foto { background: var(--c-superficie); }
+html.modo-oscuro .metodo-cobro-marca { background: var(--c-superficie); }
+html.modo-oscuro .panel-cobro .cobro-falta, html.modo-oscuro .panel-cobro .cobro-falta .ace-icon { color: #ef8a7c !important; }

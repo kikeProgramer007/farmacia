@@ -39,21 +39,22 @@ export function PanelCobro(props: Props) {
   const cambio = conEfectivo && recibido.trim() !== '' && recibidoCentavos !== null && !falta ? recibidoCentavos - reparto.efectivo : null;
   const puedeCobrar =
     props.hayLineas && !totales.hayErrores && reparto.error === null && (!conEfectivo || (recibidoValido && !falta)) && !props.cobrando;
-  // Billetes que alcanzan para pagar la parte en efectivo (hasta 3 opciones).
-  const sugeridos = BILLETES.filter((b) => b * 100 >= reparto.efectivo).slice(0, 3);
+  // Billetes que alcanzan para pagar la parte en efectivo (dos opciones, junto a "Exacto").
+  const sugeridos = BILLETES.filter((b) => b * 100 > reparto.efectivo).slice(0, 2);
+  const recibidoActual = recibidoCentavos;
 
   return (
     <div className="panel-cobro">
       <div className="cobro-seccion">
-        <span className="cobro-etiqueta">Cliente</span>
+        <span className="cobro-etiqueta"><i className="ace-icon fa fa-user" aria-hidden="true" /> Cliente</span>
         <SelectorCliente cliente={props.cliente} onCambiar={props.onCambiarCliente} />
       </div>
 
       <dl className="cobro-resumen">
-        <div><dt>Productos</dt><dd>{totales.unidades} unid.</dd></div>
-        {totales.servicios > 0 && <div><dt>Servicios</dt><dd>Bs {aMonto(totales.servicios)}</dd></div>}
-        <div><dt>Subtotal</dt><dd>Bs {aMonto(totales.subtotal)}</dd></div>
-        {totales.descuentos > 0 && <div className="descuento"><dt>Descuentos</dt><dd>- Bs {aMonto(totales.descuentos)}</dd></div>}
+        <div><dt><i className="ace-icon fa fa-cube" aria-hidden="true" /> Productos</dt><dd>{totales.unidades} unid.</dd></div>
+        <div><dt><i className="ace-icon fa fa-stethoscope" aria-hidden="true" /> Servicios</dt><dd>Bs {aMonto(totales.servicios)}</dd></div>
+        {totales.descuentos > 0 && <div className="descuento"><dt><i className="ace-icon fa fa-tag" aria-hidden="true" /> Descuentos</dt><dd>- Bs {aMonto(totales.descuentos)}</dd></div>}
+        <div className="cobro-subtotal"><dt><i className="ace-icon fa fa-list-alt" aria-hidden="true" /> Subtotal</dt><dd>Bs {aMonto(totales.subtotal)}</dd></div>
       </dl>
 
       <div className="cobro-total">
@@ -62,45 +63,17 @@ export function PanelCobro(props: Props) {
       </div>
 
       <div className="cobro-seccion">
-        <span className="cobro-etiqueta">Forma de pago</span>
-        <div className="btn-group btn-group-sm btn-group-justified metodo-pago" role="group" aria-label="Forma de pago">
+        <span className="cobro-etiqueta"><i className="ace-icon fa fa-credit-card" aria-hidden="true" /> Forma de pago</span>
+        <div className="metodos-cobro" role="group" aria-label="Forma de pago">
           {METODOS.map((m) => (
-            <div className="btn-group" key={m.id} role="group">
-              <button type="button" className={`btn ${metodo === m.id ? 'btn-primary' : 'btn-default'}`} aria-pressed={metodo === m.id}
-                onClick={() => props.onCambiarMetodo(m.id)}>
-                <i className={`ace-icon fa fa-${m.icono}`} aria-hidden="true" /> {m.texto}
-              </button>
-            </div>
+            <button key={m.id} type="button" className={`metodo-cobro${metodo === m.id ? ' activo' : ''}`} aria-pressed={metodo === m.id}
+              onClick={() => props.onCambiarMetodo(m.id)}>
+              <i className={`ace-icon fa fa-${m.icono}`} aria-hidden="true" /> {m.texto}
+              {metodo === m.id && <i className="ace-icon fa fa-check-circle metodo-cobro-marca" aria-hidden="true" />}
+            </button>
           ))}
         </div>
       </div>
-
-      {metodo === 'mixto' && (
-        <div className={`cobro-seccion${reparto.error && props.montoQr.trim() ? ' has-error' : ''}`}>
-          <label htmlFor="monto-qr" className="cobro-etiqueta">Monto pagado por QR</label>
-          <div className="input-group">
-            <span className="input-group-addon">Bs</span>
-            <InputMonto id="monto-qr" className="form-control text-right" placeholder="0.00"
-              value={props.montoQr} onChange={(e) => props.onCambiarQr(e.target.value)} disabled={!props.hayLineas} />
-          </div>
-          {reparto.error && props.montoQr.trim() ? (
-            <small className="help-block">{reparto.error}</small>
-          ) : (
-            reparto.error === null && (
-              <div className="cobro-reparto" aria-live="polite">
-                <div className="cobro-reparto-item cobro-reparto-qr">
-                  <span><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Por QR</span>
-                  <strong>Bs {aMonto(reparto.qr)}</strong>
-                </div>
-                <div className="cobro-reparto-item cobro-reparto-efectivo">
-                  <span><i className="ace-icon fa fa-money" aria-hidden="true" /> En efectivo</span>
-                  <strong>Bs {aMonto(reparto.efectivo)}</strong>
-                </div>
-              </div>
-            )
-          )}
-        </div>
-      )}
 
       {metodo === 'qr' && props.hayLineas && (
         <div className="alert alert-info alerta-compacta cobro-qr">
@@ -108,39 +81,53 @@ export function PanelCobro(props: Props) {
         </div>
       )}
 
-      {conEfectivo && (
-        <div className={`cobro-seccion${!recibidoValido || falta ? ' has-error' : ''}`}>
-          <label htmlFor="recibido" className="cobro-etiqueta">Efectivo recibido (opcional)</label>
-          <div className="input-group">
-            <span className="input-group-addon">Bs</span>
-            <InputMonto id="recibido" className="form-control input-lg text-right" placeholder="0.00"
+      {metodo !== 'qr' && (
+        <div className="cobro-montos">
+          {metodo === 'mixto' && (
+            <>
+              <div className={`cobro-fila${reparto.error && props.montoQr.trim() ? ' has-error' : ''}`}>
+                <label htmlFor="monto-qr"><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> Monto pagado por QR</label>
+                <InputMonto id="monto-qr" className="form-control text-right" placeholder="Bs 0.00"
+                  value={props.montoQr} onChange={(e) => props.onCambiarQr(e.target.value)} disabled={!props.hayLineas} />
+              </div>
+              {reparto.error && props.montoQr.trim() && <small className="help-block cobro-error">{reparto.error}</small>}
+              <div className="cobro-fila">
+                <span><i className="ace-icon fa fa-money" aria-hidden="true" /> Saldo pendiente en efectivo</span>
+                {/* Se calcula solo: total − QR */}
+                <output className="cobro-calculado" aria-live="polite">Bs {aMonto(reparto.error ? totales.total : reparto.efectivo)}</output>
+              </div>
+            </>
+          )}
+          <div className={`cobro-fila${!recibidoValido || falta ? ' has-error' : ''}`}>
+            <label htmlFor="recibido"><i className="ace-icon fa fa-money" aria-hidden="true" /> Efectivo recibido</label>
+            <InputMonto id="recibido" className="form-control text-right" placeholder="Bs 0.00"
               value={recibido} onChange={(e) => props.onCambiarRecibido(e.target.value)} disabled={!props.hayLineas} />
           </div>
-          {props.hayLineas && (
+          {!recibidoValido && <small className="help-block cobro-error">Monto no válido</small>}
+          {props.hayLineas && conEfectivo && (
             <div className="billetes">
-              <button type="button" className="btn btn-xs btn-default" onClick={() => props.onCambiarRecibido(aMonto(reparto.efectivo))}>Exacto</button>
+              <button type="button" className={`billete${recibidoActual === reparto.efectivo ? ' activo' : ''}`} onClick={() => props.onCambiarRecibido(aMonto(reparto.efectivo))}>Exacto</button>
               {sugeridos.map((b) => (
-                <button key={b} type="button" className="btn btn-xs btn-default" onClick={() => props.onCambiarRecibido(String(b))}>{b}</button>
+                <button key={b} type="button" className={`billete${recibidoActual === b * 100 ? ' activo' : ''}`} onClick={() => props.onCambiarRecibido(String(b))}>{b}</button>
               ))}
             </div>
           )}
-          {!recibidoValido && <small className="help-block">Monto no válido</small>}
-          {falta && recibidoCentavos !== null && <small className="help-block">Faltan Bs {aMonto(reparto.efectivo - recibidoCentavos)}</small>}
+          {conEfectivo && (
+            <div className={`cobro-cambio${falta ? ' cobro-falta' : cambio === null ? ' cobro-cambio-vacio' : ''}`} aria-live="polite">
+              <span><i className="ace-icon fa fa-database" aria-hidden="true" /> {falta ? 'Falta' : 'Cambio'}</span>
+              <strong>
+                Bs {falta && recibidoCentavos !== null ? aMonto(reparto.efectivo - recibidoCentavos) : aMonto(cambio ?? 0)}
+              </strong>
+            </div>
+          )}
         </div>
       )}
 
-      {cambio !== null && (
-        <div className="cobro-cambio">
-          <span>Cambio</span>
-          <strong>Bs {aMonto(cambio)}</strong>
-        </div>
-      )}
-
-      <button type="button" className="btn btn-primary btn-block btn-cobrar" disabled={!puedeCobrar} onClick={props.onCobrar}>
+      <button type="button" className="btn btn-success btn-block btn-cobrar" disabled={!puedeCobrar} onClick={props.onCobrar}>
         {props.cobrando ? (
           <><i className="ace-icon fa fa-spinner fa-spin" aria-hidden="true" /> Registrando…</>
         ) : (
-          <><i className="ace-icon fa fa-check" aria-hidden="true" /> Cobrar <kbd>F9</kbd></>
+          <><i className="ace-icon fa fa-check" aria-hidden="true" /> Cobrar Bs {aMonto(totales.total)} <kbd>F9</kbd></>
         )}
       </button>
     </div>

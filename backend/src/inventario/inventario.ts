@@ -55,13 +55,19 @@ export function filtroAlerta(
 export async function sincronizarExistencia(tx: Prisma.TransactionClient, productoIds: Iterable<number>) {
   for (const productoId of new Set(productoIds)) {
     const suma = await tx.lote.aggregate({ where: { productoId, activo: true }, _sum: { existencia: true } });
-    await tx.producto.update({ where: { id: productoId }, data: { existencia: suma._sum.existencia ?? 0 } });
+    const proximo = await tx.lote.aggregate({ where: { productoId, ...loteConStock, vencimiento: { not: null } }, _min: { vencimiento: true } });
+    await tx.producto.update({
+      where: { id: productoId },
+      data: { existencia: suma._sum.existencia ?? 0, proximoVencimiento: proximo._min.vencimiento },
+    });
   }
 }
 
 /**
- * Si el producto tiene stock en `existencia` pero no hay lotes que lo cubran
- * (stock cargado antes de reactivar lotes), crea un lote "legacy" sin vencimiento.
+ * Deja los lotes del producto de acuerdo con su `existencia` (llamar dentro de la transacción, antes de mover stock):
+ * - Si hay más existencia que en lotes (stock cargado sin lote), crea un lote sin vencimiento con la diferencia.
+ * - Si hay menos (bajas hechas con el ajuste anterior, que no tocaba los lotes), descuenta la diferencia de los
+ *   lotes; si no, al recalcular la existencia esas unidades "reaparecerían".
  */
 export async function asegurarCoberturaLotes(tx: Prisma.TransactionClient, productoId: number) {
   const producto = await tx.producto.findUniqueOrThrow({
@@ -69,19 +75,63 @@ export async function asegurarCoberturaLotes(tx: Prisma.TransactionClient, produ
     select: { existencia: true, precioCompraCentavos: true },
   });
   const suma = await tx.lote.aggregate({ where: { productoId, activo: true }, _sum: { existencia: true } });
-  const enLotes = suma._sum.existencia ?? 0;
-  const faltante = producto.existencia - enLotes;
-  if (faltante > 0) {
+  const diferencia = Math.max(0, producto.existencia) - (suma._sum.existencia ?? 0);
+  if (diferencia > 0) {
     await tx.lote.create({
       data: {
         productoId,
         numero: '',
         vencimiento: null,
-        cantidadInicial: faltante,
-        existencia: faltante,
+        cantidadInicial: diferencia,
+        existencia: diferencia,
         costoCentavos: producto.precioCompraCentavos,
       },
     });
+  } else if (diferencia < 0) {
+    await descontarDeLotes(tx, productoId, -diferencia);
+  }
+}
+
+/**
+ * Ajuste de inventario (corrección por conteo físico) sobre los lotes, para que la existencia y los lotes
+ * nunca se separen. Negativo: descuenta primero de los lotes vencidos y luego del que vence antes.
+ * Positivo: suma al lote más reciente del producto (o a uno nuevo sin vencimiento si no tiene).
+ * Devuelve la existencia final. Lanza un error si se quiere restar más de lo que hay.
+ */
+export async function ajustarLotes(tx: Prisma.TransactionClient, productoId: number, cantidad: number): Promise<number> {
+  await asegurarCoberturaLotes(tx, productoId);
+  if (cantidad < 0) {
+    const suma = await tx.lote.aggregate({ where: { productoId, activo: true }, _sum: { existencia: true } });
+    const hay = suma._sum.existencia ?? 0;
+    if (-cantidad > hay) throw Object.assign(new Error(`No puedes restar ${-cantidad}: el producto tiene ${hay}.`), { codigo: 'STOCK' });
+    await descontarDeLotes(tx, productoId, -cantidad);
+  } else if (cantidad > 0) {
+    const lote = await tx.lote.findFirst({ where: { productoId, activo: true }, orderBy: { id: 'desc' }, select: { id: true } });
+    if (lote) {
+      await tx.lote.update({ where: { id: lote.id }, data: { existencia: { increment: cantidad } } });
+    } else {
+      const producto = await tx.producto.findUniqueOrThrow({ where: { id: productoId }, select: { precioCompraCentavos: true } });
+      await tx.lote.create({ data: { productoId, numero: '', vencimiento: null, cantidadInicial: cantidad, existencia: cantidad, costoCentavos: producto.precioCompraCentavos } });
+    }
+  }
+  await sincronizarExistencia(tx, [productoId]);
+  const producto = await tx.producto.findUniqueOrThrow({ where: { id: productoId }, select: { existencia: true } });
+  return producto.existencia;
+}
+
+/** Baja de unidades de los lotes (incluye vencidos): primero los vencidos y los que vencen antes; sin fecha al final. */
+async function descontarDeLotes(tx: Prisma.TransactionClient, productoId: number, unidades: number) {
+  const lotes = await tx.lote.findMany({
+    where: { productoId, activo: true, existencia: { gt: 0 } },
+    orderBy: ordenLotes,
+    select: { id: true, existencia: true },
+  });
+  let restante = unidades;
+  for (const lote of lotes) {
+    if (restante <= 0) break;
+    const tomado = Math.min(lote.existencia, restante);
+    await tx.lote.update({ where: { id: lote.id }, data: { existencia: { decrement: tomado } } });
+    restante -= tomado;
   }
 }
 

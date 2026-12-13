@@ -16,6 +16,8 @@ import {
   type ExportarProductosQuery,
   type ListadoProductosQuery,
   type ProductoDto,
+  type VistaAjusteQuery,
+  vistaAjusteSchema,
 } from './productos.schemas.js';
 
 // /api/productos   (permiso: productos)
@@ -52,7 +54,7 @@ export class ProductosController {
     return this.productos.obtener(id);
   }
 
-  // POST /api/productos  (stockInicial opcional: unidades que ya están en estantería)
+  // POST /api/productos  (se crea sin stock: la mercadería entra con Nueva compra)
   @Post()
   crear(@Body({ schema: crearProductoSchema }) dto: CrearProductoDto) {
     return this.productos.crear(dto);
@@ -66,6 +68,18 @@ export class ProductosController {
     @UsuarioActual() usuario: UsuarioSesion,
   ) {
     return this.productos.ajustar(id, dto, usuario);
+  }
+
+  // GET /api/productos/:id/lotes -> lotes con stock (ficha "Ver")
+  @Get(':id/lotes')
+  lotes(@Param('id', ParseIntPipe) id: number) {
+    return this.productos.lotes(id);
+  }
+
+  // GET /api/productos/:id/ajustes/vista-previa?cantidad=-5 -> lotes que cambiarían (no guarda nada)
+  @Get(':id/ajustes/vista-previa')
+  vistaPreviaAjuste(@Param('id', ParseIntPipe) id: number, @Query({ schema: vistaAjusteSchema }) query: VistaAjusteQuery) {
+    return this.productos.vistaPreviaAjuste(id, query);
   }
 
   @Patch(':id')

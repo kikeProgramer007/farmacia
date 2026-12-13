@@ -16,11 +16,11 @@ import { Widget } from '@/shared/ui/Widget';
 import { formatearFechaHora, formatearFechaHoraCorta } from '@/features/ventas/fechas';
 import { useProveedores } from '@/features/proveedores/api';
 import { DetalleCompraModal } from './DetalleCompraModal';
-import { IngresoStockModal } from './IngresoStock';
 import { NuevaCompraModal } from './NuevaCompra';
 import { useCompras } from './hooks';
 import { comprasApi } from './api';
 import type { CompraResumen } from './types';
+import { TextoPagoCompra } from './PagoCompra';
 
 interface Filtros {
   estado: 'todas' | 'validas' | 'anuladas';
@@ -31,16 +31,14 @@ interface Filtros {
 
 // Historial de compras (ingresos de mercadería).
 export function ComprasPage() {
-  const listado = useListado(10);
+  const listado = useListado(10, { campo: 'id', dir: 'desc' });
   const filtros = useFiltros<Filtros>({ estado: 'todas', proveedorIds: [], usuarioIds: [], periodo: PERIODOS.mes() }, listado.reiniciarPagina);
   const [detalle, setDetalle] = useState<number | null>(null);
   const [nuevaCompra, setNuevaCompra] = useState(false);
-  const [ingresoStock, setIngresoStock] = useState(false);
   // Al volver a tocar "Compras" en el menú se cierra el modal abierto.
   const { key } = useLocation();
   useEffect(() => {
     setNuevaCompra(false);
-    setIngresoStock(false);
   }, [key]);
   const proveedores = useProveedores();
   const usuarios = useQuery({ queryKey: ['compras', 'usuarios'], queryFn: comprasApi.usuarios, staleTime: 5 * 60_000 });
@@ -57,9 +55,10 @@ export function ComprasPage() {
   const b = filtros.borrador;
 
   const columnas: Columna<CompraResumen>[] = [
-    { titulo: 'N°', celda: (c) => <span className="codigo-barras">{String(c.id).padStart(5, '0')}</span> },
+    { titulo: 'N°', orden: 'id', celda: (c) => <span className="codigo-barras">{String(c.id).padStart(5, '0')}</span> },
     {
       titulo: 'Fecha',
+      orden: 'fecha',
       celda: (c) => (
         <>
           <span className="hidden-xs">{formatearFechaHora(c.fecha)}</span>
@@ -77,12 +76,13 @@ export function ComprasPage() {
           <span className="label label-success label-sm">Compra</span>
         ),
     },
-    { titulo: 'Proveedor', celda: (c) => c.proveedor || <span className="text-muted">—</span> },
-    { titulo: 'Factura', ocultarEnMovil: true, celda: (c) => c.documento || <span className="text-muted">—</span> },
-    { titulo: 'Registró', ocultarEnMovil: true, celda: (c) => c.usuario },
-    { titulo: 'Productos', ocultarEnMovil: true, className: 'text-center', celda: (c) => <span className="badge badge-grey">{c.productos}</span> },
+    { titulo: 'Proveedor', orden: 'proveedor', celda: (c) => c.proveedor || <span className="text-muted">—</span> },
+    { titulo: 'Factura', orden: 'documento', ocultarEnMovil: true, celda: (c) => c.documento || <span className="text-muted">—</span> },
+    { titulo: 'Registró', orden: 'usuario', ocultarEnMovil: true, celda: (c) => c.usuario },
+    { titulo: 'Productos', orden: 'productos', ocultarEnMovil: true, className: 'text-center', celda: (c) => <span className="badge badge-grey">{c.productos}</span> },
     {
       titulo: 'Total (Bs)',
+      orden: 'total',
       className: 'text-right',
       celda: (c) =>
         c.anulada ? (
@@ -91,6 +91,7 @@ export function ComprasPage() {
           <strong>{c.total}</strong>
         ),
     },
+    { titulo: 'Pago', ocultarEnMovil: true, celda: (c) => <TextoPagoCompra pago={c.pago} /> },
     {
       titulo: 'Ver',
       className: 'col-acciones',
@@ -118,12 +119,7 @@ export function ComprasPage() {
         icono="truck"
         acciones={
           <>
-            <Tooltip texto="Mercadería que llegó: cantidad, costo y fechas (vence y comprado)">
-              <button type="button" className="btn btn-sm btn-white btn-success btn-accion" onClick={() => setIngresoStock(true)}>
-                <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Ingreso de stock
-              </button>
-            </Tooltip>{' '}
-            <Tooltip texto="Compra con proveedor; también registra lotes con fechas">
+            <Tooltip texto="Mercadería que llegó: proveedor y factura opcionales; cada línea es un lote con su vencimiento">
               <button type="button" className="btn btn-sm btn-primary btn-accion" onClick={() => setNuevaCompra(true)}>
                 <i className="ace-icon fa fa-plus" aria-hidden="true" /> Nueva compra
               </button>
@@ -138,7 +134,7 @@ export function ComprasPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Compras"
           archivo="compras"
-          exportar={(formato) => exportar('/compras/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/compras/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Estado" id="f-estado" ancho="sm">
             <select id="f-estado" className="form-control input-sm" value={b.estado} onChange={(e) => filtros.cambiar('estado', e.target.value as Filtros['estado'])}>
@@ -181,10 +177,11 @@ export function ComprasPage() {
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
       {detalle !== null && <DetalleCompraModal compraId={detalle} onCerrar={() => setDetalle(null)} />}
-      {ingresoStock && <IngresoStockModal onCerrar={() => setIngresoStock(false)} />}
       {nuevaCompra && <NuevaCompraModal onCerrar={() => setNuevaCompra(false)} />}
     </>
   );

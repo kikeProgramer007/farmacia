@@ -4,6 +4,8 @@ import { Tooltip, type TonoTooltip } from './Tooltip';
 // Íconos de acción por fila, al estilo "action-buttons" de Ace.
 interface Props {
   nombre: string;
+  /** Ver la ficha (solo lectura). Va primero, como en Ace: ver, editar, eliminar. */
+  onVer?: () => void;
   onEditar?: () => void;
   onEliminar?: () => void;
   deshabilitado?: boolean;
@@ -17,9 +19,10 @@ const TONO_POR_COLOR: Record<'blue' | 'red' | 'orange', TonoTooltip> = {
   orange: 'warning',
 };
 
-export function BotonesFila({ nombre, onEditar, onEliminar, deshabilitado, children }: Props) {
+export function BotonesFila({ nombre, onVer, onEditar, onEliminar, deshabilitado, children }: Props) {
   return (
     <div className="action-buttons">
+      {onVer && <BotonIcono icono="search-plus" titulo="Ver" etiqueta={`Ver ${nombre}`} color="blue" onClick={onVer} deshabilitado={deshabilitado} />}
       {onEditar && <BotonIcono icono="pencil" titulo="Editar" etiqueta={`Editar ${nombre}`} color="blue" onClick={onEditar} deshabilitado={deshabilitado} />}
       {children}
       {onEliminar && <BotonIcono icono="trash-o" titulo="Eliminar" etiqueta={`Eliminar ${nombre}`} color="red" onClick={onEliminar} deshabilitado={deshabilitado} />}

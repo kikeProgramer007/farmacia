@@ -15,7 +15,7 @@ const config: ConfigCatalogo<Tipo, TipoPayload> = {
   vacio: { nombre: '' },
   aFormulario: (t) => ({ nombre: t.nombre }),
   campos: [{ nombre: 'nombre', etiqueta: 'Nombre', placeholder: 'Ej: Analgésicos', maxLength: 50 }],
-  columnas: [{ titulo: 'Nombre', celda: (t) => t.nombre }],
+  columnas: [{ titulo: 'Nombre', orden: 'nombre', valorOrden: (t) => t.nombre, celda: (t) => t.nombre }],
   textoBuscable: (t) => t.nombre,
   exportar: 'tipos',
 };

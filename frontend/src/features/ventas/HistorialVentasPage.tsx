@@ -27,7 +27,7 @@ interface Filtros {
 }
 
 export function HistorialVentasPage() {
-  const listado = useListado(10);
+  const listado = useListado(10, { campo: 'id', dir: 'desc' });
   const filtros = useFiltros<Filtros>({ estado: 'todas', metodos: [], usuarioIds: [], cliente: null, periodo: PERIODOS.hoy() }, listado.reiniciarPagina);
   const [detalle, setDetalle] = useState<number | null>(null);
   const [textoCliente, setTextoCliente] = useState('');
@@ -48,9 +48,10 @@ export function HistorialVentasPage() {
   const b = filtros.borrador;
 
   const columnas: Columna<VentaResumen>[] = [
-    { titulo: 'N°', celda: (v) => <span className="codigo-barras">{String(v.id).padStart(6, '0')}</span> },
+    { titulo: 'N°', orden: 'id', celda: (v) => <span className="codigo-barras">{String(v.id).padStart(6, '0')}</span> },
     {
       titulo: 'Fecha',
+      orden: 'fecha',
       celda: (v) => (
         <>
           <span className="hidden-xs">{formatearFechaHora(v.fecha)}</span>
@@ -58,9 +59,9 @@ export function HistorialVentasPage() {
         </>
       ),
     },
-    { titulo: 'Cliente', celda: (v) => v.cliente },
-    { titulo: 'Atendió', ocultarEnMovil: true, celda: (v) => v.usuario },
-    { titulo: 'Productos', ocultarEnMovil: true, className: 'text-center', celda: (v) => <span className="badge badge-grey">{v.productos}</span> },
+    { titulo: 'Cliente', orden: 'cliente', celda: (v) => v.cliente },
+    { titulo: 'Atendió', orden: 'usuario', ocultarEnMovil: true, celda: (v) => v.usuario },
+    { titulo: 'Productos', orden: 'productos', ocultarEnMovil: true, className: 'text-center', celda: (v) => <span className="badge badge-grey">{v.productos}</span> },
     {
       titulo: 'Pago',
       ocultarEnMovil: true,
@@ -80,6 +81,7 @@ export function HistorialVentasPage() {
     },
     {
       titulo: 'Total (Bs)',
+      orden: 'total',
       className: 'text-right',
       celda: (v) =>
         v.anulada ? (
@@ -120,7 +122,7 @@ export function HistorialVentasPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Historial de ventas"
           archivo="ventas"
-          exportar={(formato) => exportar('/ventas/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/ventas/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Estado" id="f-estado" ancho="sm">
             <select id="f-estado" className="form-control input-sm" value={b.estado} onChange={(e) => filtros.cambiar('estado', e.target.value as EstadoVenta)}>
@@ -174,6 +176,8 @@ export function HistorialVentasPage() {
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
 

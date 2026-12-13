@@ -13,7 +13,7 @@ import { paginarLocal } from '@/shared/lib/paginarLocal';
 import { BotonesFila } from '@/shared/ui/BotonesFila';
 import { Campo } from '@/shared/ui/Campo';
 import { Modal } from '@/shared/ui/Modal';
-import { TablaPaginada, type Columna } from '@/shared/ui/TablaPaginada';
+import { TablaPaginada, valorDeColumna, type Columna } from '@/shared/ui/TablaPaginada';
 import { Tooltip } from '@/shared/ui/Tooltip';
 import { Widget } from '@/shared/ui/Widget';
 import type { ApiCatalogo } from './api';
@@ -32,6 +32,8 @@ export interface CampoCatalogo<F> {
   /** Ej: "Bs" para montos (se muestra a la izquierda del campo). */
   prefijo?: string;
   inputMode?: 'decimal' | 'numeric' | 'text';
+  /** Si viene, el campo es una grilla de íconos para elegir uno (valor = nombre del ícono sin "fa-"). */
+  iconos?: readonly { valor: string; texto: string }[];
 }
 
 export interface ConfigCatalogo<T extends RegistroCatalogo, F extends FieldValues> {
@@ -82,13 +84,15 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
   };
 
   const columnas: Columna<T>[] = [
-    { titulo: '#', ocultarEnMovil: true, celda: (r) => r.id, className: 'col-id' },
+    { titulo: '#', ocultarEnMovil: true, orden: 'id', valorOrden: (r) => r.id, celda: (r) => r.id, className: 'col-id' },
     ...config.columnas,
     ...(config.conteoProductos === false
       ? []
       : [{
           titulo: 'Productos',
           className: 'text-center',
+          orden: 'productos',
+          valorOrden: (r: T) => r.productos ?? 0,
           celda: (r: T) => <span className={`badge ${(r.productos ?? 0) > 0 ? 'badge-info' : 'badge-grey'}`}>{r.productos ?? 0}</span>,
         }]),
     ...(editable
@@ -127,7 +131,7 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
         <TablaPaginada
           ocultarBuscador
           columnas={columnas}
-          resultado={paginarLocal(consulta.data, listado.parametros, config.textoBuscable)}
+          resultado={paginarLocal(consulta.data, listado.parametros, config.textoBuscable, valorDeColumna(columnas))}
           cargando={consulta.isFetching}
           error={consulta.isError ? consulta.error : null}
           claveFila={(r) => r.id}
@@ -136,6 +140,8 @@ export function CatalogoPage<T extends RegistroCatalogo, F extends FieldValues>(
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
 
@@ -214,7 +220,17 @@ function FormularioCatalogo<T extends RegistroCatalogo, F extends FieldValues>({
           const id = `${config.singular}-${campo.nombre}`;
           return (
             <Campo key={campo.nombre} id={id} etiqueta={campo.etiqueta} error={typeof error === 'string' ? error : undefined}>
-              {campo.prefijo ? (
+              {campo.iconos ? (
+                <div className="selector-iconos" role="radiogroup" aria-label={campo.etiqueta}>
+                  {campo.iconos.map((ic) => (
+                    <label key={ic.valor} className="selector-icono" title={ic.texto}>
+                      <input type="radio" value={ic.valor} {...register(campo.nombre)} />
+                      <span className="selector-icono-caja"><i className={`ace-icon fa fa-${ic.valor}`} aria-hidden="true" /></span>
+                      <span className="sr-only">{ic.texto}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : campo.prefijo ? (
                 <div className="input-group">
                   <span className="input-group-addon">{campo.prefijo}</span>
                   <input id={id} className="form-control" placeholder={campo.placeholder} maxLength={campo.maxLength} inputMode={campo.inputMode} {...register(campo.nombre)} />

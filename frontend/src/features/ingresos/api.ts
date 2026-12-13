@@ -2,8 +2,8 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import { http } from '@/shared/api/http';
 import type { Paginado, ParametrosListado } from '@/shared/api/types';
 
-export type MetodoIngreso = 'efectivo' | 'qr';
-export const NOMBRE_METODO: Record<MetodoIngreso, string> = { efectivo: 'Efectivo (a la caja)', qr: 'QR' };
+export type MetodoIngreso = 'efectivo' | 'qr' | 'mixto';
+export const NOMBRE_METODO: Record<MetodoIngreso, string> = { efectivo: 'Efectivo (a la caja)', qr: 'QR', mixto: 'Mixto' };
 
 export interface Ingreso {
   id: number;
@@ -12,6 +12,9 @@ export interface Ingreso {
   descripcion: string;
   monto: string;
   metodo: MetodoIngreso;
+  /** Partes del pago (en mixto, las dos) */
+  montoEfectivo: string;
+  montoQr: string;
   comprobante: string;
   usuario: { id: number; nombre: string };
   /** Recibido en efectivo en una caja (sumó al efectivo esperado). */
@@ -44,10 +47,12 @@ export interface NuevoIngreso {
   descripcion: string;
   monto: string;
   metodo: MetodoIngreso;
+  /** Solo en mixto: la parte por QR (el resto es efectivo) */
+  montoQr?: string;
   comprobante: string;
 }
 
-export type ListadoIngresos = Paginado<Ingreso> & { totalIngresado: string; ingresosValidos: number; porMetodo: Record<MetodoIngreso, string> };
+export type ListadoIngresos = Paginado<Ingreso> & { totalIngresado: string; ingresosValidos: number; porMetodo: { efectivo: string; qr: string } };
 
 export const ingresosApi = {
   listar: (params: ParametrosIngresos, signal?: AbortSignal) => http<ListadoIngresos>('/ingresos', { query: { ...params }, signal }),

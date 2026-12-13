@@ -15,6 +15,8 @@ export interface ColumnaExport {
   ancho: number;
   /** texto (predeterminado) | entero | dinero (2 decimales) | fecha | fechaHora */
   tipo?: 'texto' | 'entero' | 'dinero' | 'fecha' | 'fechaHora';
+  /** Alineación en el Excel (predeterminada: números a la derecha, fechas al centro, texto a la izquierda). */
+  alinear?: 'left' | 'center' | 'right';
 }
 
 export interface FiltroAplicado {
@@ -35,7 +37,7 @@ export interface Exportable {
   /** Fila de totales al final de la tabla. */
   pie?: Celda[];
   /** Resalta filas (ej: ventas anuladas en gris, vencidos en rojo). */
-  resaltar?: (fila: Celda[]) => 'rojo' | 'gris' | undefined;
+  resaltar?: (fila: Celda[]) => 'rojo' | 'naranja' | 'gris' | undefined;
   /** Hoja horizontal en el PDF (muchas columnas). */
   horizontal?: boolean;
   /** true si se recortó en MAXIMO_FILAS. */

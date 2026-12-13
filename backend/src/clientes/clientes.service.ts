@@ -1,10 +1,17 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
-import { paginar } from '../common/paginacion.js';
+import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { aMonto } from '../common/dinero.js';
 import { CLIENTE_GENERAL_ID, type ClienteDto, type ExportarClientesQuery, type ListadoClientesQuery } from './clientes.schemas.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
+
+/** Columnas por las que se puede ordenar el listado (?orden=…&dir=asc|desc). */
+const ORDEN_CLIENTES: Record<string, (d: Direccion) => Prisma.ClienteOrderByWithRelationInput> = {
+  nombre: (d) => ({ nombre: d }),
+  telefono: (d) => ({ telefono: d }),
+  direccion: (d) => ({ direccion: d }),
+};
 
 type Filtros = Omit<ListadoClientesQuery, 'pagina' | 'porPagina'>;
 
@@ -50,7 +57,7 @@ export class ClientesService {
     const clientes = await this.prisma.cliente.findMany({
       where: this.filtroListado(query),
       select: { ...campos, _count: { select: { ventas: { where: ventasDelPeriodo(query) } } } },
-      orderBy: [{ nombre: 'asc' }],
+      orderBy: ordenListado(query, ORDEN_CLIENTES, [{ nombre: 'asc' }]),
       take: MAXIMO_FILAS + 1,
     });
     const lista = clientes.slice(0, MAXIMO_FILAS);
@@ -83,8 +90,8 @@ export class ClientesService {
       this.prisma.cliente.findMany({
         where,
         select: { ...campos, _count: { select: { ventas: { where: ventasDelPeriodo(query) } } } },
-        // El cliente general siempre primero, luego por nombre.
-        orderBy: [{ id: 'asc' }],
+        // Sin orden elegido: el cliente general primero (id 1) y luego por antigüedad.
+        orderBy: ordenListado(query, ORDEN_CLIENTES, [{ id: 'asc' }]),
         skip: (query.pagina - 1) * query.porPagina,
         take: query.porPagina,
       }),

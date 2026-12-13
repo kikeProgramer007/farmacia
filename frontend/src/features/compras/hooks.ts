@@ -34,6 +34,8 @@ export function useRegistrarCompra() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: comprasKeys.todas });
       void queryClient.invalidateQueries({ queryKey: ['productos'] });
+      // Si el efectivo salió de la caja, cambia el efectivo esperado y el arqueo.
+      void queryClient.invalidateQueries({ queryKey: ['ventas'] });
     },
   });
 }
@@ -46,6 +48,7 @@ export function useAnularCompra() {
       queryClient.setQueryData(comprasKeys.detalle(compra.id), compra);
       void queryClient.invalidateQueries({ queryKey: comprasKeys.todas });
       void queryClient.invalidateQueries({ queryKey: ['productos'] });
+      void queryClient.invalidateQueries({ queryKey: ['ventas'] });
     },
   });
 }

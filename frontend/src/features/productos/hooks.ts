@@ -46,3 +46,22 @@ export function useAjustarStock(productoId: number) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: productosKeys.todos }),
   });
 }
+
+/** Qué lotes cambiarían con la corrección (no guarda nada). Solo consulta cuando hay diferencia. */
+export function useVistaAjuste(productoId: number, cantidad: number) {
+  return useQuery({
+    queryKey: [...productosKeys.todos, 'vista-ajuste', productoId, cantidad] as const,
+    queryFn: ({ signal }) => productosApi.vistaAjuste(productoId, cantidad, signal),
+    enabled: cantidad !== 0,
+    placeholderData: keepPreviousData,
+    staleTime: 0,
+  });
+}
+
+/** Lotes con stock del producto (ficha "Ver"). */
+export function useLotesProducto(productoId: number) {
+  return useQuery({
+    queryKey: [...productosKeys.todos, 'lotes', productoId] as const,
+    queryFn: ({ signal }) => productosApi.lotes(productoId, signal),
+  });
+}

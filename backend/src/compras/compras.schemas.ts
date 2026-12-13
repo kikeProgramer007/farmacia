@@ -10,6 +10,10 @@ const fechaOpcional = (msg: string) =>
     .default(null)
     .transform((v) => (v === '' || v === undefined ? null : v));
 
+/** Formas de pago de una compra (las mismas de la venta). */
+export const METODOS_PAGO_COMPRA = ['efectivo', 'qr', 'mixto'] as const;
+export type MetodoPagoCompra = (typeof METODOS_PAGO_COMPRA)[number];
+
 const itemSchema = z.object({
   productoId: z.coerce.number({ error: 'Producto no válido' }).int().min(1, 'Producto no válido'),
   cantidad: z.coerce.number({ error: 'Ingresa la cantidad' }).int('La cantidad debe ser un número entero').min(1, 'La cantidad mínima es 1').max(1_000_000),
@@ -34,6 +38,11 @@ export const crearCompraSchema = z.object({
   // Fecha de la compra (aaaa-mm-dd). Se aplica a la cabecera y, si el ítem no trae comprado, a cada lote.
   fecha: z.iso.date('Fecha de compra no válida').optional(),
   items: z.array(itemSchema, { error: 'Agrega productos a la compra' }).min(1, 'Agrega al menos un producto').max(300),
+  // Forma de pago. En "mixto" se indica cuánto fue en efectivo; el resto es QR.
+  metodoPago: z.enum(METODOS_PAGO_COMPRA, { error: 'Elige la forma de pago: efectivo, QR o mixto' }).optional().default('efectivo'),
+  pagoEfectivo: montoSchema('Ingresa cuánto se pagó en efectivo').optional(),
+  // Switch de la compra: el efectivo sale de la caja de quien registra. Solo vale si Configuración > Control de caja lo habilita.
+  descontarDeCaja: z.boolean({ error: 'Valor no válido' }).optional().default(false),
 });
 export type CrearCompraDto = z.infer<typeof crearCompraSchema>;
 

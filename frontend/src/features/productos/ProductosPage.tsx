@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useAuth } from '@/features/auth/AuthContext';
-import { IngresoStockModal } from '@/features/compras/IngresoStock';
+import { NuevaCompraModal } from '@/features/compras/NuevaCompra';
 import { useLaboratorios, usePresentaciones, useTipos } from '@/features/catalogos/hooks';
 import { useListado } from '@/shared/hooks/useListado';
 import { useFiltros } from '@/shared/hooks/useFiltros';
@@ -16,6 +16,7 @@ import { ProductoModal } from './ProductoModal';
 import { ProductosTabla } from './ProductosTabla';
 import { AjusteStockModal } from './LotesModal';
 import { ImportarProductosModal } from './ImportarProductosModal';
+import { ProductoFichaModal, type PestanaFicha } from './ProductoFichaModal';
 import type { AlertaProducto, Producto } from './types';
 
 interface Filtros {
@@ -46,8 +47,9 @@ export function ProductosPage() {
   // undefined = modal cerrado | null = nuevo | Producto = editando
   const [enModal, setEnModal] = useState<Producto | null | undefined>(undefined);
   const [ajustando, setAjustando] = useState<Producto | null>(null);
+  const [viendo, setViendo] = useState<{ producto: Producto; pestana: PestanaFicha } | null>(null);
   const [importando, setImportando] = useState(false);
-  const [ingresoStock, setIngresoStock] = useState(false);
+  const [comprando, setComprando] = useState(false);
 
   const f = filtros.aplicados;
   const b = filtros.borrador;
@@ -84,9 +86,9 @@ export function ProductosPage() {
             )}{' '}
             {puede('compras') && (
               <>
-                <Tooltip texto="Ingreso de stock: mercadería nueva con fechas de lote">
-                  <button type="button" className="btn btn-sm btn-white btn-info btn-accion" onClick={() => setIngresoStock(true)}>
-                    <i className="ace-icon fa fa-cubes" aria-hidden="true" /> Ingreso de stock
+                <Tooltip texto="Nueva compra: mercadería que llegó, con proveedor (opcional), costo y vencimiento por lote">
+                  <button type="button" className="btn btn-sm btn-white btn-info btn-accion" onClick={() => setComprando(true)}>
+                    <i className="ace-icon fa fa-truck" aria-hidden="true" /> Nueva compra
                   </button>
                 </Tooltip>{' '}
               </>
@@ -111,7 +113,7 @@ export function ProductosPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Catálogo de productos"
           archivo="productos"
-          exportar={(formato) => exportar('/productos/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/productos/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Stock" id="f-stock" ancho="sm">
             <select id="f-stock" className="form-control input-sm" value={b.stock} onChange={(e) => filtros.cambiar('stock', e.target.value as Filtros['stock'])}>
@@ -144,16 +146,29 @@ export function ProductosPage() {
           onBuscar={listado.setBusqueda}
           ocultarBuscador
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
           onCambiarPorPagina={listado.setPorPagina}
           onEditar={puede('productos') ? setEnModal : undefined}
           onAjustar={setAjustando}
+          onVer={(producto, pestana = 'datos') => setViendo({ producto, pestana })}
         />
       </Widget>
 
       {enModal !== undefined && <ProductoModal producto={enModal} onCerrar={() => setEnModal(undefined)} />}
       {importando && <ImportarProductosModal onCerrar={() => setImportando(false)} />}
+      {viendo && (
+        <ProductoFichaModal
+          producto={viendo.producto}
+          pestanaInicial={viendo.pestana}
+          onCerrar={() => setViendo(null)}
+          // Desde la ficha se pasa a editar o a contar: se cierra la ficha y se abre el otro modal.
+          onEditar={puede('productos') ? (p) => { setViendo(null); setEnModal(p); } : undefined}
+          onContar={(p) => { setViendo(null); setAjustando(p); }}
+        />
+      )}
       {ajustando && <AjusteStockModal producto={ajustando} onCerrar={() => setAjustando(null)} />}
-      {ingresoStock && <IngresoStockModal onCerrar={() => setIngresoStock(false)} />}
+      {comprando && <NuevaCompraModal onCerrar={() => setComprando(false)} />}
     </>
   );
 }

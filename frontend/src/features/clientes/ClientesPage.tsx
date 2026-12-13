@@ -46,6 +46,7 @@ export function ClientesPage() {
   const columnas: Columna<Cliente>[] = [
     {
       titulo: 'Cliente',
+      orden: 'nombre',
       celda: (c) => (
         <div className="celda-persona">
           <span className="avatar-iniciales">{iniciales(c.nombre)}</span>
@@ -56,8 +57,8 @@ export function ClientesPage() {
         </div>
       ),
     },
-    { titulo: 'Teléfono', celda: (c) => c.telefono || <span className="text-muted">—</span> },
-    { titulo: 'Dirección', ocultarEnMovil: true, celda: (c) => c.direccion || <span className="text-muted">—</span> },
+    { titulo: 'Teléfono', orden: 'telefono', celda: (c) => c.telefono || <span className="text-muted">—</span> },
+    { titulo: 'Dirección', orden: 'direccion', ocultarEnMovil: true, celda: (c) => c.direccion || <span className="text-muted">—</span> },
     { titulo: 'Compras', ocultarEnMovil: true, className: 'text-center', celda: (c) => <span className={`badge ${c.ventas ? 'badge-info' : 'badge-grey'}`}>{c.ventas}</span> },
     { titulo: 'Total comprado (Bs)', ocultarEnMovil: true, className: 'text-right', celda: (c) => (c.ventas ? <strong>{c.totalComprado}</strong> : <span className="text-muted">—</span>) },
     {
@@ -94,7 +95,7 @@ export function ClientesPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Clientes"
           archivo="clientes"
-          exportar={(formato) => exportar('/clientes/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/clientes/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Compras" id="f-compras" ancho="md">
             <select id="f-compras" className="form-control input-sm" value={filtros.borrador.compras} onChange={(e) => filtros.cambiar('compras', e.target.value as Filtros['compras'])}>
@@ -119,6 +120,8 @@ export function ClientesPage() {
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
       {enModal !== undefined && <ClienteModal cliente={enModal} onCerrar={() => setEnModal(undefined)} />}

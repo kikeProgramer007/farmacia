@@ -25,11 +25,11 @@ interface Filtros {
   periodo: Periodo;
 }
 
-const COLOR_METODO: Record<MetodoGasto, string> = { efectivo: 'label-success', qr: 'label-info' };
+const COLOR_METODO: Record<MetodoGasto, string> = { efectivo: 'label-success', qr: 'label-info', mixto: 'label-warning' };
 
 // Gastos de la farmacia: los de efectivo salen de la caja abierta.
 export function GastosPage() {
-  const listado = useListado(10);
+  const listado = useListado(10, { campo: 'id', dir: 'desc' });
   const filtros = useFiltros<Filtros>({ estado: 'todos', categoriaIds: [], metodos: [], usuarioIds: [], periodo: PERIODOS.mes() }, listado.reiniciarPagina);
   const [nuevo, setNuevo] = useState(false);
   const [detalle, setDetalle] = useState<number | null>(null);
@@ -51,9 +51,10 @@ export function GastosPage() {
   const periodo = textoPeriodo(f.periodo).toLowerCase();
 
   const columnas: Columna<Gasto>[] = [
-    { titulo: 'N°', celda: (g) => <span className="codigo-barras">{String(g.id).padStart(5, '0')}</span> },
+    { titulo: 'N°', orden: 'id', celda: (g) => <span className="codigo-barras">{String(g.id).padStart(5, '0')}</span> },
     {
       titulo: 'Fecha',
+      orden: 'fecha',
       celda: (g) => (
         <>
           <span className="hidden-xs">{formatearFechaHora(g.fecha)}</span>
@@ -63,6 +64,7 @@ export function GastosPage() {
     },
     {
       titulo: 'Gasto',
+      orden: 'descripcion',
       celda: (g) => (
         <>
           <strong className="producto-nombre">{g.descripcion}</strong>
@@ -70,10 +72,11 @@ export function GastosPage() {
         </>
       ),
     },
-    { titulo: 'Pago', ocultarEnMovil: true, className: 'text-center', celda: (g) => <span className={`label label-sm ${COLOR_METODO[g.metodo]}`}>{NOMBRE_METODO[g.metodo]}</span> },
-    { titulo: 'Registró', ocultarEnMovil: true, celda: (g) => g.usuario.nombre },
+    { titulo: 'Pago', orden: 'metodo', ocultarEnMovil: true, className: 'text-center', celda: (g) => <span className={`label label-sm ${COLOR_METODO[g.metodo]}`}>{NOMBRE_METODO[g.metodo]}</span> },
+    { titulo: 'Registró', orden: 'usuario', ocultarEnMovil: true, celda: (g) => g.usuario.nombre },
     {
       titulo: 'Monto (Bs)',
+      orden: 'monto',
       className: 'text-right',
       celda: (g) =>
         g.anulado ? (
@@ -111,7 +114,7 @@ export function GastosPage() {
           onBuscar={listado.setBusqueda}
           tituloExportacion="Gastos"
           archivo="gastos"
-          exportar={(formato) => exportar('/gastos/exportar', formato, { ...parametros, q: listado.parametros.q })}
+          exportar={(formato) => exportar('/gastos/exportar', formato, { ...parametros, q: listado.parametros.q, orden: listado.parametros.orden, dir: listado.parametros.dir })}
         >
           <CampoFiltro etiqueta="Estado" id="f-estado" ancho="sm">
             <select id="f-estado" className="form-control input-sm" value={b.estado} onChange={(e) => filtros.cambiar('estado', e.target.value as Filtros['estado'])}>
@@ -145,6 +148,8 @@ export function GastosPage() {
           porPagina={listado.parametros.porPagina}
           onCambiarPorPagina={listado.setPorPagina}
           onCambiarPagina={listado.setPagina}
+          orden={listado.orden}
+          onOrdenar={listado.ordenar}
         />
       </Widget>
 
