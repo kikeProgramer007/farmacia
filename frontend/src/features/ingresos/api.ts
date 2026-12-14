@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http } from '@/shared/api/http';
 import type { Paginado, ParametrosListado } from '@/shared/api/types';
 
@@ -8,6 +8,7 @@ export const NOMBRE_METODO: Record<MetodoIngreso, string> = { efectivo: 'Efectiv
 export interface Ingreso {
   id: number;
   fecha: string;
+  turnoId: number | null;
   categoria: { id: number; nombre: string };
   descripcion: string;
   monto: string;
@@ -15,7 +16,6 @@ export interface Ingreso {
   /** Partes del pago (en mixto, las dos) */
   montoEfectivo: string;
   montoQr: string;
-  comprobante: string;
   usuario: { id: number; nombre: string };
   /** Recibido en efectivo en una caja (sumó al efectivo esperado). */
   aCaja: boolean;
@@ -38,6 +38,7 @@ export interface ParametrosIngresos extends ParametrosListado {
   categoriaIds?: string;
   metodos?: string;
   usuarioIds?: string;
+  turnoId?: number;
   desde?: string;
   hasta?: string;
 }
@@ -49,7 +50,6 @@ export interface NuevoIngreso {
   metodo: MetodoIngreso;
   /** Solo en mixto: la parte por QR (el resto es efectivo) */
   montoQr?: string;
-  comprobante: string;
 }
 
 export type ListadoIngresos = Paginado<Ingreso> & { totalIngresado: string; ingresosValidos: number; porMetodo: { efectivo: string; qr: string } };
@@ -61,6 +61,7 @@ export const ingresosApi = {
   anular: ({ id, ...body }: { id: number; tipo: string; descripcion: string }) => http<Ingreso>(`/ingresos/${id}/anular`, { method: 'POST', body }),
   usuarios: () => http<{ id: number; nombre: string }[]>('/ingresos/usuarios'),
   categorias: () => http<CategoriaIngreso[]>('/categorias-ingreso'),
+  crearCategoria: (datos: { nombre: string }) => http<CategoriaIngreso>('/categorias-ingreso', { method: 'POST', body: datos }),
 };
 
 export const ingresosKeys = {
@@ -69,8 +70,8 @@ export const ingresosKeys = {
   categorias: ['ingresos', 'categorias'] as const,
 };
 
-export function useIngresos(params: ParametrosIngresos) {
-  return useQuery({ queryKey: ingresosKeys.listado(params), queryFn: ({ signal }) => ingresosApi.listar(params, signal), placeholderData: keepPreviousData });
+export function useIngresos(params: ParametrosIngresos, enabled = true) {
+  return useQuery({ queryKey: ingresosKeys.listado(params), queryFn: ({ signal }) => ingresosApi.listar(params, signal), enabled });
 }
 
 export function useCategoriasIngreso() {

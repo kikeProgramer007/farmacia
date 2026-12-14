@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { nombreCaja } from '@/features/caja/MovimientosCaja';
 import { useAuth } from '@/features/auth/AuthContext';
 import { Modal } from '@/shared/ui/Modal';
 import { AlertaError } from '@/shared/ui/AlertaError';
@@ -75,7 +76,7 @@ export function DetalleGastoModal({ gastoId, onCerrar }: { gastoId: number; onCe
               <tr><th>Descripción</th><td>{g.descripcion}</td></tr>
               <tr><th>Monto</th><td><strong className="bigger-120">Bs {g.monto}</strong></td></tr>
               <tr><th>Pago</th><td>{NOMBRE_METODO[g.metodo]}{g.metodo === 'mixto' && <span className="text-muted"> (efectivo {g.montoEfectivo} + QR {g.montoQr})</span>}{g.deCaja && <small className="text-muted"> · el efectivo salió de la caja</small>}</td></tr>
-              <tr><th>Comprobante</th><td>{g.comprobante || <span className="text-muted">—</span>}</td></tr>
+              <tr><th>Caja</th><td>{nombreCaja(g.turnoId)}</td></tr>
               <tr><th>Registró</th><td>{g.usuario.nombre}</td></tr>
             </tbody>
           </table>

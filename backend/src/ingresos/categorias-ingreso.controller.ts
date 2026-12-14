@@ -1,5 +1,5 @@
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
+import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Patch, Post } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RequierePermiso } from '../auth/auth.decorators.js';
 import { categoriaIngresoSchema, type CategoriaIngresoDto } from './ingresos.schemas.js';
@@ -25,7 +25,8 @@ export class CategoriasIngresoController {
 
   @RequierePermiso('ingresos')
   @Post()
-  crear(@Body({ schema: categoriaIngresoSchema }) dto: CategoriaIngresoDto) {
+  async crear(@Body({ schema: categoriaIngresoSchema }) dto: CategoriaIngresoDto) {
+    await this.validarNombre(dto.nombre);
     return this.prisma.categoriaIngreso.create({ data: dto, select: { id: true, nombre: true } });
   }
 
@@ -33,6 +34,7 @@ export class CategoriasIngresoController {
   @Patch(':id')
   async editar(@Param('id', ParseIntPipe) id: number, @Body({ schema: categoriaIngresoSchema }) dto: CategoriaIngresoDto) {
     await this.buscarActiva(id);
+    await this.validarNombre(dto.nombre, id);
     return this.prisma.categoriaIngreso.update({ where: { id }, data: dto, select: { id: true, nombre: true } });
   }
 
@@ -42,6 +44,17 @@ export class CategoriasIngresoController {
     await this.buscarActiva(id);
     await this.prisma.categoriaIngreso.update({ where: { id }, data: { activo: false, eliminadoEn: new Date() } });
     return { ok: true };
+  }
+
+  private async validarNombre(nombre: string, excluirId?: number) {
+    const activas = await this.prisma.categoriaIngreso.findMany({
+      where: { activo: true },
+      select: { id: true, nombre: true },
+    });
+    const normalizar = (s: string) => s.trim().replace(/\s+/g, ' ');
+    const existente = activas.find((c) => c.id !== excluirId &&
+      normalizar(c.nombre).localeCompare(normalizar(nombre), 'es', { sensitivity: 'base' }) === 0);
+    if (existente) throw new ConflictException(`Ya existe la categoría «${existente.nombre}». Selecciónala en la lista.`);
   }
 
   private async buscarActiva(id: number) {

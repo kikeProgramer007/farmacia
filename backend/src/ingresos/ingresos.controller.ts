@@ -29,12 +29,13 @@ export class IngresosController {
   ) {}
 
   @Get()
-  listar(@Query({ schema: listadoIngresosSchema }) query: ListadoIngresosQuery) {
-    return this.ingresos.listar(query);
+  listar(@Query({ schema: listadoIngresosSchema }) query: ListadoIngresosQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.ingresos.listar(query, usuario);
   }
 
   @Get('usuarios')
-  usuarios() {
+  usuarios(@UsuarioActual() usuario: UsuarioSesion) {
+    if (!usuario.esAdmin) return [{ id: usuario.id, nombre: usuario.nombre }];
     return this.ingresos.usuarios();
   }
 
@@ -46,12 +47,12 @@ export class IngresosController {
   // GET /api/ingresos/exportar?formato=pdf|excel&...mismos filtros
   @Get('exportar')
   async exportar(@Query({ schema: exportarIngresosSchema }) query: ExportarIngresosQuery, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
-    await this.exportacion.enviar(res, query.formato, await this.ingresos.exportar(query), usuario);
+    await this.exportacion.enviar(res, query.formato, await this.ingresos.exportar(query, usuario), usuario);
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
-    return this.ingresos.obtener(id);
+  obtener(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.ingresos.obtener(id, usuario);
   }
 
   @Post()

@@ -4,12 +4,12 @@ import { CampoRangoFechas } from '@/shared/ui/CampoFecha';
 
 type EstadoPeriodo = ReturnType<typeof usePeriodo>;
 
-export function SelectorPeriodo({ estado, cargando, children }: { estado: EstadoPeriodo; cargando?: boolean; children?: React.ReactNode }) {
+export function SelectorPeriodo({ estado, cargando, children, incluirHoy }: { incluirHoy?: boolean; estado: EstadoPeriodo; cargando?: boolean; children?: React.ReactNode }) {
   const { periodo, setPeriodo, rango, setRango, desde, hasta } = estado;
   return (
     <div className="filtros-reporte">
       <div className="btn-group btn-group-sm filtro-periodo" role="group" aria-label="Período">
-        {(['7dias', '30dias', 'mes', 'rango'] as const).map((p) => (
+        {(['hoy', '7dias', '30dias', 'mes', 'rango'] as const).filter((p) => incluirHoy || p !== 'hoy').map((p) => (
           <button key={p} type="button" className={`btn ${periodo === p ? 'btn-primary' : 'btn-default'}`} aria-pressed={periodo === p}
             onClick={() => { if (p === 'rango') setRango({ desde, hasta }); setPeriodo(p); }}>
             {NOMBRES_PERIODO[p]}

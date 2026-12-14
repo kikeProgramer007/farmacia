@@ -2,13 +2,13 @@ import { z } from 'zod';
 import { http } from '@/shared/api/http';
 import { CatalogoPage, type ConfigCatalogo } from '@/features/catalogos/CatalogoPage';
 import type { ApiCatalogo } from '@/features/catalogos/api';
-import { ingresosKeys, type CategoriaIngreso } from './api';
+import { ingresosApi, ingresosKeys, type CategoriaIngreso } from './api';
 
 type Payload = { nombre: string };
 
 const api: ApiCatalogo<CategoriaIngreso, Payload> = {
-  listar: () => http<CategoriaIngreso[]>('/categorias-ingreso'),
-  crear: (datos) => http<CategoriaIngreso>('/categorias-ingreso', { method: 'POST', body: datos }),
+  listar: ingresosApi.categorias,
+  crear: ingresosApi.crearCategoria,
   editar: (id, datos) => http<CategoriaIngreso>(`/categorias-ingreso/${id}`, { method: 'PATCH', body: datos }),
   desactivar: (id) => http<{ ok: boolean }>(`/categorias-ingreso/${id}`, { method: 'DELETE' }),
 };

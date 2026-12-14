@@ -3,6 +3,8 @@ import { Controller, Get, Query, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { RequierePermiso, UsuarioActual } from '../auth/auth.decorators.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
+import { CierresService } from './cierres.service.js';
+import { cierresSchema, exportarCierresSchema, type CierresQuery, type ExportarCierresQuery } from './reportes.schemas.js';
 import { ReportesService } from './reportes.service.js';
 import { ReportesPdfService } from './reportes-pdf.service.js';
 import { ReportesExcelService } from './reportes-excel.service.js';
@@ -22,6 +24,7 @@ const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 @Controller('reportes')
 export class ReportesController {
   constructor(
+    private readonly cierres: CierresService,
     private readonly reportes: ReportesService,
     private readonly pdf: ReportesPdfService,
     private readonly excel: ReportesExcelService,
@@ -29,6 +32,22 @@ export class ReportesController {
     private readonly detalleVentas: DetalleVentasService,
     private readonly exportacion: ExportacionService,
   ) {}
+
+  @Get('cierres')
+  @RequierePermiso('arqueo')
+  cierresCaja(@Query({ schema: cierresSchema }) query: CierresQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.cierres.listar(query, usuario);
+  }
+
+  @Get('cierres/exportar')
+  @RequierePermiso('arqueo')
+  async exportarCierres(
+    @Query({ schema: exportarCierresSchema }) query: ExportarCierresQuery,
+    @UsuarioActual() usuario: UsuarioSesion,
+    @Res() res: Response,
+  ) {
+    await this.exportacion.enviar(res, query.formato, await this.cierres.exportar(query, usuario), usuario);
+  }
 
   // GET /api/reportes/detalle-ventas?desde&hasta&usuarioIds&metodos -> "Reporte de ventas": una fila por venta (costo y ganancia solo admin)
   @Get('detalle-ventas')

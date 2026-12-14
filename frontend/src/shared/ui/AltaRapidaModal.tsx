@@ -43,7 +43,7 @@ export function AltaRapidaModal<T>({ titulo, icono = 'plus-circle', campos, inic
     try {
       const creado = await guardar(Object.fromEntries(Object.entries(datos).map(([k, v]) => [k, v.trim()])));
       const nombre = titulo.replace(/^Nuev[oa] /, '');
-      notificar.exito(`${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} registrado`);
+      notificar.exito(`${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} ${titulo.startsWith('Nueva ') ? 'registrada' : 'registrado'}`);
       onCreado(creado);
       onCerrar();
     } catch (error) {

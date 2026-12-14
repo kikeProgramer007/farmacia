@@ -1,3 +1,6 @@
+import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import { AltaRapidaModal } from '@/shared/ui/AltaRapidaModal';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -8,11 +11,13 @@ import { BotonesModal } from '@/shared/ui/BotonesModal';
 import { SelectBuscador } from '@/shared/ui/SelectBuscador';
 import { notificar } from '@/shared/lib/notificar';
 import { marcarErroresDeCampos } from '@/shared/lib/errores';
+import { useAuth } from '@/features/auth/AuthContext';
+import { FormaPagoMovimiento, nombreCaja, saldoMovimiento } from '@/features/caja/MovimientosCaja';
 import { useTurnoActual } from '@/features/caja/turnos';
-import { NOMBRE_METODO, useCategoriasIngreso, useRegistrarIngreso, type MetodoIngreso } from './api';
+import { ingresosApi, ingresosKeys, type CategoriaIngreso, useCategoriasIngreso, useRegistrarIngreso } from './api';
 
 const FORM_ID = 'form-nuevo-ingreso';
-const CAMPOS = ['categoriaId', 'descripcion', 'monto', 'metodo', 'montoQr', 'comprobante'] as const;
+const CAMPOS = ['categoriaId', 'descripcion', 'monto', 'metodo', 'montoQr'] as const;
 
 const schema = z.object({
   categoriaId: z.number({ error: 'Elige la categoría' }).int().min(1, 'Elige la categoría'),
@@ -25,7 +30,6 @@ const schema = z.object({
   metodo: z.enum(['efectivo', 'qr', 'mixto'], { error: 'Elige cómo se recibió' }),
   // Solo en mixto: la parte por QR (el resto es efectivo)
   montoQr: z.string().trim(),
-  comprobante: z.string().trim().max(40, 'Máximo 40 caracteres'),
 }).superRefine((d, ctx) => {
   if (d.metodo !== 'mixto') return;
   const qr = Number(d.montoQr);
@@ -35,15 +39,12 @@ const schema = z.object({
 });
 type Formulario = z.infer<typeof schema>;
 
-const AYUDA: Record<MetodoIngreso, string> = {
-  efectivo: 'Entra al efectivo de tu caja: se suma a lo que debe haber al cerrarla.',
-  qr: 'Recibido por QR: no toca el efectivo de la caja.',
-  mixto: 'Parte por QR y parte en efectivo: escribe lo recibido por QR; el efectivo se suma a tu caja.',
-};
-
 // Registrar otro ingreso (reposición de cambio, aporte, cobro de deuda...). En efectivo entra a la caja abierta.
 export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
   const categorias = useCategoriasIngreso();
+  const { usuario, puede } = useAuth();
+  const queryClient = useQueryClient();
+  const [nuevaCategoria, setNuevaCategoria] = useState<string | null>(null);
   const turno = useTurnoActual();
   const registrar = useRegistrarIngreso();
   const {
@@ -51,24 +52,28 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
     control,
     handleSubmit,
     setError,
-    formState: { errors },
+    setValue,
+    formState: { errors, isValid },
   } = useForm<Formulario>({
+    mode: 'onChange',
     resolver: zodResolver(schema),
-    defaultValues: { categoriaId: 0, descripcion: '', monto: '', metodo: 'efectivo', montoQr: '', comprobante: '' },
+    defaultValues: { categoriaId: 0, descripcion: '', monto: '', metodo: usuario?.esAdmin && turno.data === null ? 'qr' : 'efectivo', montoQr: '' },
   });
   const metodo = useWatch({ control, name: 'metodo' });
   const monto = useWatch({ control, name: 'monto' });
   const montoQr = useWatch({ control, name: 'montoQr' });
   // En mixto el efectivo se calcula solo: monto − QR
   const efectivoMixto = Math.round(Number(monto || 0) * 100) - Math.round(Number(montoQr || 0) * 100);
-  const usaEfectivo = metodo !== 'qr';
   const caja = turno.data;
+  const saldo = saldoMovimiento(caja, monto, metodo, montoQr, false);
+  const bloqueado = turno.isPending || turno.isError || saldo.insuficiente || (!caja && (!usuario?.esAdmin || metodo !== 'qr'));
 
   const enviar = handleSubmit(async (datos) => {
+    if (bloqueado || registrar.isPending) return;
     try {
       const { montoQr: qr, ...resto } = datos;
-      await registrar.mutateAsync({ ...resto, ...(datos.metodo === 'mixto' ? { montoQr: qr } : {}) });
-      notificar.exito(datos.metodo !== 'qr' ? `Ingreso registrado: Bs ${datos.monto} entraron a la caja` : 'Ingreso registrado');
+      const resultado = await registrar.mutateAsync({ ...resto, ...(datos.metodo === 'mixto' ? { montoQr: qr } : {}) });
+      notificar.exito(`Ingreso registrado · Efectivo Bs ${resultado.montoEfectivo} · QR Bs ${resultado.montoQr}`);
       onCerrar();
     } catch (error) {
       notificar.error(marcarErroresDeCampos(error, setError, CAMPOS) ? 'Revisa los campos marcados' : error);
@@ -80,14 +85,18 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
       abierto
       icono="plus-circle"
       titulo="Nuevo ingreso"
-      ocupado={registrar.isPending}
+      ocupado={registrar.isPending || nuevaCategoria !== null}
       onCerrar={onCerrar}
-      pie={<BotonesModal formId={FORM_ID} guardando={registrar.isPending} onCancelar={onCerrar} textoGuardar="Registrar ingreso" />}
+      pie={<BotonesModal formId={FORM_ID} deshabilitado={!isValid || bloqueado} guardando={registrar.isPending} onCancelar={onCerrar} textoGuardar="Registrar ingreso" />}
     >
       <form id={FORM_ID} onSubmit={enviar} noValidate>
+        <p className="text-muted">
+          {turno.isError ? 'No se pudo consultar tu caja.' : turno.isPending ? 'Consultando tu caja…' :
+            caja ? <strong>{nombreCaja(caja.id)} · {caja.usuario.nombre}</strong> : 'Fuera de caja · Solo QR. Para mover efectivo, abre tu caja en Arqueo de caja.'}
+        </p>
         <div className="row">
           <div className="col-sm-6">
-            <Campo id="ingreso-categoria" etiqueta="Categoría" error={errors.categoriaId?.message}>
+            <Campo id="ingreso-categoria" etiqueta="Categoría *" error={errors.categoriaId?.message}>
               <Controller
                 control={control}
                 name="categoriaId"
@@ -98,7 +107,9 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
                     onCambiar={(id) => field.onChange(id ?? 0)}
                     opciones={categorias.data?.map((c) => ({ id: c.id, texto: c.nombre }))}
                     cargando={categorias.isLoading}
-                    placeholder="Elige la categoría"
+                    placeholder="Busca o elige una categoría"
+                    textoAgregar="Nueva categoría de ingreso"
+                    onAgregar={puede('ingresos') ? setNuevaCategoria : undefined}
                     invalido={!!errors.categoriaId}
                   />
                 )}
@@ -106,7 +117,7 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
             </Campo>
           </div>
           <div className="col-sm-6">
-            <Campo id="ingreso-monto" etiqueta="Monto" error={errors.monto?.message}>
+            <Campo id="ingreso-monto" etiqueta="Monto recibido *" error={errors.monto?.message}>
               <div className="input-group">
                 <span className="input-group-addon">Bs</span>
                 <InputMonto id="ingreso-monto" className="form-control text-right" placeholder="0.00" autoFocus {...register('monto')} />
@@ -114,19 +125,11 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
             </Campo>
           </div>
         </div>
-        <Campo id="ingreso-descripcion" etiqueta="Descripción" error={errors.descripcion?.message}>
+        <Campo id="ingreso-descripcion" etiqueta="Descripción *" error={errors.descripcion?.message}>
           <input id="ingreso-descripcion" className="form-control" maxLength={200} placeholder="Ej: Cambio en monedas traído del banco" {...register('descripcion')} />
         </Campo>
         <div className="form-group form-group-sm">
-          <label>¿Cómo se recibió?</label>
-          <div className="metodos-gasto" role="radiogroup">
-            {(Object.keys(NOMBRE_METODO) as MetodoIngreso[]).map((m) => (
-              <label key={m} className={`metodo-gasto${metodo === m ? ' activo' : ''}`}>
-                <input type="radio" value={m} {...register('metodo')} />
-                <i className={`ace-icon fa fa-${m === 'efectivo' ? 'money' : m === 'qr' ? 'qrcode' : 'exchange'}`} aria-hidden="true" /> {NOMBRE_METODO[m]}
-              </label>
-            ))}
-          </div>
+          <FormaPagoMovimiento campo={register('metodo')} cajaAbierta={!!caja} />
           {metodo === 'mixto' && (
             <div className={`montos-mixto${errors.montoQr ? ' has-error' : ''}`}>
               <div className="input-group input-group-sm">
@@ -141,22 +144,24 @@ export function NuevoIngresoModal({ onCerrar }: { onCerrar: () => void }) {
               {errors.montoQr && <small className="help-block">{errors.montoQr.message}</small>}
             </div>
           )}
-          <p className={`nota-stock${usaEfectivo && !caja ? ' text-danger' : ''}`}>
-            {usaEfectivo && !turno.isLoading && !caja
-              ? 'No tienes una caja abierta: abre tu caja en "Nueva venta" o en "Arqueo de caja", o elige otro medio.'
-              : AYUDA[metodo]}
-            {usaEfectivo && caja && (
-              <>
-                {' '}
-                Ahora hay <strong>Bs {caja.esperado}</strong> en tu caja.
-              </>
-            )}
-          </p>
         </div>
-        <Campo id="ingreso-comprobante" etiqueta="N° de recibo o comprobante (opcional)" error={errors.comprobante?.message}>
-          <input id="ingreso-comprobante" className="form-control" maxLength={40} placeholder="Ej: 001234" {...register('comprobante')} />
-        </Campo>
       </form>
+      {nuevaCategoria !== null && (
+        <AltaRapidaModal<CategoriaIngreso>
+          titulo="Nueva categoría de ingreso"
+          campos={[{ nombre: 'nombre', etiqueta: 'Nombre', placeholder: 'Ej: Alquiler de vitrina', requerido: true, maxLength: 80 }]}
+          inicial={{ nombre: nuevaCategoria }}
+          guardar={({ nombre }) => ingresosApi.crearCategoria({ nombre })}
+          onCreado={(categoria) => {
+            queryClient.setQueryData<CategoriaIngreso[]>(ingresosKeys.categorias, (prev = []) =>
+              [...prev.filter((c) => c.id !== categoria.id), categoria],
+            );
+            setValue('categoriaId', categoria.id, { shouldDirty: true, shouldValidate: true });
+            void queryClient.invalidateQueries({ queryKey: ingresosKeys.categorias });
+          }}
+          onCerrar={() => setNuevaCategoria(null)}
+        />
+      )}
     </Modal>
   );
 }

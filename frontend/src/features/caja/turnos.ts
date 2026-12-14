@@ -10,6 +10,7 @@ export interface TurnoCaja {
   abierta: boolean;
   /** Sigue abierta desde un día anterior (se debía cerrar ese día). */
   deDiaAnterior?: boolean;
+  fondoInicialTotal: string;
   montoInicial: string;
   /** Saldo de la cuenta QR al abrir (referencia) */
   montoInicialQr: string;
@@ -28,6 +29,7 @@ export interface TurnoCaja {
   cuentaQr: { inicial: string; ventas: string; otrosIngresos: string; gastos: string; compras: string; esperado: string };
   /** Fondo + efectivo cobrado + otros ingresos en efectivo − gastos y compras en efectivo */
   esperado: string;
+  esperadoTotal: string;
   contado: string | null;
   diferencia: string | null;
   observacion: string;

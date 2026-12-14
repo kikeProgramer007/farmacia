@@ -6,7 +6,7 @@ import type { UsuarioSesion } from '../auth/auth.types.js';
 import { aMonto } from '../common/dinero.js';
 import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { efectivoEnCaja } from '../caja/efectivo-caja.js';
-import { exigirCajaDelDia } from '../caja/control-caja.js';
+import { alcanceMovimiento, turnoMovimiento } from '../caja/movimientos.js';
 import { partesDeSuma, repartirMonto } from '../common/pago-mixto.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
 import {
@@ -55,35 +55,30 @@ export class IngresosService {
     const categoria = await this.prisma.categoriaIngreso.findFirst({ where: { id: dto.categoriaId, activo: true } });
     if (!categoria) throw new NotFoundException('La categoría ya no existe. Actualiza la pantalla y elige otra.');
 
-    const turno = await this.prisma.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } });
-    const pago = repartirMonto(dto.metodo, dto.monto, dto.montoQr);
-    if (pago.efectivo > 0 && !turno) {
-      throw new ConflictException({
-        message: 'Abre tu caja para registrar un ingreso en efectivo (el dinero entra al cajón). Si lo recibiste por QR, elige QR.',
-        codigo: 'CAJA_CERRADA',
+    const ingreso = await this.prisma.$transaction(async (tx) => {
+      const pago = repartirMonto(dto.metodo, dto.monto, dto.montoQr);
+      const turno = await turnoMovimiento(tx, usuario, pago.efectivo);
+      return tx.otroIngreso.create({
+        data: {
+          categoriaId: dto.categoriaId,
+          descripcion: dto.descripcion,
+          montoCentavos: dto.monto,
+          metodo: dto.metodo,
+          montoQrCentavos: pago.qr,
+          usuarioId: usuario.id,
+          turnoId: turno?.id ?? null,
+        },
+        include: incluir,
       });
-    }
-    if (pago.efectivo > 0 && turno) await exigirCajaDelDia(this.prisma, turno);
-    const ingreso = await this.prisma.otroIngreso.create({
-      data: {
-        categoriaId: dto.categoriaId,
-        descripcion: dto.descripcion,
-        montoCentavos: dto.monto,
-        metodo: dto.metodo,
-        montoQrCentavos: pago.qr,
-        comprobante: dto.comprobante,
-        usuarioId: usuario.id,
-        turnoId: turno?.id ?? null,
-      },
-      include: incluir,
     });
     this.eventos.emitir('ingresos:actualizados', {});
     return formatear(ingreso);
   }
 
   /** Condiciones del listado (las mismas para la pantalla y para exportar). */
-  private filtroListado(query: Omit<ListadoIngresosQuery, 'pagina' | 'porPagina'>): Prisma.OtroIngresoWhereInput {
+  private filtroListado(query: Omit<ListadoIngresosQuery, 'pagina' | 'porPagina'>, usuario: UsuarioSesion): Prisma.OtroIngresoWhereInput {
     const condiciones: Prisma.OtroIngresoWhereInput[] = [];
+    condiciones.push(alcanceMovimiento(usuario, query.turnoId));
     if (query.estado === 'validos') condiciones.push({ anulado: false });
     if (query.estado === 'anulados') condiciones.push({ anulado: true });
     if (query.categoriaIds.length) condiciones.push({ categoriaId: { in: query.categoriaIds } });
@@ -95,14 +90,14 @@ export class IngresosService {
     if (query.q) {
       const id = Number(query.q.replace(/^#/, ''));
       condiciones.push({
-        OR: [{ descripcion: { contains: query.q } }, { comprobante: { contains: query.q } }, ...(Number.isInteger(id) && id > 0 ? [{ id }] : [])],
+        OR: [{ descripcion: { contains: query.q } }, ...(Number.isInteger(id) && id > 0 ? [{ id }] : [])],
       });
     }
     return { AND: condiciones };
   }
 
-  async listar(query: ListadoIngresosQuery) {
-    const where = this.filtroListado(query);
+  async listar(query: ListadoIngresosQuery, usuario: UsuarioSesion) {
+    const where = this.filtroListado(query, usuario);
     const [ingresos, total, suma] = await this.prisma.$transaction([
       this.prisma.otroIngreso.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_INGRESOS, [{ id: 'desc' }]), skip: (query.pagina - 1) * query.porPagina, take: query.porPagina }),
       this.prisma.otroIngreso.count({ where }),
@@ -118,8 +113,8 @@ export class IngresosService {
     };
   }
 
-  async obtener(id: number) {
-    const ingreso = await this.prisma.otroIngreso.findUnique({ where: { id }, include: incluir });
+  async obtener(id: number, usuario: UsuarioSesion) {
+    const ingreso = await this.prisma.otroIngreso.findFirst({ where: { id, ...alcanceMovimiento(usuario) }, include: incluir });
     if (!ingreso) throw new NotFoundException('Ingreso no encontrado');
     return formatear(ingreso);
   }
@@ -144,7 +139,7 @@ export class IngresosService {
       });
     });
     this.eventos.emitir('ingresos:actualizados', {});
-    return this.obtener(id);
+    return this.obtener(id, usuario);
   }
 
   /** Usuarios para el filtro "Registró". */
@@ -152,17 +147,18 @@ export class IngresosService {
     return this.prisma.usuario.findMany({ where: { activo: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } });
   }
 
-  async exportar(query: ExportarIngresosQuery): Promise<Exportable> {
-    const where = this.filtroListado(query);
+  async exportar(query: ExportarIngresosQuery, usuario: UsuarioSesion): Promise<Exportable> {
+    const where = this.filtroListado(query, usuario);
     const nombres = { select: { nombre: true }, orderBy: { nombre: 'asc' } } as const;
     const [ingresos, suma, categorias, usuarios] = await Promise.all([
       this.prisma.otroIngreso.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_INGRESOS, [{ id: 'desc' }]), take: MAXIMO_FILAS + 1 }),
-      this.prisma.otroIngreso.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true }, _count: true }),
+      this.prisma.otroIngreso.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true, montoQrCentavos: true }, _count: true }),
       query.categoriaIds.length ? this.prisma.categoriaIngreso.findMany({ where: { id: { in: query.categoriaIds } }, ...nombres }) : [],
-      query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, ...nombres }) : [],
+      usuario.esAdmin && query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, ...nombres }) : [],
     ]);
     const unidos = (r: { nombre: string }[]) => r.map((x) => x.nombre).join(', ');
     const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Caja', usuario.esAdmin ? (query.turnoId === undefined ? 'Todas y fuera de caja' : query.turnoId ? `N.º ${query.turnoId}` : 'Fuera de caja') : `Turno actual de ${usuario.nombre}`);
     filtro(filtros, 'Estado', { todos: null, validos: 'Válidos', anulados: 'Anulados' }[query.estado]);
     filtro(filtros, categorias.length > 1 ? 'Categorías' : 'Categoría', unidos(categorias));
     filtro(filtros, 'Recibido por', query.metodos.map((m) => NOMBRE_METODO[m]).join(', '));
@@ -171,9 +167,8 @@ export class IngresosService {
     filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
     const lista = ingresos.slice(0, MAXIMO_FILAS);
     const totalBs = (suma._sum.montoCentavos ?? 0) / 100;
-    const validos = lista.filter((g) => !g.anulado);
-    const qrBs = validos.reduce((s, g) => s + g.montoQrCentavos, 0) / 100;
-    const deMetodo = (m: 'efectivo' | 'qr') => (m === 'qr' ? qrBs : validos.reduce((s, g) => s + g.montoCentavos, 0) / 100 - qrBs);
+    const partes = partesDeSuma(suma._sum);
+    const deMetodo = (m: 'efectivo' | 'qr') => partes[m] / 100;
     return {
       titulo: 'Otros ingresos',
       archivo: 'otros-ingresos',
@@ -191,7 +186,6 @@ export class IngresosService {
         { titulo: 'Categoría', ancho: 24 },
         { titulo: 'Descripción', ancho: 34 },
         { titulo: 'Recibido por', ancho: 16 },
-        { titulo: 'Comprobante', ancho: 12 },
         { titulo: 'Registró', ancho: 16 },
         { titulo: 'Monto (Bs)', ancho: 12, tipo: 'dinero' },
         { titulo: 'Estado', ancho: 10 },
@@ -202,13 +196,12 @@ export class IngresosService {
         g.categoria.nombre,
         g.descripcion,
         NOMBRE_METODO[g.metodo as MetodoIngreso] ?? g.metodo,
-        g.comprobante || '—',
-        g.usuario.nombre,
+        g.usuario.nombre + (g.turnoId ? ` (Caja ${g.turnoId})` : ' (Fuera de caja)'),
         g.montoCentavos / 100,
         g.anulado ? 'Anulado' : 'Válido',
       ]),
-      pie: [null, null, null, null, null, null, 'Total', totalBs, null],
-      resaltar: (f) => (f[8] === 'Anulado' ? 'gris' : undefined),
+      pie: [null, null, null, null, null, 'Total', totalBs, null],
+      resaltar: (f) => (f[7] === 'Anulado' ? 'gris' : undefined),
       recortado: ingresos.length > MAXIMO_FILAS,
     };
   }
@@ -216,6 +209,7 @@ export class IngresosService {
 
 function formatear(g: IngresoCompleto) {
   return {
+    turnoId: g.turnoId,
     id: g.id,
     fecha: g.fecha.toISOString(),
     categoria: g.categoria,
@@ -225,7 +219,6 @@ function formatear(g: IngresoCompleto) {
     // Partes del pago (en mixto, las dos)
     montoEfectivo: aMonto(g.montoCentavos - g.montoQrCentavos),
     montoQr: aMonto(g.montoQrCentavos),
-    comprobante: g.comprobante,
     usuario: g.usuario,
     aCaja: g.turnoId !== null && g.montoCentavos > g.montoQrCentavos,
     anulado: g.anulado,

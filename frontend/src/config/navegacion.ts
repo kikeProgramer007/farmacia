@@ -28,8 +28,8 @@ export const SECCIONES: SeccionMenu[] = [
   // Lo del día a día en el mostrador
   { ruta: '/ventas/nueva', titulo: 'Nueva venta', descripcion: 'Registra una venta', icono: 'shopping-cart', grupo: 'Caja', permiso: 'nueva_venta', disponible: true, sinEncabezado: true },
   { ruta: '/caja/arqueo', titulo: 'Arqueo de caja', descripcion: 'Ventas, ganancia, gastos y efectivo del día', icono: 'calculator', grupo: 'Caja', permiso: 'arqueo', disponible: true },
-  { ruta: '/ingresos', titulo: 'Otros ingresos', descripcion: 'Dinero que entra sin ser venta (cambio, aportes, cobros…)', icono: 'plus-circle', grupo: 'Caja', permiso: 'ingresos', disponible: true },
-  { ruta: '/gastos', titulo: 'Gastos', descripcion: 'Pagos de la farmacia (luz, alquiler, sueldos…)', icono: 'credit-card', grupo: 'Caja', permiso: 'gastos', disponible: true },
+  { ruta: '/ingresos', titulo: 'Otros ingresos', descripcion: 'Dinero recibido por aportes, cambio y otros cobros fuera de las ventas', icono: 'plus-circle', grupo: 'Caja', permiso: 'ingresos', disponible: true },
+  { ruta: '/gastos', titulo: 'Gastos', descripcion: 'Pagos de la farmacia por servicios, alquiler y otros gastos', icono: 'credit-card', grupo: 'Caja', permiso: 'gastos', disponible: true },
 
   { ruta: '/ventas', titulo: 'Historial de ventas', descripcion: 'Ventas registradas', icono: 'history', grupo: 'Ventas', permiso: 'ventas', disponible: true },
   { ruta: '/clientes', titulo: 'Clientes', descripcion: 'Registro de clientes', icono: 'users', grupo: 'Ventas', permiso: 'clientes', disponible: true },
@@ -39,7 +39,7 @@ export const SECCIONES: SeccionMenu[] = [
   { ruta: '/compras', titulo: 'Compras', descripcion: 'Ingreso de mercadería', icono: 'truck', grupo: 'Inventario', permiso: 'compras', disponible: true },
   { ruta: '/proveedores', titulo: 'Proveedores', descripcion: 'Droguerías y distribuidoras', icono: 'building-o', grupo: 'Inventario', permiso: 'compras', disponible: true },
 
-  { ruta: '/reportes', titulo: 'Reportes', descripcion: 'Ventas, productos e inventario', icono: 'bar-chart', grupo: 'Reportes', permiso: 'ventas', disponible: true },
+  { ruta: '/reportes', titulo: 'Reportes', descripcion: 'Ventas, cierres de caja, productos e inventario', icono: 'bar-chart', grupo: 'Reportes', permiso: 'ventas', disponible: true },
 
   { ruta: '/tipos', titulo: 'Tipos de producto', descripcion: 'Clasificación de productos', icono: 'tags', grupo: 'Configuración', permiso: 'tipos', disponible: true, submenu: CATALOGOS },
   { ruta: '/presentaciones', titulo: 'Presentaciones', descripcion: 'Formas de presentación', icono: 'cube', grupo: 'Configuración', permiso: 'presentacion', disponible: true, submenu: CATALOGOS },

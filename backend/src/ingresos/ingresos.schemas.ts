@@ -17,7 +17,6 @@ export const crearIngresoSchema = z.object({
   metodo: z.enum(METODOS_INGRESO, { error: 'Elige cómo se recibió: efectivo, QR o mixto' }),
   // Solo en mixto: lo recibido por QR (el resto es efectivo a la caja)
   montoQr: montoSchema('Monto QR no válido').optional(),
-  comprobante: z.string().trim().max(40, 'Máximo 40 caracteres').optional().default(''),
 });
 export type CrearIngresoDto = z.infer<typeof crearIngresoSchema>;
 
@@ -26,6 +25,7 @@ export const listadoIngresosSchema = listadoSchema.extend({
   estado: z.enum(['todos', 'validos', 'anulados'], { error: 'Estado no válido' }).optional().default('todos'),
   categoriaIds: listaIdsSchema('Categoría no válida'),
   metodos: listaDeSchema(METODOS_INGRESO, 'Forma de pago no válida'),
+  turnoId: z.coerce.number().int().nonnegative().optional(),
   usuarioIds: listaIdsSchema('Usuario no válido'),
   desde: z.iso.date('Fecha no válida').optional(),
   hasta: z.iso.date('Fecha no válida').optional(),

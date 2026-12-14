@@ -29,7 +29,7 @@ describe('Gastos', () => {
 
   it('un gasto en efectivo sale de la caja: baja el efectivo esperado', async () => {
     expect((await caja()).esperado).toBe('10.00');
-    const g = (await gastar({ monto: '3.50', metodo: 'efectivo', comprobante: 'R-001' }).expect(201)).body;
+    const g = (await gastar({ monto: '3.50', metodo: 'efectivo' }).expect(201)).body;
     expect(g).toMatchObject({ monto: '3.50', metodo: 'efectivo', deCaja: true, anulado: false });
     const c = await caja();
     expect(c.esperado).toBe('6.50');

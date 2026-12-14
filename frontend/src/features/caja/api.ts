@@ -5,7 +5,7 @@ export interface Arqueo {
   fecha: string;
   usuarioId: number | null;
   /** Caja del arqueo; null = todo el día (solo el administrador) */
-  caja: { id: number; usuario: { id: number; nombre: string }; abiertaEn: string | null; cerradaEn: string | null } | null;
+  caja: { id: number; ultimoTicket: number | null; usuario: { id: number; nombre: string }; abiertaEn: string | null; cerradaEn: string | null } | null;
   ventas: number;
   unidades: number;
   total: string;

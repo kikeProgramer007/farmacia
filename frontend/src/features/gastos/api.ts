@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { http } from '@/shared/api/http';
 import type { Paginado, ParametrosListado } from '@/shared/api/types';
 
@@ -8,6 +8,7 @@ export const NOMBRE_METODO: Record<MetodoGasto, string> = { efectivo: 'Efectivo 
 export interface Gasto {
   id: number;
   fecha: string;
+  turnoId: number | null;
   categoria: { id: number; nombre: string };
   descripcion: string;
   monto: string;
@@ -15,7 +16,6 @@ export interface Gasto {
   /** Partes del pago (en mixto, las dos) */
   montoEfectivo: string;
   montoQr: string;
-  comprobante: string;
   usuario: { id: number; nombre: string };
   /** Pagado con efectivo de una caja (restó del efectivo esperado). */
   deCaja: boolean;
@@ -38,6 +38,7 @@ export interface ParametrosGastos extends ParametrosListado {
   categoriaIds?: string;
   metodos?: string;
   usuarioIds?: string;
+  turnoId?: number;
   desde?: string;
   hasta?: string;
 }
@@ -49,7 +50,6 @@ export interface NuevoGasto {
   metodo: MetodoGasto;
   /** Solo en mixto: la parte por QR (el resto es efectivo) */
   montoQr?: string;
-  comprobante: string;
 }
 
 export type ListadoGastos = Paginado<Gasto> & { totalGastado: string; gastosValidos: number; porMetodo: { efectivo: string; qr: string } };
@@ -69,8 +69,8 @@ export const gastosKeys = {
   categorias: ['gastos', 'categorias'] as const,
 };
 
-export function useGastos(params: ParametrosGastos) {
-  return useQuery({ queryKey: gastosKeys.listado(params), queryFn: ({ signal }) => gastosApi.listar(params, signal), placeholderData: keepPreviousData });
+export function useGastos(params: ParametrosGastos, enabled = true) {
+  return useQuery({ queryKey: gastosKeys.listado(params), queryFn: ({ signal }) => gastosApi.listar(params, signal), enabled });
 }
 
 export function useCategoriasGasto() {

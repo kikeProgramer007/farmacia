@@ -11,6 +11,15 @@ export const periodoSchema = z
   .refine((p) => diasEntre(p.desde, p.hasta) <= 366, { path: ['hasta'], message: 'El período máximo es de un año' });
 export type PeriodoQuery = z.infer<typeof periodoSchema>;
 
+export const cierresSchema = periodoSchema.safeExtend({
+  usuarioIds: listaIdsSchema('Cajero no válido'),
+  resultado: z.enum(['todos', 'cuadra', 'faltante', 'sobrante']).default('todos'),
+  q: z.string().trim().max(100).default(''),
+});
+export type CierresQuery = z.infer<typeof cierresSchema>;
+export const exportarCierresSchema = cierresSchema.safeExtend({ formato: formatoSchema });
+export type ExportarCierresQuery = z.infer<typeof exportarCierresSchema>;
+
 function diasEntre(desde: string, hasta: string) {
   return (Date.parse(hasta) - Date.parse(desde)) / 86_400_000;
 }

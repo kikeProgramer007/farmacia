@@ -29,12 +29,13 @@ export class GastosController {
   ) {}
 
   @Get()
-  listar(@Query({ schema: listadoGastosSchema }) query: ListadoGastosQuery) {
-    return this.gastos.listar(query);
+  listar(@Query({ schema: listadoGastosSchema }) query: ListadoGastosQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.gastos.listar(query, usuario);
   }
 
   @Get('usuarios')
-  usuarios() {
+  usuarios(@UsuarioActual() usuario: UsuarioSesion) {
+    if (!usuario.esAdmin) return [{ id: usuario.id, nombre: usuario.nombre }];
     return this.gastos.usuarios();
   }
 
@@ -46,12 +47,12 @@ export class GastosController {
   // GET /api/gastos/exportar?formato=pdf|excel&...mismos filtros
   @Get('exportar')
   async exportar(@Query({ schema: exportarGastosSchema }) query: ExportarGastosQuery, @UsuarioActual() usuario: UsuarioSesion, @Res() res: Response) {
-    await this.exportacion.enviar(res, query.formato, await this.gastos.exportar(query), usuario);
+    await this.exportacion.enviar(res, query.formato, await this.gastos.exportar(query, usuario), usuario);
   }
 
   @Get(':id')
-  obtener(@Param('id', ParseIntPipe) id: number) {
-    return this.gastos.obtener(id);
+  obtener(@Param('id', ParseIntPipe) id: number, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.gastos.obtener(id, usuario);
   }
 
   @Post()

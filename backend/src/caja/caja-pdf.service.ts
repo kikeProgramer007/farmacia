@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { dibujarTicketCaja } from './ticket-caja.service.js';
 import { CajaService } from './caja.service.js';
 import { TurnosService } from './turnos.service.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
@@ -33,6 +34,8 @@ export class CajaPdfService {
       generadoPor: usuario.nombre,
     });
     pdf.resumen([
+      { etiqueta: 'Total esperado', valor: `Bs ${miles(t.esperadoTotal)}` },
+      { etiqueta: 'Fondo inicial total', valor: `Bs ${miles(t.fondoInicialTotal)}` },
       { etiqueta: 'Ventas', valor: String(t.ventas) },
       { etiqueta: 'Total vendido', valor: `Bs ${miles(t.total)}` },
       { etiqueta: 'Cobrado por QR', valor: `Bs ${miles(t.qr)}` },
@@ -41,7 +44,7 @@ export class CajaPdfService {
     pdf.seccion('Efectivo');
     const columnas = [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' as const }];
     const filas = [
-      ['Fondo inicial', miles(t.montoInicial)],
+      ['Fondo inicial en efectivo', miles(t.montoInicial)],
       ['Ventas en efectivo', miles(t.efectivo)],
       ...(t.gastos.cantidad ? [[`Gastos pagados de la caja (${t.gastos.cantidad})`, `-${miles(t.gastos.total)}`]] : []),
       ...(t.compras.cantidad ? [[`Compras pagadas de la caja (${t.compras.cantidad})`, `-${miles(t.compras.total)}`]] : []),
@@ -74,7 +77,7 @@ export class CajaPdfService {
 
   async arqueo(query: ArqueoQuery, usuario: UsuarioSesion): Promise<Buffer> {
     const generadoPor = usuario.nombre;
-    const [a, farmacia] = await Promise.all([this.caja.arqueo(query, usuario), this.configuracion.obtener()]);
+    const [{ resumen: a, tablas, contado }, farmacia] = await Promise.all([this.caja.arqueoDetallado(query, usuario), this.configuracion.obtener()]);
     const vendedor = query.usuarioId ? a.porVendedor.find((v) => v.id === query.usuarioId)?.nombre : null;
     const [anio, mes, dia] = query.fecha.split('-').map(Number);
     const fechaTexto = new Date(anio, mes - 1, dia).toLocaleDateString('es-BO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -89,129 +92,53 @@ export class CajaPdfService {
       generadoPor,
     });
 
-    pdf.resumen([
-      { etiqueta: 'Total vendido', valor: `Bs ${miles(a.total)}` },
-      { etiqueta: a.gastos.cantidad ? 'Ganancia neta' : 'Ganancia', valor: a.gastos.cantidad ? `Bs ${miles(a.gananciaNeta)}` : `Bs ${miles(a.ganancia)} (${a.margen} %)` },
-      { etiqueta: 'Ventas', valor: String(a.ventas) },
-      { etiqueta: 'Anuladas', valor: a.anuladas.cantidad ? `${a.anuladas.cantidad} (Bs ${miles(a.anuladas.total)})` : '0' },
-    ]);
+    const { ingresos, egresos, saldo } = a.resumen;
+    pdf.ticketLateral((doc) => dibujarTicketCaja(doc, {
+      ultimoTicket: a.caja?.ultimoTicket ?? null,
+      turno: {
+        id: a.caja?.id ?? 0, usuario: a.caja?.usuario ?? usuario,
+        abierta: !a.caja?.cerradaEn, abiertaEn: a.caja?.abiertaEn ?? null, cerradaEn: a.caja?.cerradaEn ?? null,
+        ventas: a.ventas, anuladas: a.anuladas, fondoInicialTotal: ingresos.fondo.total,
+        esperado: saldo.efectivo, esperadoTotal: saldo.total, cuentaQr: { esperado: saldo.cuentas },
+        contado: contado === null ? null : aMonto(contado),
+        diferencia: contado === null ? null : aMonto(contado - Math.round(Number(saldo.efectivo) * 100)),
+        observacion: '',
+      },
+      ingresos: { ...ingresos, fondo: ingresos.fondo.efectivo, fondoQr: ingresos.fondo.qr },
+      egresos, saldo,
+    }, farmacia.nombre, true));
 
-    const r = a.resumen;
-    // Árbol con sangría (las fuentes del PDF no tienen los caracteres de líneas).
-    const rama = (nivel: number, texto: string) => `${'      '.repeat(nivel)}${nivel ? '· ' : ''}${texto}`;
-    const TITULOS = ['INGRESOS', 'EGRESOS', 'SALDO NETO'];
-    pdf.seccion('Ingresos y egresos que afectan el arqueo');
-    pdf.tabla(
-      [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
-      [
-        ['INGRESOS', miles(r.ingresos.total)],
-        [rama(1, `Fondo inicial en caja${r.ingresos.fondo.cajas > 1 ? ` (${r.ingresos.fondo.cajas} cajas)` : ''}`), miles(r.ingresos.fondo.total)],
-        [rama(2, 'Efectivo'), miles(r.ingresos.fondo.efectivo)],
-        [rama(2, 'QR'), miles(r.ingresos.fondo.qr)],
-        [rama(1, 'Ventas'), miles(r.ingresos.ventas.total)],
-        [rama(2, 'Efectivo'), miles(r.ingresos.ventas.efectivo)],
-        [rama(2, 'QR'), miles(r.ingresos.ventas.qr)],
-        ...(Number(r.ingresos.otros.total)
-          ? [
-              [rama(1, 'Otros ingresos'), miles(r.ingresos.otros.total)],
-              [rama(2, 'Efectivo'), miles(r.ingresos.otros.efectivo)],
-              [rama(2, 'QR'), miles(r.ingresos.otros.qr)],
-            ]
-          : []),
-        [rama(1, 'Descuentos otorgados (referencia)'), miles(r.ingresos.descuentos)],
-        ['EGRESOS', miles(r.egresos.total)],
-        [rama(1, 'Gastos'), miles(r.egresos.gastos.total)],
-        [rama(2, 'Efectivo'), miles(r.egresos.gastos.efectivo)],
-        [rama(2, 'QR'), miles(r.egresos.gastos.qr)],
-        ...(r.egresos.compras.cantidad
-          ? [
-              [rama(1, `Compras pagadas de la caja (${r.egresos.compras.cantidad})`), miles(r.egresos.compras.total)],
-              [rama(2, 'Efectivo'), miles(r.egresos.compras.efectivo)],
-              [rama(2, 'QR'), miles(r.egresos.compras.qr)],
-            ]
-          : []),
-        ['SALDO NETO', miles(r.saldo.total)],
-        [rama(1, 'Efectivo'), miles(r.saldo.efectivo)],
-        [rama(1, 'QR'), miles(r.saldo.cuentas)],
-      ],
-      undefined,
-      (fila) => (TITULOS.includes(fila[0]) ? '#222222' : undefined),
-    );
-
-    if (a.gastos.cantidad) {
-      pdf.seccion('Gastos del día', 'Los pagados en efectivo salieron de la caja.');
+    for (const tabla of tablas) {
+      const { columnas, filas, titulo, total } = tabla;
+      const fondos = tabla.tipo === 'fondos';
+      const venta = tabla.tipo === 'ventas';
+      const compra = tabla.tipo === 'compras';
+      if (venta) {
+        pdf.seccion('Ventas por tipo');
+        pdf.tabla(
+          [{ titulo: 'Tipo', ancho: 0.7 }, { titulo: 'Total (Bs)', ancho: 0.3, alinear: 'right' }],
+          [['Productos', a.productos], ['Servicios', a.servicios]],
+          ['Total vendido', total],
+        );
+      }
+      const encabezados = fondos || venta ? columnas.map((c) => c.titulo)
+        : [compra ? 'Compra' : 'Fecha', compra ? 'Proveedor' : 'Concepto', 'Pago', 'Total (Bs)'];
+      const anchos = fondos ? [0.12, 0.31, 0.19, 0.18, 0.2]
+        : venta ? [0.14, 0.24, 0.19, 0.23, 0.20] : [0.21, 0.34, 0.24, 0.21];
+      pdf.seccion(titulo);
       pdf.tabla(
-        [{ titulo: 'Categoría', ancho: 0.55 }, { titulo: 'Cantidad', ancho: 0.15, alinear: 'right' }, { titulo: 'Total (Bs)', ancho: 0.3, alinear: 'right' }],
-        a.gastos.porCategoria.map((c) => [c.nombre, String(c.cantidad), miles(c.total)]),
-        ['Total gastos', '', miles(a.gastos.total)],
+        encabezados.map((nombre, i) => ({ titulo: nombre, ancho: anchos[i],
+          alinear: i === encabezados.length - 1 || ((fondos || venta) && i >= 2) ? 'right' : 'left' })),
+        filas.map((v) => {
+          if (fondos || venta) return v;
+          if (compra) return [v[0], v[2], v[3], v[5]];
+          return [v[0], [v[1], v[2]].filter(Boolean).join(' · '), v[3], v[5]];
+        }),
+        venta ? ['Total', '', a.qr, a.efectivo, total]
+          : ['Total', ...Array<string>(encabezados.length - 2).fill(''), total],
       );
     }
-
-    if (query.contado !== undefined) {
-      const diferencia = query.contado - Math.round(Number(a.efectivoEnCaja) * 100);
-      pdf.seccion('Conteo de efectivo');
-      pdf.tabla(
-        [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
-        [
-          ['Efectivo en sistema (con el fondo)', miles(a.efectivoEnCaja)],
-          ['Efectivo contado', miles(aMonto(query.contado))],
-        ],
-        [diferencia === 0 ? 'Cuadra exacto' : diferencia > 0 ? 'Sobrante' : 'Faltante', miles(aMonto(Math.abs(diferencia)))],
-      );
-    }
-
-    pdf.seccion('Ventas y ganancia');
-    pdf.tabla(
-      [{ titulo: 'Concepto', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
-      [
-        [`Productos (${a.unidades} unidades)`, miles(a.productos)],
-        ['Costo de los productos vendidos', a.costo === '0.00' ? '0.00' : `-${miles(a.costo)}`],
-        ['Ganancia (solo productos)', miles(a.gananciaProductos)],
-        ['Servicios (no cuentan en la ganancia)', miles(a.servicios)],
-        ['Descuentos otorgados (ya restados)', miles(a.descuentos)],
-      ],
-      ['Ganancia', miles(a.ganancia)],
-    );
-    if (a.gastos.cantidad) {
-      pdf.tabla(
-        [{ titulo: 'Después de gastos', ancho: 0.7 }, { titulo: 'Monto (Bs)', ancho: 0.3, alinear: 'right' }],
-        [
-          ['Ganancia', miles(a.ganancia)],
-          ['Gastos del día', `-${miles(a.gastos.total)}`],
-        ],
-        ['Ganancia neta', miles(a.gananciaNeta)],
-      );
-    }
-    if (a.lineasSinCosto > 0) {
-      pdf.parrafo(`Atención: ${a.lineasSinCosto} producto(s) vendido(s) no tienen precio de compra; la ganancia real es menor a la mostrada.`);
-    }
-
-    if (a.porServicio.length) {
-      pdf.seccion('Servicios');
-      pdf.tabla(
-        [{ titulo: 'Servicio', ancho: 0.55 }, { titulo: 'Cantidad', ancho: 0.15, alinear: 'right' }, { titulo: 'Total (Bs)', ancho: 0.3, alinear: 'right' }],
-        a.porServicio.map((s) => [s.nombre, String(s.cantidad), miles(s.total)]),
-      );
-    }
-
-    if (!query.usuarioId && a.porVendedor.length) {
-      pdf.seccion('Por vendedor');
-      pdf.tabla(
-        [
-          { titulo: 'Vendedor', ancho: 0.34 },
-          { titulo: 'Ventas', ancho: 0.12, alinear: 'right' },
-          { titulo: 'Efectivo', ancho: 0.18, alinear: 'right' },
-          { titulo: 'QR', ancho: 0.18, alinear: 'right' },
-          { titulo: 'Total', ancho: 0.18, alinear: 'right' },
-        ],
-        a.porVendedor.map((v) => [v.nombre, String(v.ventas), miles(v.efectivo), miles(v.qr), miles(v.total)]),
-      );
-    }
-
-    if (a.compras.cantidad) {
-      pdf.parrafo(`Compras registradas el día: ${a.compras.cantidad} por Bs ${miles(a.compras.total)} (informativo).`);
-    }
-
+    pdf.terminarLateral();
     pdf.firmas(['Entregué conforme', 'Recibí conforme']);
     return pdf.terminar();
   }

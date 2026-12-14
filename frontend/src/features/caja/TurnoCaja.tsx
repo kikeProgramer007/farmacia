@@ -74,14 +74,14 @@ export function AbrirCajaModal({ onCerrar }: { onCerrar?: () => void } = {}) {
 
 // ---------------------------------------------------------------------------
 // Barra de la caja abierta: hora, fondo, efectivo esperado; mis ventas, ticket de caja y cerrar caja.
-export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: (t: TurnoCaja) => void }) {
+export function BarraTurno({ turno, onCerrada, onElegir }: { onElegir?: () => void; turno: TurnoCaja; onCerrada: (t: TurnoCaja) => void }) {
   const [verMias, setVerMias] = useState(false);
   const [verTicket, setVerTicket] = useState(false);
   const [cerrando, setCerrando] = useState(false);
   return (
     <div className="barra-turno">
       <span className="barra-turno-dato"><i className="ace-icon fa fa-unlock" aria-hidden="true" /> Caja abierta <strong>{formatearFechaHoraCorta(turno.abiertaEn)}</strong></span>
-      <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-database" aria-hidden="true" /> Fondo <strong>Bs {turno.montoInicial}</strong></span>
+      <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-database" aria-hidden="true" /> Fondo <strong>Bs {turno.fondoInicialTotal}</strong></span>
       <span className="barra-turno-dato"><i className="ace-icon fa fa-shopping-cart" aria-hidden="true" /> Ventas <strong>{turno.ventas}</strong></span>
       <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-money" aria-hidden="true" /> Efectivo en caja <strong>Bs {turno.esperado}</strong></span>
       <span className="barra-turno-dato hidden-xs"><i className="ace-icon fa fa-qrcode" aria-hidden="true" /> QR <strong>Bs {turno.cuentaQr.esperado}</strong></span>
@@ -96,11 +96,11 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
             <i className="ace-icon fa fa-print" aria-hidden="true" /> Ticket de caja
           </button>
         </Tooltip>
-        <Tooltip texto="Cerrar la caja">
+        {onElegir ? <button type="button" className="btn btn-minier btn-white btn-primary" onClick={onElegir}>Mi caja</button> : <Tooltip texto="Cerrar la caja">
           <button type="button" className="btn btn-minier btn-white btn-danger" onClick={() => setCerrando(true)}>
             <i className="ace-icon fa fa-lock" aria-hidden="true" /> Cerrar caja
           </button>
-        </Tooltip>
+        </Tooltip>}
       </span>
       {verMias && <MisVentasModal onCerrar={() => setVerMias(false)} />}
       {verTicket && <TicketCajaModal turno={turno} onCerrar={() => setVerTicket(false)} />}
@@ -111,9 +111,9 @@ export function BarraTurno({ turno, onCerrada }: { turno: TurnoCaja; onCerrada: 
 
 // ---------------------------------------------------------------------------
 // Cierre: el vendedor cuenta el efectivo y se guarda la diferencia (sobrante / faltante).
-export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCaja; onCerrar: () => void; onCerrada: (t: TurnoCaja) => void }) {
-  const [contado, setContado] = useState('');
-  const [observacion, setObservacion] = useState('');
+export function CerrarCajaModal({ turno, onCerrar, onCerrada, inicial }: { inicial?: { contado: string; observacion: string }; turno: TurnoCaja; onCerrar: () => void; onCerrada: (t: TurnoCaja) => void }) {
+  const [contado, setContado] = useState(inicial?.contado ?? '');
+  const [observacion, setObservacion] = useState(inicial?.observacion ?? '');
   const cerrar = useCerrarCaja();
   const contadoC = contado.trim() ? aCentavos(contado) : null;
   const esperadoC = aCentavos(turno.esperado) ?? 0;
@@ -165,6 +165,7 @@ export function CerrarCajaModal({ turno, onCerrar, onCerrada }: { turno: TurnoCa
             {Number(q.compras) > 0 && <Movimiento texto="Compras" monto={q.compras} sale />}
           </CuentaCierre>
         </div>
+        <p className="fondo-total-caja">Total esperado (efectivo + QR) <strong>Bs {turno.esperadoTotal}</strong></p>
         <p className="cierre-nota-qr text-muted">
           <i className="ace-icon fa fa-info-circle" aria-hidden="true" /> El QR es solo referencia: compáralo con la app del banco.
         </p>

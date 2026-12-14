@@ -97,6 +97,13 @@ describe('Otros ingresos y ticket de caja', () => {
     await t.http().get('/api/ingresos').set(auth(sinPermiso)).expect(403);
     await ingresar({ monto: '1', metodo: 'qr' }, sinPermiso).expect(403);
     await t.http().post('/api/categorias-ingreso').set(auth(sinPermiso)).send({ nombre: 'X' }).expect(403);
+  });
+
+  it('permite crear categorías y evita nombres repetidos al crear y editar', async () => {
+    const ruta = '/api/categorias-ingreso';
+    const { body } = await t.http().post(ruta).set(auth(cajero)).send({ nombre: 'Comisión recibida' }).expect(201);
+    await t.http().post(ruta).set(auth(cajero)).send({ nombre: ' comision  RECIBIDA ' }).expect(409);
+    await t.http().patch(`${ruta}/${body.id}`).set(auth(cajero)).send({ nombre: 'Otros' }).expect(409);
     expect((await t.http().post('/api/categorias-ingreso').set(auth(cajero)).send({ nombre: 'Alquiler de vitrina' }).expect(201)).body.nombre).toBe('Alquiler de vitrina');
   });
 

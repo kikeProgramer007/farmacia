@@ -120,7 +120,7 @@ describe('Venta por tira y turnos de caja', () => {
       expect(mias).toHaveLength(3);
 
       const cierre = (await t.http().post('/api/caja/turno/cerrar').set(auth(u.token)).send({ contado: '125.50', observacion: 'Faltó cambio' }).expect(200)).body;
-      expect(cierre).toMatchObject({ abierta: false, esperado: '130.00', contado: '125.50', diferencia: '-4.50' });
+      expect(cierre).toMatchObject({ abierta: false, esperado: '130.00', esperadoTotal: '150.00', contado: '125.50', diferencia: '-4.50' });
       await t.http().get('/api/caja/turno').set(auth(u.token)).expect(200).expect((r) => expect(r.body).toEqual({}));
       await t.http().post('/api/caja/turno/cerrar').set(auth(u.token)).send({ contado: '1' }).expect(409);
 

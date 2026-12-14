@@ -35,6 +35,10 @@ describe('Arqueo por caja', () => {
 
     const a = (await arqueo(cajera.token).expect(200)).body;
     expect(a.caja.id).not.toBe(primera.id);
+    expect(a.caja.ultimoTicket).toBeNull();
+    expect((await miCaja(cajera.token)).fondoInicialTotal).toBe('400.00');
+    expect(a.resumen.ingresos.fondo.total).toBe('400.00');
+    await t.http().get(`/api/caja/turnos/${a.caja.id}/ticket`).set(auth(cajera.token)).expect(200).expect('Content-Type', /pdf/);
     expect(a).toMatchObject({ ventas: 0, total: '0.00', efectivoEnCaja: '300.00', qrEnCuenta: '100.00' });
 
     // Puede ver su caja anterior por su id.
@@ -60,6 +64,7 @@ describe('Arqueo por caja', () => {
     expect(dia.total).toBe('70.00');
     const deOtra = await miCaja(otra.token);
     const una = (await arqueo(admin, `&turnoId=${deOtra.id}`).expect(200)).body;
+    expect(una.caja.ultimoTicket).toBeGreaterThan(0);
     expect(una).toMatchObject({ total: '50.00', caja: { id: deOtra.id, usuario: { id: otra.id } } });
   });
 

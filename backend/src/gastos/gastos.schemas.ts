@@ -17,7 +17,6 @@ export const crearGastoSchema = z.object({
   metodo: z.enum(METODOS_GASTO, { error: 'Elige cómo se pagó: efectivo, QR o mixto' }),
   // Solo en mixto: lo pagado por QR (el resto es efectivo de la caja)
   montoQr: montoSchema('Monto QR no válido').optional(),
-  comprobante: z.string().trim().max(40, 'Máximo 40 caracteres').optional().default(''),
 });
 export type CrearGastoDto = z.infer<typeof crearGastoSchema>;
 
@@ -26,6 +25,7 @@ export const listadoGastosSchema = listadoSchema.extend({
   estado: z.enum(['todos', 'validos', 'anulados'], { error: 'Estado no válido' }).optional().default('todos'),
   categoriaIds: listaIdsSchema('Categoría no válida'),
   metodos: listaDeSchema(METODOS_GASTO, 'Forma de pago no válida'),
+  turnoId: z.coerce.number().int().nonnegative().optional(),
   usuarioIds: listaIdsSchema('Usuario no válido'),
   desde: z.iso.date('Fecha no válida').optional(),
   hasta: z.iso.date('Fecha no válida').optional(),

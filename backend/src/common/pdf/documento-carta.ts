@@ -165,12 +165,40 @@ export class DocumentoCarta {
     this.doc.y += 3 * MM;
   }
 
-  /** Título de sección (en negrita) con una nota opcional debajo. Si queda muy abajo, pasa a la página siguiente. */
+  private lateral?: { ancho: number; fin: number };
+
+  /** Reserva el lado izquierdo hasta el final del ticket. Las filas siguientes recuperan el ancho completo. */
+  ticketLateral(dibujar: (doc: PDFKit.PDFDocument) => void) {
+    const doc = this.doc;
+    const inicio = doc.y;
+    doc.save().translate(MARGEN_X - 4 * MM, inicio);
+    doc.y = 0;
+    dibujar(doc);
+    const fin = inicio + doc.y + 8;
+    doc.restore().lineGap(0);
+    doc.x = MARGEN_X;
+    doc.y = inicio;
+    this.lateral = { ancho: 80 * MM, fin };
+    doc.save().lineWidth(0.5).dash(2).moveTo(MARGEN_X + 76 * MM, inicio)
+      .lineTo(MARGEN_X + 76 * MM, fin - 8).stroke().restore();
+  }
+
+  private get sangria() {
+    return this.lateral && this.doc.y < this.lateral.fin ? this.lateral.ancho : 0;
+  }
+
+  terminarLateral() {
+    if (this.lateral) this.doc.y = Math.max(this.doc.y, this.lateral.fin);
+    this.lateral = undefined;
+  }
+
   seccion(titulo: string, nota?: string) {
     this.asegurarEspacio(48);
     this.doc.y += 1.5 * MM;
-    this.doc.font(NEGRITA).fontSize(9).fillColor('#000').text(titulo, MARGEN_X, this.doc.y, { width: this.util });
-    if (nota) this.doc.font(FUENTE).fontSize(7).fillColor('#444').text(nota, MARGEN_X, this.doc.y + 1, { width: this.util });
+    const x = MARGEN_X + this.sangria;
+    const width = this.util - this.sangria;
+    this.doc.font(NEGRITA).fontSize(9).fillColor('#000').text(titulo, x, this.doc.y, { width });
+    if (nota) this.doc.font(FUENTE).fontSize(7).fillColor('#444').text(nota, x, this.doc.y + 1, { width });
     this.doc.fillColor('#000');
     this.doc.y += 1.5 * MM;
   }
@@ -199,8 +227,15 @@ export class DocumentoCarta {
    * `pie`: fila de totales en negrita. `colorFila`: color del texto de una fila (ej: vencidos en rojo).
    */
   tabla(columnas: ColumnaPdf[], filas: string[][], pie?: string[], colorFila?: (fila: string[]) => string | undefined) {
-    const anchos = columnas.map((c) => c.ancho * this.util);
-    const xs = anchos.map((_, i) => MARGEN_X + anchos.slice(0, i).reduce((s, a) => s + a, 0));
+    let margen = this.sangria;
+    let anchos: number[];
+    let xs: number[];
+    const ajustar = () => {
+      margen = this.sangria;
+      anchos = columnas.map((c) => c.ancho * (this.util - margen));
+      xs = anchos.map((_, i) => MARGEN_X + margen + anchos.slice(0, i).reduce((s, a) => s + a, 0));
+    };
+    ajustar();
     const opcionesTexto = (i: number) => ({ width: anchos[i] - RELLENO * 2, lineGap: ENTRE_RENGLONES });
 
     // Alto de la fila: el texto más alto de sus celdas + el mismo relleno arriba y abajo.
@@ -236,10 +271,11 @@ export class DocumentoCarta {
     }
 
     const titulos = columnas.map((c) => c.titulo);
-    this.cabeceraActual = () => fila(titulos, NEGRITA);
+    this.cabeceraActual = () => { ajustar(); fila(titulos, NEGRITA); };
     if (this.doc.y + alto(titulos, NEGRITA) + alto(filas[0], FUENTE) > this.limite) this.nuevaPagina();
     else this.cabeceraActual();
     for (const f of filas) {
+      if (margen && !this.sangria && this.doc.y + 48 < this.limite) this.cabeceraActual();
       if (this.doc.y + alto(f, FUENTE) > this.limite) this.nuevaPagina();
       fila(f, FUENTE, colorFila?.(f));
     }
@@ -267,6 +303,7 @@ export class DocumentoCarta {
   }
 
   private nuevaPagina() {
+    this.lateral = undefined;
     this.doc.addPage();
     this.encabezado();
     this.cabeceraActual?.();

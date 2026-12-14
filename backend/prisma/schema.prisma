@@ -566,7 +566,6 @@ model Gasto {
   // Parte pagada por QR (efectivo = monto − esta). efectivo: 0; qr: el monto; mixto: lo indicado
   montoQrCentavos Int       @default(0) @map("monto_qr_centavos")
   // N° de factura o recibo (opcional)
-  comprobante     String    @default("")
   usuarioId       Int       @map("usuario_id")
   turnoId         Int?      @map("turno_id")
   anulado         Boolean   @default(false)
@@ -607,7 +606,6 @@ model OtroIngreso {
   metodo          String    // efectivo | qr | mixto
   // Parte pagada por QR (efectivo = monto − esta). efectivo: 0; qr: el monto; mixto: lo indicado
   montoQrCentavos Int       @default(0) @map("monto_qr_centavos")
-  comprobante     String    @default("")
   usuarioId       Int       @map("usuario_id")
   // Caja abierta de quien lo registró (si tenía una)
   turnoId         Int?      @map("turno_id")

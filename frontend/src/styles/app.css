@@ -503,15 +503,8 @@ html.modo-oscuro .porcentaje-texto { color: var(--o-texto); }
 @media (max-width: 767px) { .flujo-selector { width: 100%; } .flujo-periodo { flex: 1; min-width: 0; } }
 
 /* Gastos */
-.metodos-gasto { display: flex; flex-wrap: wrap; gap: 6px; }
-.metodo-gasto { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 6px 12px; border: 1px solid #d5dde3; border-radius: 4px; cursor: pointer; font-weight: normal !important; background: #fff; }
-.metodo-gasto input { position: absolute; opacity: 0; pointer-events: none; }
-.metodo-gasto.activo { border-color: var(--c-primario, #2283c5); background: color-mix(in srgb, var(--c-primario, #2283c5) 10%, #fff); color: var(--c-primario, #2283c5); font-weight: 600 !important; }
-.metodo-gasto:focus-within { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c-primario, #2283c5) 20%, transparent); }
 .tabla-detalle-gasto th { width: 110px; color: #777; font-weight: 600; }
 .anular-gasto { border-top: 1px solid #eee; padding-top: 10px; }
-html.modo-oscuro .metodo-gasto { background: #151a20; border-color: #3a4552; }
-html.modo-oscuro .metodo-gasto.activo { background: var(--o-superficie-2); }
 
 /* Submenú (Catálogos) */
 .pharmacy-app .nav-list > li > .submenu > li > a { padding-left: 37px; }

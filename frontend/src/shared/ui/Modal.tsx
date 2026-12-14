@@ -50,7 +50,7 @@ export function Modal({ abierto, titulo, icono, onCerrar, children, pie, tamano 
     document.addEventListener('keydown', alTecla);
     return () => {
       document.removeEventListener('keydown', alTecla);
-      document.body.classList.remove('modal-open');
+      if (!document.querySelector('.modal-raiz .modal.in')) document.body.classList.remove('modal-open');
       enfocadoAntes?.focus();
     };
   }, [abierto]);

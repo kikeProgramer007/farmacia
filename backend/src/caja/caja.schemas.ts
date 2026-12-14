@@ -34,5 +34,8 @@ export const cerrarTurnoSchema = z.object({
 });
 export type CerrarTurnoDto = z.infer<typeof cerrarTurnoSchema>;
 
+export const periodoTurnosSchema = z.object({ desde: z.iso.date().optional(), hasta: z.iso.date().optional() });
+export type PeriodoTurnosQuery = z.infer<typeof periodoTurnosSchema>;
+
 export const fechaSchema = z.object({ fecha: z.iso.date('Fecha no válida') });
 export type FechaQuery = z.infer<typeof fechaSchema>;

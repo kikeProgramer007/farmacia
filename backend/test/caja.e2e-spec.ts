@@ -1,3 +1,5 @@
+import { vi } from 'vitest';
+import { DocumentoCarta } from '../src/common/pdf/documento-carta.js';
 import { crearAppDePrueba, CLAVE_ADMIN, diasDesdeHoy, type AppDePrueba } from './utils/app-de-prueba.js';
 
 // Arqueo de caja: totales del día, ganancia, efectivo/QR y servicios.
@@ -66,9 +68,52 @@ describe('Arqueo de caja', () => {
     expect(a.lineasSinCosto).toBe(1);
   });
 
-  it('PDF con conteo de efectivo', async () => {
-    const res = await t.http().get(`/api/caja/arqueo/pdf?fecha=${hoy}&contado=100`).set('Authorization', `Bearer ${admin}`).expect(200);
-    expect(res.headers['content-type']).toBe('application/pdf');
+  it('incluye en el PDF los mismos importes que los detalles de pantalla', async () => {
+    const tabla = vi.spyOn(DocumentoCarta.prototype, 'tabla');
+    try {
+      const res = await t.http().get(`/api/caja/arqueo/pdf?fecha=${hoy}&contado=100`).set('Authorization', `Bearer ${admin}`).expect(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      const { body } = await t.http().get(`/api/caja/arqueo/detalle?fecha=${hoy}&tipo=ventas`)
+        .set('Authorization', `Bearer ${admin}`).expect(200);
+      expect(body.filas.length).toBeGreaterThan(0);
+      const pagos = [['0.00', '28.00'], ['30.00', '0.00'], ['5.00', '15.00'], ['0.00', '5.00']];
+      expect(tabla).toHaveBeenCalledWith(expect.any(Array),
+        body.filas.map((v: string[], i: number) => [v[0], v[1], ...pagos[i], v[5]]), ['Total', '', '35.00', '48.00', body.total]);
+      expect(tabla).toHaveBeenCalledWith(expect.any(Array),
+        [['Productos', '63.00'], ['Servicios', '20.00']], ['Total vendido', body.total]);
+      expect(tabla.mock.calls.map(([columnas]) => columnas[0].titulo)).toEqual(['Tipo', 'Ticket']);
+    } finally {
+      tabla.mockRestore();
+    }
+  });
+
+  it('muestra únicamente los movimientos de la caja elegida junto al ticket', async () => {
+    const turno = await t.prisma.cajaTurno.findFirstOrThrow({ where: { usuario: { usuario: 'admin' } } });
+    const servicio = await t.prisma.servicio.create({ data: { nombre: 'Consulta', precioCentavos: 3000 } });
+    await vender({ items: [{ tipo: 'servicio', servicioId: servicio.id, precio: '30' }], pago: { metodo: 'qr' } });
+    const proveedor = await t.prisma.proveedor.create({ data: { nombre: 'Distribuidora Demo' } });
+    await t.prisma.compra.create({ data: {
+      turnoId: turno.id, usuarioId: turno.usuarioId, proveedorId: proveedor.id, metodoPago: 'qr',
+      pagoQrCentavos: 2000, totalCentavos: 2000,
+    } });
+    const ref = { turnoId: turno.id, usuarioId: turno.usuarioId, metodo: 'efectivo' };
+    await t.prisma.otroIngreso.create({ data: { ...ref, categoriaId: (await t.prisma.categoriaIngreso.findFirstOrThrow()).id,
+      descripcion: 'Cambio para el turno', montoCentavos: 1500 } });
+    await t.prisma.gasto.create({ data: { ...ref, categoriaId: (await t.prisma.categoriaGasto.findFirstOrThrow()).id,
+      descripcion: 'Envío de pedido', montoCentavos: 1000 } });
+    const tabla = vi.spyOn(DocumentoCarta.prototype, 'tabla');
+    try {
+      const res = await t.http().get(`/api/caja/arqueo/pdf?fecha=${hoy}&turnoId=${turno.id}&contado=53`)
+        .set('Authorization', `Bearer ${admin}`).expect(200);
+      expect(res.headers['content-type']).toBe('application/pdf');
+      expect(tabla.mock.calls.map(([, , pie]) => pie?.at(-1))).toEqual(['83.00', '83.00', '15.00', '10.00', '20.00']);
+      expect(tabla.mock.calls[1][2]).toEqual(['Total', '', '35.00', '48.00', '83.00']);
+      expect(tabla.mock.calls[2][1][0][1]).toContain('Cambio para el turno');
+      expect(tabla.mock.calls[3][1][0][1]).toContain('Envío de pedido');
+      expect(tabla.mock.calls[4][1][0][1]).toBe('Distribuidora Demo');
+    } finally {
+      tabla.mockRestore();
+    }
   });
 
   it('sin el permiso "arqueo" no entra (aunque pueda vender y ver el historial)', async () => {

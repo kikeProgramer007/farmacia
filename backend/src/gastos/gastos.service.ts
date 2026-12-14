@@ -6,7 +6,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import type { UsuarioSesion } from '../auth/auth.types.js';
 import { aMonto } from '../common/dinero.js';
 import { efectivoEnCaja } from '../caja/efectivo-caja.js';
-import { exigirCajaDelDia } from '../caja/control-caja.js';
+import { alcanceMovimiento, turnoMovimiento } from '../caja/movimientos.js';
 import { partesDeSuma, repartirMonto } from '../common/pago-mixto.js';
 import { ordenListado, paginar, type Direccion } from '../common/paginacion.js';
 import { MAXIMO_FILAS, filtro, periodoTexto, type Exportable, type FiltroAplicado } from '../exportacion/exportacion.types.js';
@@ -55,16 +55,9 @@ export class GastosService {
 
     const gasto = await this.prisma.$transaction(async (tx) => {
       // Queda en la caja abierta de quien registra (sale en su arqueo); el efectivo además sale del cajón.
-      const turno = await tx.cajaTurno.findFirst({ where: { usuarioId: usuario.id, cerradaEn: null } });
       const pago = repartirMonto(dto.metodo, dto.monto, dto.montoQr);
-      if (pago.efectivo > 0) {
-        if (!turno) {
-          throw new ConflictException({
-            message: 'Abre tu caja para registrar un gasto pagado con efectivo de la caja. Si lo pagaste por QR, elige QR.',
-            codigo: 'CAJA_CERRADA',
-          });
-        }
-        await exigirCajaDelDia(tx, turno);
+      const turno = await turnoMovimiento(tx, usuario, pago.efectivo);
+      if (pago.efectivo > 0 && turno) {
         const disponible = await efectivoEnCaja(tx, turno);
         if (pago.efectivo > disponible) {
           throw new ConflictException({ message: `En tu caja hay Bs ${aMonto(disponible)} en efectivo: no alcanza para este gasto.`, codigo: 'SIN_EFECTIVO' });
@@ -77,7 +70,6 @@ export class GastosService {
           montoCentavos: dto.monto,
           metodo: dto.metodo,
           montoQrCentavos: pago.qr,
-          comprobante: dto.comprobante,
           usuarioId: usuario.id,
           turnoId: turno?.id ?? null,
         },
@@ -99,8 +91,9 @@ export class GastosService {
   }
 
   /** Condiciones del listado (las mismas para la pantalla y para exportar). */
-  private filtroListado(query: Omit<ListadoGastosQuery, 'pagina' | 'porPagina'>): Prisma.GastoWhereInput {
+  private filtroListado(query: Omit<ListadoGastosQuery, 'pagina' | 'porPagina'>, usuario: UsuarioSesion): Prisma.GastoWhereInput {
     const condiciones: Prisma.GastoWhereInput[] = [];
+    condiciones.push(alcanceMovimiento(usuario, query.turnoId));
     if (query.estado === 'validos') condiciones.push({ anulado: false });
     if (query.estado === 'anulados') condiciones.push({ anulado: true });
     if (query.categoriaIds.length) condiciones.push({ categoriaId: { in: query.categoriaIds } });
@@ -112,14 +105,14 @@ export class GastosService {
     if (query.q) {
       const id = Number(query.q.replace(/^#/, ''));
       condiciones.push({
-        OR: [{ descripcion: { contains: query.q } }, { comprobante: { contains: query.q } }, ...(Number.isInteger(id) && id > 0 ? [{ id }] : [])],
+        OR: [{ descripcion: { contains: query.q } }, ...(Number.isInteger(id) && id > 0 ? [{ id }] : [])],
       });
     }
     return { AND: condiciones };
   }
 
-  async listar(query: ListadoGastosQuery) {
-    const where = this.filtroListado(query);
+  async listar(query: ListadoGastosQuery, usuario: UsuarioSesion) {
+    const where = this.filtroListado(query, usuario);
     const [gastos, total, suma] = await this.prisma.$transaction([
       this.prisma.gasto.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_GASTOS, [{ id: 'desc' }]), skip: (query.pagina - 1) * query.porPagina, take: query.porPagina }),
       this.prisma.gasto.count({ where }),
@@ -135,8 +128,8 @@ export class GastosService {
     };
   }
 
-  async obtener(id: number) {
-    const gasto = await this.prisma.gasto.findUnique({ where: { id }, include: incluir });
+  async obtener(id: number, usuario: UsuarioSesion) {
+    const gasto = await this.prisma.gasto.findFirst({ where: { id, ...alcanceMovimiento(usuario) }, include: incluir });
     if (!gasto) throw new NotFoundException('Gasto no encontrado');
     return formatear(gasto);
   }
@@ -152,7 +145,7 @@ export class GastosService {
       throw existe ? new ConflictException('Este gasto ya fue anulado.') : new NotFoundException('Gasto no encontrado');
     }
     this.eventos.emitir('gastos:actualizados', {});
-    return this.obtener(id);
+    return this.obtener(id, usuario);
   }
 
   /** Usuarios para el filtro "Registró". */
@@ -160,17 +153,18 @@ export class GastosService {
     return this.prisma.usuario.findMany({ where: { activo: true }, select: { id: true, nombre: true }, orderBy: { nombre: 'asc' } });
   }
 
-  async exportar(query: ExportarGastosQuery): Promise<Exportable> {
-    const where = this.filtroListado(query);
+  async exportar(query: ExportarGastosQuery, usuario: UsuarioSesion): Promise<Exportable> {
+    const where = this.filtroListado(query, usuario);
     const nombres = { select: { nombre: true }, orderBy: { nombre: 'asc' } } as const;
     const [gastos, suma, categorias, usuarios] = await Promise.all([
       this.prisma.gasto.findMany({ where, include: incluir, orderBy: ordenListado(query, ORDEN_GASTOS, [{ id: 'desc' }]), take: MAXIMO_FILAS + 1 }),
-      this.prisma.gasto.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true }, _count: true }),
+      this.prisma.gasto.aggregate({ where: { AND: [where, { anulado: false }] }, _sum: { montoCentavos: true, montoQrCentavos: true }, _count: true }),
       query.categoriaIds.length ? this.prisma.categoriaGasto.findMany({ where: { id: { in: query.categoriaIds } }, ...nombres }) : [],
-      query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, ...nombres }) : [],
+      usuario.esAdmin && query.usuarioIds.length ? this.prisma.usuario.findMany({ where: { id: { in: query.usuarioIds } }, ...nombres }) : [],
     ]);
     const unidos = (r: { nombre: string }[]) => r.map((x) => x.nombre).join(', ');
     const filtros: FiltroAplicado[] = [];
+    filtro(filtros, 'Caja', usuario.esAdmin ? (query.turnoId === undefined ? 'Todas y fuera de caja' : query.turnoId ? `N.º ${query.turnoId}` : 'Fuera de caja') : `Turno actual de ${usuario.nombre}`);
     filtro(filtros, 'Estado', { todos: null, validos: 'Válidos', anulados: 'Anulados' }[query.estado]);
     filtro(filtros, categorias.length > 1 ? 'Categorías' : 'Categoría', unidos(categorias));
     filtro(filtros, 'Pago', query.metodos.map((m) => NOMBRE_METODO[m]).join(', '));
@@ -179,9 +173,8 @@ export class GastosService {
     filtro(filtros, 'Búsqueda', query.q ? `"${query.q}"` : null);
     const lista = gastos.slice(0, MAXIMO_FILAS);
     const totalBs = (suma._sum.montoCentavos ?? 0) / 100;
-    const validos = lista.filter((g) => !g.anulado);
-    const qrBs = validos.reduce((s, g) => s + g.montoQrCentavos, 0) / 100;
-    const deMetodo = (m: 'efectivo' | 'qr') => (m === 'qr' ? qrBs : validos.reduce((s, g) => s + g.montoCentavos, 0) / 100 - qrBs);
+    const partes = partesDeSuma(suma._sum);
+    const deMetodo = (m: 'efectivo' | 'qr') => partes[m] / 100;
     return {
       titulo: 'Gastos',
       archivo: 'gastos',
@@ -199,7 +192,6 @@ export class GastosService {
         { titulo: 'Categoría', ancho: 24 },
         { titulo: 'Descripción', ancho: 34 },
         { titulo: 'Pago', ancho: 16 },
-        { titulo: 'Comprobante', ancho: 12 },
         { titulo: 'Registró', ancho: 16 },
         { titulo: 'Monto (Bs)', ancho: 12, tipo: 'dinero' },
         { titulo: 'Estado', ancho: 10 },
@@ -210,13 +202,12 @@ export class GastosService {
         g.categoria.nombre,
         g.descripcion,
         NOMBRE_METODO[g.metodo as MetodoGasto] ?? g.metodo,
-        g.comprobante || '—',
-        g.usuario.nombre,
+        g.usuario.nombre + (g.turnoId ? ` (Caja ${g.turnoId})` : ' (Fuera de caja)'),
         g.montoCentavos / 100,
         g.anulado ? 'Anulado' : 'Válido',
       ]),
-      pie: [null, null, null, null, null, null, 'Total', totalBs, null],
-      resaltar: (f) => (f[8] === 'Anulado' ? 'gris' : undefined),
+      pie: [null, null, null, null, null, 'Total', totalBs, null],
+      resaltar: (f) => (f[7] === 'Anulado' ? 'gris' : undefined),
       recortado: gastos.length > MAXIMO_FILAS,
     };
   }
@@ -224,6 +215,7 @@ export class GastosService {
 
 function formatear(g: GastoCompleto) {
   return {
+    turnoId: g.turnoId,
     id: g.id,
     fecha: g.fecha.toISOString(),
     categoria: g.categoria,
@@ -233,7 +225,6 @@ function formatear(g: GastoCompleto) {
     // Partes del pago (en mixto, las dos)
     montoEfectivo: aMonto(g.montoCentavos - g.montoQrCentavos),
     montoQr: aMonto(g.montoQrCentavos),
-    comprobante: g.comprobante,
     usuario: g.usuario,
     deCaja: g.turnoId !== null && g.montoCentavos > g.montoQrCentavos,
     anulado: g.anulado,

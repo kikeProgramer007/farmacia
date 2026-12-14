@@ -13,6 +13,8 @@ import {
   cerrarTurnoSchema,
   detalleArqueoSchema,
   fechaSchema,
+  periodoTurnosSchema,
+  type PeriodoTurnosQuery,
   type AbrirTurnoDto,
   type ArqueoQuery,
   type CerrarTurnoDto,
@@ -80,6 +82,11 @@ export class CajaController {
   // ---- Para el administrador (permiso arqueo) ----
 
   // GET /api/caja/turnos?fecha=2026-11-29 -> cierres de caja del día
+  @Get('turnos/opciones')
+  opciones(@Query({ schema: periodoTurnosSchema }) q: PeriodoTurnosQuery, @UsuarioActual() usuario: UsuarioSesion) {
+    return this.turnos.opciones(q, usuario);
+  }
+
   @Get('turnos')
   turnosDelDia(@Query({ schema: fechaSchema }) query: FechaQuery, @UsuarioActual() usuario: UsuarioSesion) {
     return this.turnos.delDia(query.fecha, usuario);

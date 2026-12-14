@@ -1,3 +1,4 @@
+import type { PeriodoTurnosQuery } from './caja.schemas.js';
 import { ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { EventosGateway } from '../eventos/eventos.gateway.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -123,6 +124,21 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       });
     }
     return this.obtener(turno.id, usuario);
+  }
+
+  // Solo datos para el selector, sin calcular un arqueo por cada turno.
+  opciones({ desde, hasta }: PeriodoTurnosQuery, usuario: UsuarioSesion) {
+    if (!usuario.esAdmin) throw new ForbiddenException('Solo el administrador puede consultar otras cajas.');
+    const fin = hasta ? new Date(hasta + 'T00:00:00') : null;
+    if (fin) fin.setDate(fin.getDate() + 1);
+    return this.prisma.cajaTurno.findMany({
+      where: {
+        ...(fin && { abiertaEn: { lt: fin } }),
+        ...(desde && { OR: [{ cerradaEn: null }, { cerradaEn: { gte: new Date(desde + 'T00:00:00') } }] }),
+      },
+      select: { id: true, abiertaEn: true, cerradaEn: true, usuario: { select: { nombre: true } } },
+      orderBy: { id: 'desc' },
+    });
   }
 
   /** Cajas abiertas ese día: todas para el administrador; las propias para los demás. */
@@ -262,6 +278,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       abierta: t.cerradaEn === null,
       // Sigue abierta desde un día anterior (se debía cerrar ese día)
       deDiaAnterior: t.cerradaEn === null && esDeDiaAnterior(t.abiertaEn),
+      fondoInicialTotal: aMonto(t.montoInicialCentavos + t.montoInicialQrCentavos),
       montoInicial: aMonto(t.montoInicialCentavos),
       montoInicialQr: aMonto(t.montoInicialQrCentavos),
       ventas: x.ventas,
@@ -284,6 +301,7 @@ export class TurnosService implements OnModuleInit, OnModuleDestroy {
       },
       // Otros ingresos recibidos en efectivo en esta caja (suman al esperado)
       otrosIngresos: { cantidad: x.ingresos, total: aMonto(x.ingresosEfectivo) },
+      esperadoTotal: aMonto(esperado + esperadoQr),
       esperado: aMonto(esperado),
       contado: t.contadoCentavos === null ? null : aMonto(t.contadoCentavos),
       diferencia: t.diferenciaCentavos === null ? null : aMonto(t.diferenciaCentavos),

@@ -642,6 +642,111 @@ html.modo-oscuro .pharmacy-app.tema-compacto .sidebar.menu-min .nav-list > li > 
 .pharmacy-app.tema-compacto .control-cantidad .form-control { color: #333; font-weight: 600; }
 
 /* ---------- Arqueo de caja ---------- */
+.arqueo-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: 14px;
+  align-items: start;
+  max-width: 1450px;
+  margin: 0 auto 12px;
+}
+.arqueo-paneles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-bottom: 10px; }
+.pharmacy-app .arqueo-trabajo .fila-indicadores > .tooltip-ancla-bloque { flex: 1 1 180px; min-width: 0; }
+.pharmacy-app .arqueo-trabajo .fila-indicadores .infobox {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--c-borde);
+  border-radius: 7px;
+  background: var(--c-superficie);
+}
+.pharmacy-app .arqueo-trabajo .fila-indicadores .infobox .infobox-data { display: flex; flex-direction: column-reverse; }
+.pharmacy-app .arqueo-trabajo .infobox .infobox-data .infobox-data-number { color: var(--c-texto); font-weight: 700; font-size: 19px; }
+.arqueo-trabajo .tabla-arqueo { white-space: nowrap; }
+.arqueo-trabajo .table-responsive { overflow-x: auto; }
+.arqueo-trabajo .turno-elegido td, .arqueo-desglose .arbol > li:last-child > .arbol-fila {
+  background: color-mix(in srgb, var(--c-primario) 10%, var(--c-superficie));
+}
+.arqueo-desglose .arbol .arbol-hijos { padding-left: 12px; margin-left: 8px; }
+.arqueo-desglose .arbol-fila { min-height: 24px; padding-block: 2px; }
+.arqueo-desglose .arbol-valor { min-width: 60px; }
+.arqueo-desglose .arbol-etiqueta { overflow-wrap: anywhere; }
+.arqueo-conteo .vs-sistema { display: grid; gap: 9px; padding: 14px; }
+.arqueo-conteo .vs-fila { padding: 9px; background: color-mix(in srgb, var(--c-texto) 5%, var(--c-superficie)); border: 0; margin: 0; border-radius: 5px; }
+.arqueo-conteo .vs-fila strong { white-space: nowrap; }
+.arqueo-conteo .vs-sistema label { margin: 0; }
+.arqueo-conteo .cuadra { background: #daf7e6; color: #075636; }
+.arqueo-conteo .falta { background: #fee4df; color: #98291b; }
+.arqueo-conteo .sobra { background: #e4efff; color: #174e88; }
+.arqueo-conteo .vs-diferencia strong { color: inherit; }
+.arqueo-balance {
+  background: color-mix(in srgb, #82a5c2 15%, var(--c-superficie));
+  border: 1px solid var(--c-borde);
+  border-radius: 8px;
+  padding: 13px;
+}
+.arqueo-balance h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--c-texto); }
+.arqueo-balance h3 span { float: right; padding: 2px 6px; border: 1px solid var(--c-borde); border-radius: 4px; background: var(--c-superficie); font-size: 11px; }
+.papel-arqueo {
+  width: 80mm;
+  max-width: 100%;
+  margin: auto;
+  background: white;
+  color: #141414;
+  padding: 14px 11px 18px;
+  position: relative;
+  font: 13px/1.26 'Courier New', monospace;
+  overflow-wrap: anywhere;
+  box-shadow: 0 3px 10px #16304026;
+}
+.papel-arqueo::after {
+  content: '';
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 5px;
+  background: linear-gradient(135deg, white 50%, transparent 51%) 0 0 / 10px 10px,
+              linear-gradient(225deg, white 50%, transparent 51%) 0 0 / 10px 10px;
+}
+.papel-arqueo header, .papel-arqueo h4, .ticket-resultado {
+  text-align: center;
+  font: bold 14px/1.3 'Courier New', monospace;
+  text-transform: uppercase;
+  color: #141414;
+}
+.pharmacy-app .papel-arqueo .ticket-fila span, .pharmacy-app .papel-arqueo footer,
+.pharmacy-app .papel-arqueo header div, .pharmacy-app .papel-arqueo p { color: #141414; }
+.papel-arqueo header { display: grid; gap: 2px; }
+.papel-arqueo header strong:nth-child(2) { font-size: 19px; }
+.papel-arqueo header div { text-transform: none; font-weight: normal; }
+.papel-arqueo h4 { border-block: 1px dashed; padding: 2px 0; margin: 5px 0 4px; }
+.papel-arqueo .ticket-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: baseline; }
+.papel-arqueo .ticket-fila span:last-child { text-align: right; }
+.papel-arqueo .ticket-dato { grid-template-columns: auto minmax(0, 1fr); }
+.ticket-dato span:first-child { font-weight: bold; }
+.ticket-detalle { padding-left: 2ch; }
+.ticket-total, .ticket-subtotal { font-weight: bold; text-transform: uppercase; }
+.ticket-subtotal { border-bottom: 1px dashed; padding-bottom: 3px; margin: 3px 0 5px; }
+.ticket-subtotal span:last-child { min-width: 8ch; border-top: 1px solid; padding-top: 4px; }
+.papel-arqueo .ticket-cuadre {
+  display: grid;
+  grid-template-columns: 8ch repeat(2, minmax(0, 1fr));
+  column-gap: 1ch;
+  text-align: right;
+  align-items: baseline;
+}
+.ticket-cuadre > :nth-child(3n + 1) { text-align: left; }
+.ticket-cuadre .suma { border-top: 1px dashed; margin-top: 3px; padding-top: 3px; }
+.ticket-cuadre .ticket-fila { grid-column: 1 / -1; border-top: 1px dashed; margin-top: 3px; padding-top: 3px; }
+.ticket-resultado { text-align: center; margin-top: 6px; }
+.papel-arqueo p { white-space: pre-wrap; margin: 10px 0 0; }
+.papel-arqueo footer { margin: 40px auto 0; padding-top: 5px; width: 75%; text-align: center; border-top: 1px solid; }
+@media (max-width: 1180px) {
+  .arqueo-layout { grid-template-columns: minmax(0, 1fr); }
+  .arqueo-balance { width: min(100%, 340px); justify-self: center; }
+}
+@media (max-width: 730px) {
+  .arqueo-paneles { grid-template-columns: minmax(0, 1fr); }
+}
+
 .pharmacy-app .filtros-arqueo .fecha-arqueo { width: 150px; }
 .pharmacy-app .filtros-arqueo .vendedor-arqueo { width: 220px; }
 .pharmacy-app .filtros-arqueo .boton-derecha { margin-left: auto; }
@@ -1022,6 +1127,31 @@ button.btn-enlace { padding: 0; border: 0; background: none; }
 .pharmacy-app .tabla-cierre-qr caption { padding: 6px 0 2px; color: var(--c-texto); font-weight: 600; text-align: left; }
 .pharmacy-app .tabla-cierre-qr caption .ace-icon { color: var(--c-primario); }
 /* Gastos / otros ingresos en mixto: QR (se escribe) y Efectivo (se calcula) lado a lado */
+.pharmacy-app .metodo-movimiento {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  margin: 0;
+  padding: 7px 0;
+  border: 1px solid var(--c-borde);
+  border-radius: 5px;
+  background: var(--c-superficie);
+  font-size: 11px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.pharmacy-app .metodo-movimiento .fa { font-size: 19px; color: var(--c-primario); }
+.pharmacy-app .metodo-movimiento input { position: absolute; left: 7px; top: 7px; margin: 0; accent-color: var(--c-primario); }
+.pharmacy-app .metodo-movimiento:hover { border-color: var(--c-primario); }
+.pharmacy-app .metodo-movimiento:has(:checked) {
+  border-color: var(--c-primario);
+  background: color-mix(in srgb, var(--c-primario) 10%, var(--c-superficie));
+}
+.pharmacy-app .metodo-movimiento:has(:focus-visible) { outline: 2px solid var(--c-primario); }
+.pharmacy-app .metodo-movimiento:has(:disabled) { opacity: .5; cursor: not-allowed; }
+
 .pharmacy-app .montos-mixto { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 4px; }
 .pharmacy-app .montos-mixto .help-block { grid-column: 1 / -1; margin: 0; }
 /* Arqueo: selector de caja y aviso cuando se ve todo el día */
@@ -1064,6 +1194,12 @@ button.btn-enlace { padding: 0; border: 0; background: none; }
 .pharmacy-app.tema-compacto .cierre-contado > .form-control { padding: 0 12px; border-radius: 0 !important; }
 .pharmacy-app .cierre-resultado { min-height: 46px; }
 /* Reporte de productos vendidos: filtros y resumen "Vendiste / Te costó / Te quedó" */
+.pharmacy-app .indicadores-cierres.fila-indicadores > .tooltip-ancla-bloque,
+.pharmacy-app .indicadores-cierres.fila-indicadores > .infobox {
+  flex: 1 1 150px;
+  min-width: 0;
+}
+.pharmacy-app .indicadores-cierres .infobox-data .infobox-data-number { font-size: 17px; }
 .pharmacy-app .filtro-vendedor-vendido { width: 240px; }
 .pharmacy-app .filtro-buscar-vendido { width: 240px; }
 .pharmacy-app .resumen-vendidos { display: flex; flex-wrap: wrap; gap: 8px 24px; padding: 10px 12px; border-top: 1px solid var(--c-borde); }

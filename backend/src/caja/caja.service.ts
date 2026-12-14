@@ -69,14 +69,62 @@ export class CajaService {
   }
 
   async arqueo(query: ArqueoQuery, usuario: UsuarioSesion) {
-    const { fecha } = query;
-    const { caja, usuarioId, delDia, filtro, delDiaGastos, whereIngresos, whereFondos, whereCompras, whereComprasCaja } = await this.filtros(query, usuario);
-    const [ventas, detalles, anuladas, todasDelDia, compras, gastos, fondos, otrosIngresos, comprasCaja] = await Promise.all([
-      this.prisma.venta.findMany({
+    return this.resumir(this.prisma, query.fecha, await this.filtros(query, usuario));
+  }
+
+  // Una misma lectura para los totales y los movimientos, aunque se venda mientras se imprime.
+  async arqueoDetallado(query: ArqueoQuery, usuario: UsuarioSesion) {
+    const f = await this.filtros(query, usuario);
+    return this.prisma.$transaction(async (db) => {
+      const resumen = await this.resumir(db, query.fecha, f);
+      const tablas: (DetalleArqueo & { tipo: 'fondos' | 'ventas' | 'ingresos' | 'gastos' | 'compras' })[] = [];
+      const agregar = async (tipo: Exclude<(typeof tablas)[number]['tipo'], 'fondos' | 'ventas'>) => {
+        tablas.push({ tipo, ...await this.tablaDetalle(db, f, tipo) });
+      };
+      if (resumen.resumen.ingresos.fondo.cajas > 1 && Number(resumen.resumen.ingresos.fondo.total) > 0) {
+        const fondos = await db.cajaTurno.findMany({
+          where: f.whereFondos, orderBy: { id: 'asc' },
+          select: { id: true, usuario: { select: { nombre: true } }, montoInicialCentavos: true, montoInicialQrCentavos: true },
+        });
+        tablas.push({
+          tipo: 'fondos', titulo: 'Fondos iniciales por caja',
+          columnas: [{ titulo: 'Caja' }, { titulo: 'Responsable' }, { titulo: 'Efectivo', derecha: true },
+            { titulo: 'QR', derecha: true }, { titulo: 'Total (Bs)', derecha: true }],
+          filas: fondos.map((c) => [String(c.id).padStart(5, '0'), c.usuario.nombre, aMonto(c.montoInicialCentavos),
+            aMonto(c.montoInicialQrCentavos), aMonto(c.montoInicialCentavos + c.montoInicialQrCentavos)]),
+          total: resumen.resumen.ingresos.fondo.total,
+        });
+      }
+      if (resumen.ventas) {
+        const ventas = await db.venta.findMany({
+          where: { ...f.filtro, anulada: false }, orderBy: { id: 'asc' },
+          select: { id: true, fecha: true, pagoQrCentavos: true, pagoEfectivoCentavos: true, totalCentavos: true },
+        });
+        tablas.push({
+          tipo: 'ventas', titulo: 'Ventas',
+          columnas: [{ titulo: 'Ticket' }, { titulo: 'Fecha y hora' }, { titulo: 'QR recibido', derecha: true },
+            { titulo: 'Efectivo recibido', derecha: true }, { titulo: 'Total (Bs)', derecha: true }],
+          filas: ventas.map((v) => [String(v.id).padStart(6, '0'), hora(v.fecha), aMonto(v.pagoQrCentavos),
+            aMonto(v.pagoEfectivoCentavos), aMonto(v.totalCentavos)]),
+          total: resumen.total,
+        });
+      }
+      if (resumen.otrosIngresos.cantidad) await agregar('ingresos');
+      if (resumen.gastos.cantidad) await agregar('gastos');
+      if (resumen.comprasCaja.cantidad) await agregar('compras');
+      const cierre = f.caja && 'contadoCentavos' in f.caja ? f.caja : null;
+      return { resumen, tablas, contado: cierre?.cerradaEn ? cierre.contadoCentavos : query.contado ?? null };
+    });
+  }
+
+  private async resumir(db: Prisma.TransactionClient, fecha: string, filtros: FiltrosArqueo) {
+    const { caja, usuarioId, delDia, filtro, delDiaGastos, whereIngresos, whereFondos, whereCompras, whereComprasCaja } = filtros;
+    const [ventas, detalles, anuladas, todasDelDia, compras, gastos, fondos, otrosIngresos, comprasCaja, ultimoTicket] = await Promise.all([
+      db.venta.findMany({
         where: { ...filtro, anulada: false },
         select: { totalCentavos: true, pagoEfectivoCentavos: true, pagoQrCentavos: true },
       }),
-      this.prisma.detalleVenta.findMany({
+      db.detalleVenta.findMany({
         where: { venta: { ...filtro, anulada: false } },
         select: {
           cantidad: true,
@@ -89,27 +137,31 @@ export class CajaService {
           descripcion: true,
         },
       }),
-      this.prisma.venta.aggregate({ where: { ...filtro, anulada: true }, _count: true, _sum: { totalCentavos: true } }),
+      db.venta.aggregate({ where: { ...filtro, anulada: true }, _count: true, _sum: { totalCentavos: true } }),
       // Para el selector y el cuadro "por vendedor" se usan todas las ventas del día.
-      this.prisma.venta.findMany({
+      db.venta.findMany({
         where: { ...delDia, anulada: false },
         select: { totalCentavos: true, pagoEfectivoCentavos: true, pagoQrCentavos: true, usuario: { select: { id: true, nombre: true } } },
       }),
-      this.prisma.compra.aggregate({ where: whereCompras, _count: true, _sum: { totalCentavos: true } }),
-      this.prisma.gasto.findMany({ where: delDiaGastos, select: { montoCentavos: true, montoQrCentavos: true, categoria: { select: { nombre: true } } } }),
+      db.compra.aggregate({ where: whereCompras, _count: true, _sum: { totalCentavos: true } }),
+      db.gasto.findMany({ where: delDiaGastos, select: { montoCentavos: true, montoQrCentavos: true, categoria: { select: { nombre: true } } } }),
       // Fondo de cambio de las cajas abiertas ese día (efectivo que ya estaba en el cajón).
-      this.prisma.cajaTurno.aggregate({ where: whereFondos, _sum: { montoInicialCentavos: true, montoInicialQrCentavos: true }, _count: true }),
-      this.prisma.otroIngreso.aggregate({
+      db.cajaTurno.aggregate({ where: whereFondos, _sum: { montoInicialCentavos: true, montoInicialQrCentavos: true }, _count: true }),
+      db.otroIngreso.aggregate({
         where: whereIngresos,
         _sum: { montoCentavos: true, montoQrCentavos: true },
         _count: true,
       }),
       // Compras pagadas desde las cajas de ese día ("Descontar de caja"): efectivo del cajón y/o cuenta QR.
-      this.prisma.compra.aggregate({
+      db.compra.aggregate({
         where: whereComprasCaja,
         _count: true,
         _sum: { pagoEfectivoCentavos: true, pagoQrCentavos: true },
       }),
+      // El ticket impreso usa la última venta del turno, incluso si se anuló.
+      caja?.id ? db.venta.findFirst({
+        where: { turnoId: caja.id }, orderBy: { id: 'desc' }, select: { id: true },
+      }) : null,
     ]);
 
     let productos = 0, costo = 0, servicios = 0, descuentos = 0, unidades = 0, lineasSinCosto = 0;
@@ -172,7 +224,7 @@ export class CajaService {
       usuarioId: usuarioId ?? null,
       // Caja del arqueo; null = todo el día (solo el administrador)
       caja: caja
-        ? { id: caja.id, usuario: caja.usuario, abiertaEn: caja.abiertaEn?.toISOString() ?? null, cerradaEn: caja.cerradaEn?.toISOString() ?? null }
+        ? { id: caja.id, usuario: caja.usuario, ultimoTicket: ultimoTicket?.id ?? null, abiertaEn: caja.abiertaEn?.toISOString() ?? null, cerradaEn: caja.cerradaEn?.toISOString() ?? null }
         : null,
       ventas: ventas.length,
       unidades,
@@ -246,21 +298,23 @@ export class CajaService {
    * Usa los mismos filtros que el resumen (caja elegida o todo el día, y los permisos).
    */
   async detalle(query: DetalleArqueoQuery, usuario: UsuarioSesion): Promise<DetalleArqueo> {
-    const f = await this.filtros(query, usuario);
-    const hora = (d: Date) => d.toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    return this.tablaDetalle(this.prisma, await this.filtros(query, usuario), query.tipo, LIMITE_DETALLE);
+  }
+
+  private async tablaDetalle(db: Prisma.TransactionClient, f: FiltrosArqueo, tipo: DetalleArqueoQuery['tipo'], take?: number): Promise<DetalleArqueo> {
     const n = (id: number) => String(id).padStart(6, '0');
     const pago = (m: string, ef: number, qr: number) => (m === 'mixto' || (ef > 0 && qr > 0) ? `Mixto (ef. ${aMonto(ef)} + QR ${aMonto(qr)})` : qr > 0 ? 'QR' : 'Efectivo');
-    switch (query.tipo) {
+    switch (tipo) {
       case 'ventas':
       case 'anuladas': {
-        const ventas = await this.prisma.venta.findMany({
-          where: { ...f.filtro, anulada: query.tipo === 'anuladas' },
+        const ventas = await db.venta.findMany({
+          where: { ...f.filtro, anulada: tipo === 'anuladas' },
           include: { cliente: { select: { nombre: true } }, usuario: { select: { nombre: true } } },
           orderBy: { id: 'asc' },
-          take: LIMITE_DETALLE,
+          take,
         });
         return {
-          titulo: query.tipo === 'ventas' ? 'Ventas' : 'Ventas anuladas (no suman)',
+          titulo: tipo === 'ventas' ? 'Ventas' : 'Ventas anuladas (no suman)',
           columnas: [{ titulo: 'Ticket' }, { titulo: 'Hora' }, { titulo: 'Cliente' }, { titulo: 'Vendedor' }, { titulo: 'Pago' }, { titulo: 'Total (Bs)', derecha: true }],
           filas: ventas.map((v) => [n(v.id), hora(v.fecha), v.cliente.nombre, v.usuario.nombre, pago('', v.pagoEfectivoCentavos, v.pagoQrCentavos), aMonto(v.totalCentavos)]),
           total: aMonto(ventas.reduce((s, v) => s + v.totalCentavos, 0)),
@@ -268,31 +322,31 @@ export class CajaService {
       }
       case 'productos':
       case 'servicios': {
-        const detalles = await this.prisma.detalleVenta.findMany({
-          where: { venta: { ...f.filtro, anulada: false }, ...(query.tipo === 'servicios' ? { servicioId: { not: null } } : { servicioId: null }) },
+        const detalles = await db.detalleVenta.findMany({
+          where: { venta: { ...f.filtro, anulada: false }, ...(tipo === 'servicios' ? { servicioId: { not: null } } : { servicioId: null }) },
           select: { descripcion: true, cantidad: true, unidades: true, totalCentavos: true },
         });
         const grupos = new Map<string, { cantidad: number; total: number }>();
         for (const d of detalles) {
           const g = grupos.get(d.descripcion) ?? { cantidad: 0, total: 0 };
-          g.cantidad += query.tipo === 'servicios' ? d.cantidad : d.unidades || d.cantidad;
+          g.cantidad += tipo === 'servicios' ? d.cantidad : d.unidades || d.cantidad;
           g.total += d.totalCentavos;
           grupos.set(d.descripcion, g);
         }
         const filas = [...grupos.entries()].sort((a, b) => b[1].total - a[1].total);
         return {
-          titulo: query.tipo === 'servicios' ? 'Servicios cobrados' : 'Productos vendidos',
-          columnas: [{ titulo: query.tipo === 'servicios' ? 'Servicio' : 'Producto' }, { titulo: query.tipo === 'servicios' ? 'Cantidad' : 'Unidades', derecha: true }, { titulo: 'Total (Bs)', derecha: true }],
+          titulo: tipo === 'servicios' ? 'Servicios cobrados' : 'Productos vendidos',
+          columnas: [{ titulo: tipo === 'servicios' ? 'Servicio' : 'Producto' }, { titulo: tipo === 'servicios' ? 'Cantidad' : 'Unidades', derecha: true }, { titulo: 'Total (Bs)', derecha: true }],
           filas: filas.map(([nombre, g]) => [nombre, String(g.cantidad), aMonto(g.total)]),
           total: aMonto(filas.reduce((s, [, g]) => s + g.total, 0)),
         };
       }
       case 'gastos': {
-        const gastos = await this.prisma.gasto.findMany({
+        const gastos = await db.gasto.findMany({
           where: f.delDiaGastos,
           include: { categoria: { select: { nombre: true } }, usuario: { select: { nombre: true } } },
           orderBy: { id: 'asc' },
-          take: LIMITE_DETALLE,
+          take,
         });
         return {
           titulo: 'Gastos',
@@ -302,11 +356,11 @@ export class CajaService {
         };
       }
       case 'ingresos': {
-        const ingresos = await this.prisma.otroIngreso.findMany({
+        const ingresos = await db.otroIngreso.findMany({
           where: f.whereIngresos,
           include: { categoria: { select: { nombre: true } }, usuario: { select: { nombre: true } } },
           orderBy: { id: 'asc' },
-          take: LIMITE_DETALLE,
+          take,
         });
         return {
           titulo: 'Otros ingresos',
@@ -316,11 +370,11 @@ export class CajaService {
         };
       }
       case 'compras': {
-        const compras = await this.prisma.compra.findMany({
+        const compras = await db.compra.findMany({
           where: f.whereComprasCaja,
           include: { proveedor: { select: { nombre: true } }, usuario: { select: { nombre: true } } },
           orderBy: { id: 'asc' },
-          take: LIMITE_DETALLE,
+          take,
         });
         return {
           titulo: 'Compras pagadas de la caja',
@@ -333,7 +387,10 @@ export class CajaService {
   }
 }
 
-/** Medianoche local del día (+N días). */
+const hora = (d: Date) => d.toLocaleString('es-BO', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+type FiltrosArqueo = Awaited<ReturnType<CajaService['filtros']>>;
+
 /** Máximo de filas en un detalle (un día normal no llega). */
 const LIMITE_DETALLE = 1000;
 
